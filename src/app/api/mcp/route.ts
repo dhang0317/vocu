@@ -182,6 +182,10 @@ export async function POST(req: NextRequest) {
                       type: 'string',
                       description: '選填：目標單字集 ID 或名稱（若單題未指定 setId，將套用此值）',
                     },
+                    promoteToTop: {
+                      type: 'boolean',
+                      description: '選填：是否將目標單字集移至首頁分界線之上（置頂），預設 false（保留原本的分界線收納位置）',
+                    },
                     items: {
                       type: 'array',
                       description:
@@ -335,6 +339,10 @@ export async function POST(req: NextRequest) {
                   type: 'object',
                   properties: {
                     setId: { type: 'string', description: '選填：目標單字集 ID' },
+                    promoteToTop: {
+                      type: 'boolean',
+                      description: '選填：是否將目標單字集移至首頁分界線之上（置頂），預設 false（保留原本的分界線收納位置）',
+                    },
                     words: {
                       type: 'array',
                       description: '要新增的單字陣列，每筆包含 term, pos, definition',
@@ -1202,20 +1210,23 @@ export async function POST(req: NextRequest) {
           );
         }
 
-        // 當 AI 推入新題目時，自動將目標單字集移至首頁分界線之上（置頂）
-        const touchedSetIds = new Set(normalizedIncoming.map((q) => q.setId));
-        const promotedSets = workspace.wordSets.map((s) =>
-          touchedSetIds.has(s.id) ? { ...s, belowDivider: false } : s
-        );
-        const reorderedSets = [
-          ...promotedSets.filter((s) => touchedSetIds.has(s.id)),
-          ...promotedSets.filter((s) => !touchedSetIds.has(s.id)),
-        ];
-        await saveWorkspaceToFirestore({
-          ...workspace,
-          wordSets: reorderedSets,
-          updatedAt: new Date().toISOString(),
-        });
+        // 預設保留單字集原本的分界線收納位置；僅在明確傳入 promoteToTop: true 時才置頂移至分界線之上
+        const promoteToTop = args.promoteToTop === true;
+        if (promoteToTop) {
+          const touchedSetIds = new Set(normalizedIncoming.map((q) => q.setId));
+          const promotedSets = workspace.wordSets.map((s) =>
+            touchedSetIds.has(s.id) ? { ...s, belowDivider: false } : s
+          );
+          const reorderedSets = [
+            ...promotedSets.filter((s) => touchedSetIds.has(s.id)),
+            ...promotedSets.filter((s) => !touchedSetIds.has(s.id)),
+          ];
+          await saveWorkspaceToFirestore({
+            ...workspace,
+            wordSets: reorderedSets,
+            updatedAt: new Date().toISOString(),
+          });
+        }
 
         return NextResponse.json(
           {
@@ -1225,7 +1236,9 @@ export async function POST(req: NextRequest) {
               content: [
                 {
                   type: 'text',
-                  text: `成功寫入 ${normalizedIncoming.length} 題至 Vocu Firestore 題庫，並已將單字集置於首頁分界線之上。`,
+                  text: promoteToTop
+                    ? `成功寫入 ${normalizedIncoming.length} 題至 Vocu Firestore 題庫，並已將單字集置於首頁分界線之上。`
+                    : `成功寫入 ${normalizedIncoming.length} 題至 Vocu Firestore 題庫（已保留單字集原本的分界線位置）。`,
                 },
               ],
             },
@@ -1502,17 +1515,21 @@ export async function POST(req: NextRequest) {
           );
 
         const updatedWords = [...created, ...workspace.words];
-        // 自動將新增單字的目標單字集移至分界線之上
-        const promotedSets = workspace.wordSets.map((s) =>
-          s.id === targetSetId ? { ...s, belowDivider: false } : s
-        );
-        const reorderedSets = [
-          ...promotedSets.filter((s) => s.id === targetSetId),
-          ...promotedSets.filter((s) => s.id !== targetSetId),
-        ];
+        // 預設保留單字集原本的分界線收納位置；僅在明確傳入 promoteToTop: true 時才置頂移至分界線之上
+        const promoteToTop = args.promoteToTop === true;
+        let nextWordSets = workspace.wordSets;
+        if (promoteToTop) {
+          const promotedSets = workspace.wordSets.map((s) =>
+            s.id === targetSetId ? { ...s, belowDivider: false } : s
+          );
+          nextWordSets = [
+            ...promotedSets.filter((s) => s.id === targetSetId),
+            ...promotedSets.filter((s) => s.id !== targetSetId),
+          ];
+        }
         await saveWorkspaceToFirestore({
           ...workspace,
-          wordSets: reorderedSets,
+          wordSets: nextWordSets,
           words: updatedWords,
           updatedAt: new Date().toISOString(),
         });
@@ -1525,7 +1542,9 @@ export async function POST(req: NextRequest) {
               content: [
                 {
                   type: 'text',
-                  text: `成功新增 ${created.length} 筆單字至單字集 (${targetSetId})，並已將該單字集置於分界線之上。`,
+                  text: promoteToTop
+                    ? `成功新增 ${created.length} 筆單字至單字集 (${targetSetId})，並已將該單字集置於分界線之上。`
+                    : `成功新增 ${created.length} 筆單字至單字集 (${targetSetId})（已保留單字集原本的分界線位置）。`,
                 },
               ],
             },
