@@ -80,11 +80,14 @@ export function TranslationChoiceQuiz({
   onClose: () => void;
   onRecord: (entries: Entry[]) => void;
 }) {
-  // 僅於開始時組題一次，避免作答後單字權重更新造成題目重組
+  const [round, setRound] = useState(1);
+  // 每輪開始時重新洗牌組題，避免作答中因單字權重更新造成題目跳動
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const questions = useMemo(() => buildQuestions(mode, setId, words), [mode, setId]);
+  const questions = useMemo(() => buildQuestions(mode, setId, words), [mode, setId, round]);
   const [index, setIndex] = useState(0);
   const [chosen, setChosen] = useState<Record<number, string>>({});
+  const [totalCorrect, setTotalCorrect] = useState(0);
+  const [totalWrong, setTotalWrong] = useState(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -92,9 +95,6 @@ export function TranslationChoiceQuiz({
       if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, []);
-
-  const correctCount = questions.filter((q, i) => q.options.find((o) => o.label === chosen[i])?.isCorrect).length;
-  const answered = Object.keys(chosen).length;
 
   if (questions.length === 0) {
     return (
@@ -111,7 +111,6 @@ export function TranslationChoiceQuiz({
 
   const q = questions[index];
   const picked = chosen[index];
-  const isDone = index >= questions.length;
 
   const clearPendingTimer = () => {
     if (timerRef.current) {
@@ -120,10 +119,19 @@ export function TranslationChoiceQuiz({
     }
   };
 
+  const advanceFrom = (fromIndex: number) => {
+    if (fromIndex + 1 >= questions.length) {
+      setRound((r) => r + 1);
+      setIndex(0);
+      setChosen({});
+    } else {
+      setIndex((i) => (i === fromIndex ? fromIndex + 1 : i));
+    }
+  };
+
   const goNext = () => {
     clearPendingTimer();
-    if (index + 1 >= questions.length) onClose();
-    else setIndex(index + 1);
+    advanceFrom(index);
   };
 
   const select = (label: string) => {
@@ -131,6 +139,8 @@ export function TranslationChoiceQuiz({
     const opt = q.options.find((o) => o.label === label)!;
     const currentIndex = index;
     setChosen((p) => ({ ...p, [currentIndex]: label }));
+    if (opt.isCorrect) setTotalCorrect((c) => c + 1);
+    else setTotalWrong((w) => w + 1);
     onRecord([
       {
         wordId: q.word.id,
@@ -144,8 +154,7 @@ export function TranslationChoiceQuiz({
     clearPendingTimer();
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
-      if (currentIndex + 1 >= questions.length) onClose();
-      else setIndex((i) => (i === currentIndex ? currentIndex + 1 : i));
+      advanceFrom(currentIndex);
     }, 1000);
   };
 
@@ -153,8 +162,8 @@ export function TranslationChoiceQuiz({
     <div className="fixed inset-0 z-50 bg-[#000000] overflow-y-auto pt-3 sm:pt-5 px-4 pb-10">
       <div className="w-full max-w-[760px] mx-auto space-y-4">
         <div className="flex items-center justify-end gap-2">
-          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#F472B6]/20 text-[#F472B6]">✗ {answered - correctCount}</span>
-          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#52B788]/20 text-[#52B788]">✓ {correctCount}</span>
+          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#F472B6]/20 text-[#F472B6]">✗ {totalWrong}</span>
+          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#52B788]/20 text-[#52B788]">✓ {totalCorrect}</span>
           <button onClick={onClose} className="p-2 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-white border border-white/10 cursor-pointer">
             <X className="w-5 h-5" />
           </button>
@@ -164,10 +173,10 @@ export function TranslationChoiceQuiz({
           <div className="h-full bg-white transition-all" style={{ width: `${Math.round(((index + 1) / questions.length) * 100)}%` }} />
         </div>
 
-        {isDone ? null : (
+        {q ? (
           <div className="border border-white/10 rounded-2xl p-6 space-y-5">
             <div className="text-xs font-bold text-white">
-              第 {index + 1} / {questions.length} 題・{mode === 'zh_to_en_choice' ? '看中選英' : '看英選中'}
+              第 {round} 輪・第 {index + 1} / {questions.length} 題・{mode === 'zh_to_en_choice' ? '看中選英' : '看英選中'}
             </div>
             <div className="text-center py-4">
               <div className="text-2xl font-bold text-white">{q.prompt}</div>
@@ -202,11 +211,11 @@ export function TranslationChoiceQuiz({
                 onClick={goNext}
                 className="px-6 py-2.5 rounded-xl bg-white text-[#000000] text-xs font-bold disabled:opacity-40 cursor-pointer"
               >
-                {index + 1 >= questions.length ? '完成' : '下一題'}
+                下一題
               </button>
             </div>
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );
