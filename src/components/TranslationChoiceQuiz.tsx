@@ -26,7 +26,14 @@ const shuffle = <T,>(arr: T[]) => [...arr].sort(() => Math.random() - 0.5);
 
 function buildQuestions(mode: Mode, setId: string, words: WordItem[]): Question[] {
   const valid = words.filter((w) => w.term?.trim() && w.definition?.trim());
-  const pool = setId === 'all' ? valid : valid.filter((w) => w.setId === setId);
+  const rawPool = setId === 'all' ? valid : valid.filter((w) => w.setId === setId);
+  const seenTerms = new Set<string>();
+  const pool = rawPool.filter((w) => {
+    const key = w.term.trim().toLowerCase();
+    if (seenTerms.has(key)) return false;
+    seenTerms.add(key);
+    return true;
+  });
   const text = (w: WordItem) => (mode === 'zh_to_en_choice' ? w.term.trim() : w.definition.trim());
 
   return shuffle(pool)
@@ -78,6 +85,13 @@ export function TranslationChoiceQuiz({
   const questions = useMemo(() => buildQuestions(mode, setId, words), [mode, setId]);
   const [index, setIndex] = useState(0);
   const [chosen, setChosen] = useState<Record<number, string>>({});
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   const correctCount = questions.filter((q, i) => q.options.find((o) => o.label === chosen[i])?.isCorrect).length;
   const answered = Object.keys(chosen).length;
@@ -99,18 +113,24 @@ export function TranslationChoiceQuiz({
   const picked = chosen[index];
   const isDone = index >= questions.length;
 
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearPendingTimer = () => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
 
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
+  const goNext = () => {
+    clearPendingTimer();
+    if (index + 1 >= questions.length) onClose();
+    else setIndex(index + 1);
+  };
 
   const select = (label: string) => {
     if (picked) return;
     const opt = q.options.find((o) => o.label === label)!;
-    setChosen((p) => ({ ...p, [index]: label }));
+    const currentIndex = index;
+    setChosen((p) => ({ ...p, [currentIndex]: label }));
     onRecord([
       {
         wordId: q.word.id,
@@ -121,10 +141,11 @@ export function TranslationChoiceQuiz({
         isCorrect: opt.isCorrect,
       },
     ]);
-    if (timerRef.current) clearTimeout(timerRef.current);
+    clearPendingTimer();
     timerRef.current = setTimeout(() => {
-      if (index + 1 >= questions.length) onClose();
-      else setIndex((i) => i + 1);
+      timerRef.current = null;
+      if (currentIndex + 1 >= questions.length) onClose();
+      else setIndex((i) => (i === currentIndex ? currentIndex + 1 : i));
     }, 1000);
   };
 
@@ -178,7 +199,7 @@ export function TranslationChoiceQuiz({
               <button
                 type="button"
                 disabled={!picked}
-                onClick={() => (index + 1 >= questions.length ? onClose() : setIndex(index + 1))}
+                onClick={goNext}
                 className="px-6 py-2.5 rounded-xl bg-white text-[#000000] text-xs font-bold disabled:opacity-40 cursor-pointer"
               >
                 {index + 1 >= questions.length ? '完成' : '下一題'}
