@@ -60,6 +60,7 @@ interface VocuContextType {
     data: { title?: string; color?: string; icon?: SetIconKey; belowDivider?: boolean }
   ) => void;
   deleteWordSet: (id: string) => void;
+  reorderWordSet: (draggedId: string, targetId: string | null, targetBelowDivider: boolean) => void;
 
   // WordItem CRUD & Batch Import
   addWord: (data: { setId: string; term: string; pos: string; definition: string }) => WordItem;
@@ -686,6 +687,36 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     setQuizBank((prev) => prev.filter((q) => q.setId !== id));
   }, []);
 
+  const reorderWordSet = useCallback(
+    (draggedId: string, targetId: string | null, targetBelowDivider: boolean) => {
+      if (draggedId === targetId) return;
+      if (!workspaceReadyRef.current) {
+        pendingSetEditsRef.current[draggedId] = {
+          ...pendingSetEditsRef.current[draggedId],
+          belowDivider: targetBelowDivider,
+        };
+      }
+      setWordSets((prev) => {
+        const draggedIdx = prev.findIndex((s) => s.id === draggedId);
+        if (draggedIdx === -1) return prev;
+        const dragged = { ...prev[draggedIdx], belowDivider: targetBelowDivider };
+        const without = prev.filter((s) => s.id !== draggedId);
+        if (!targetId) {
+          return [...without, dragged];
+        }
+        const targetIdx = without.findIndex((s) => s.id === targetId);
+        if (targetIdx === -1) {
+          return [...without, dragged];
+        }
+        const insertIdx = draggedIdx < prev.findIndex((s) => s.id === targetId) ? targetIdx + 1 : targetIdx;
+        const next = [...without];
+        next.splice(insertIdx, 0, dragged);
+        return next;
+      });
+    },
+    []
+  );
+
   const addWord = useCallback(
     (data: { setId: string; term: string; pos: string; definition: string }): WordItem => {
       const newWord: WordItem = {
@@ -888,6 +919,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         addWordSet,
         updateWordSet,
         deleteWordSet,
+        reorderWordSet,
         addWord,
         updateWord,
         deleteWord,

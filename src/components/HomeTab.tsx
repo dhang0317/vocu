@@ -17,6 +17,7 @@ import {
   X,
   ChevronDown,
   ChevronUp,
+  GripVertical,
 } from 'lucide-react';
 import { useVocu } from '@/context/VocuContext';
 import { QuestionType } from '@/types/vocu';
@@ -38,12 +39,18 @@ export function HomeTab() {
     setActiveTab,
     addWordSet,
     updateWordSet,
+    reorderWordSet,
     batchImportWords,
     addCustomQuizItems,
   } = useVocu();
 
   const [selectedQuestionType, setSelectedQuestionType] =
     useState<QuestionType>('word_bank_cloze');
+  const [draggingSetId, setDraggingSetId] = useState<string | null>(null);
+  const [dragOverTarget, setDragOverTarget] = useState<{
+    id: string | null;
+    belowDivider: boolean;
+  } | null>(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [importMode, setImportMode] = useState<'words' | 'quizzes'>('words');
   const [importTargetSetId, setImportTargetSetId] = useState<string>('');
@@ -375,18 +382,57 @@ export function HomeTab() {
           const aboveSets = wordSets.filter((s) => !s.belowDivider);
           const belowSets = wordSets.filter((s) => Boolean(s.belowDivider));
 
+          const handleDragPointerMove = (e: React.PointerEvent) => {
+            if (!draggingSetId) return;
+            const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+            const cardEl = el?.closest('[data-set-card-id]') as HTMLElement | null;
+            if (cardEl) {
+              const targetId = cardEl.dataset.setCardId || null;
+              const targetBelow = cardEl.dataset.setCardBelow === 'true';
+              if (targetId && targetId !== draggingSetId) {
+                setDragOverTarget({ id: targetId, belowDivider: targetBelow });
+                return;
+              }
+            }
+            const zoneEl = el?.closest('[data-set-zone]') as HTMLElement | null;
+            if (zoneEl) {
+              const targetBelow = zoneEl.dataset.setZone === 'below';
+              setDragOverTarget({ id: null, belowDivider: targetBelow });
+              return;
+            }
+            setDragOverTarget(null);
+          };
+
+          const handleDragPointerEnd = () => {
+            if (draggingSetId && dragOverTarget) {
+              reorderWordSet(draggingSetId, dragOverTarget.id, dragOverTarget.belowDivider);
+            }
+            setDraggingSetId(null);
+            setDragOverTarget(null);
+          };
+
           const renderSetCard = (set: (typeof wordSets)[number], isBelow: boolean) => {
             const isSelected = currentSet?.id === set.id;
+            const isDragging = draggingSetId === set.id;
+            const isDragOver = dragOverTarget?.id === set.id;
             const setWords = words.filter((w) => w.setId === set.id);
 
             return (
               <div
                 key={set.id}
-                onClick={() => setRecentSetId(set.id)}
-                className={`text-left p-4 rounded-2xl border transition-all cursor-pointer relative ${
-                  isSelected
-                    ? 'bg-[#000000] border-white ring-1 ring-white/30'
-                    : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
+                data-set-card-id={set.id}
+                data-set-card-below={String(isBelow)}
+                onClick={() => {
+                  if (!draggingSetId) setRecentSetId(set.id);
+                }}
+                className={`text-left p-4 rounded-2xl border transition-all cursor-pointer relative select-none ${
+                  isDragging
+                    ? 'opacity-40 scale-[0.98] border-white/40 bg-[#000000]'
+                    : isDragOver
+                      ? 'bg-white/[0.06] border-white border-dashed ring-2 ring-white/40'
+                      : isSelected
+                        ? 'bg-[#000000] border-white ring-1 ring-white/30'
+                        : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
                 }`}
               >
                 <div className="flex items-center justify-between mb-3">
@@ -403,6 +449,24 @@ export function HomeTab() {
                         目前選中
                       </span>
                     )}
+                    <button
+                      type="button"
+                      onClick={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        setDraggingSetId(set.id);
+                        setDragOverTarget(null);
+                      }}
+                      onPointerMove={handleDragPointerMove}
+                      onPointerUp={handleDragPointerEnd}
+                      onPointerCancel={handleDragPointerEnd}
+                      title="按住拖曳調整順序"
+                      aria-label="按住拖曳調整順序"
+                      className="p-1.5 rounded-lg bg-[#000000] border border-white/10 hover:border-white/40 text-zinc-400 hover:text-white transition cursor-grab active:cursor-grabbing touch-none"
+                    >
+                      <GripVertical className="w-3.5 h-3.5" />
+                    </button>
                     <button
                       type="button"
                       onClick={(e) => {
@@ -431,12 +495,22 @@ export function HomeTab() {
           return (
             <div className="space-y-4 max-h-[42vh] overflow-y-auto pr-1">
               {aboveSets.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div
+                  data-set-zone="above"
+                  className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+                >
                   {aboveSets.map((set) => renderSetCard(set, false))}
                 </div>
               ) : (
-                <div className="text-center py-4 rounded-2xl border border-dashed border-white/10 text-xs text-zinc-500">
-                  分界線之上目前沒有單字集（AI 新推送或點卡片右上角 ↑ 會顯示於此）
+                <div
+                  data-set-zone="above"
+                  className={`text-center py-4 rounded-2xl border border-dashed text-xs transition ${
+                    dragOverTarget && dragOverTarget.id === null && !dragOverTarget.belowDivider
+                      ? 'border-white text-white bg-white/[0.06]'
+                      : 'border-white/10 text-zinc-500'
+                  }`}
+                >
+                  分界線之上目前沒有單字集（可拖曳卡片至此，或點卡片右上角 ↑）
                 </div>
               )}
 
@@ -466,7 +540,10 @@ export function HomeTab() {
                       <div className="h-px flex-1 bg-white/15" />
                     </div>
                     {!isBelowHidden && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 opacity-80">
+                      <div
+                        data-set-zone="below"
+                        className="grid grid-cols-1 sm:grid-cols-3 gap-3 opacity-80"
+                      >
                         {belowSets.map((set) => renderSetCard(set, true))}
                       </div>
                     )}
