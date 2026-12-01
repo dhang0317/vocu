@@ -13,12 +13,16 @@ function VocuShell() {
   const { activeTab } = useVocu();
 
   return (
-    <div className="min-h-screen bg-[#000000] text-zinc-100 flex flex-col">
+    <div className="h-[100dvh] w-full bg-[#000000] text-zinc-100 flex flex-col overflow-hidden overscroll-none">
       {/* Top Centered Navigation Bar */}
       <Sidebar />
 
       {/* Centered Main Content Area */}
-      <main className="flex-1 flex flex-col items-center justify-center px-4 sm:px-8 py-6">
+      <main
+        className={`flex-1 min-h-0 flex flex-col items-center px-4 sm:px-8 py-4 sm:py-6 ${
+          activeTab === 'history' ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden justify-center'
+        }`}
+      >
         <div className="w-full max-w-[850px] mx-auto">
           {activeTab === 'home' && <HomeTab />}
           {activeTab === 'history' && <HistoryTab />}
