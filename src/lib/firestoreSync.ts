@@ -60,6 +60,13 @@ export async function saveWorkspaceToFirestore(
   }
 }
 
+let mcpQuizzesCache: { items: QuizItem[]; expiresAt: number } | null = null;
+const MCP_QUIZZES_CACHE_TTL_MS = 60_000;
+
+export function invalidateMcpQuizzesCache() {
+  mcpQuizzesCache = null;
+}
+
 export async function saveMcpQuizzesToSubcollection(
   items: QuizItem[]
 ): Promise<{ ok: boolean; error?: string }> {
@@ -75,6 +82,7 @@ export async function saveMcpQuizzesToSubcollection(
       }
       await batch.commit();
     }
+    invalidateMcpQuizzesCache();
     return { ok: true };
   } catch (err) {
     console.error('Firestore subcollection save error:', err);
@@ -100,11 +108,15 @@ export function subscribeMcpQuizzesFromSubcollection(
 }
 
 export async function loadMcpQuizzesFromSubcollection(): Promise<QuizItem[]> {
+  if (mcpQuizzesCache && Date.now() < mcpQuizzesCache.expiresAt) {
+    return mcpQuizzesCache.items;
+  }
   try {
     const colRef = collection(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID, 'quizzes');
     const snap = await getDocs(colRef);
     const items: QuizItem[] = [];
     snap.forEach((d) => items.push(d.data() as QuizItem));
+    mcpQuizzesCache = { items, expiresAt: Date.now() + MCP_QUIZZES_CACHE_TTL_MS };
     return items;
   } catch {
     return [];
@@ -130,6 +142,7 @@ export async function deleteMcpQuizzesFromSubcollection(
   try {
     const colRef = collection(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID, 'quizzes');
     await Promise.all(ids.map((id) => deleteDoc(doc(colRef, id))));
+    invalidateMcpQuizzesCache();
     return { ok: true };
   } catch (err) {
     console.error('Firestore subcollection delete error:', err);

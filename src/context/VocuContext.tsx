@@ -368,9 +368,10 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     if (!workspaceReady) return;
     let active = true;
 
-    const targetSets = settings.hideBelowDivider
-      ? wordSets.filter((s) => !s.belowDivider)
-      : wordSets;
+    const activeSetId = recentSetId || wordSets[0]?.id;
+    const targetSets = activeSetId
+      ? wordSets.filter((s) => s.id === activeSetId)
+      : [];
 
     const setsToFetch = targetSets.filter((s) => !loadedQuizSetIdsRef.current.has(s.id));
     if (setsToFetch.length === 0) {
@@ -597,7 +598,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [workspaceReady, wordSets, settings.hideBelowDivider]);
+  }, [workspaceReady, wordSets, recentSetId]);
 
   useEffect(() => {
     if (!hasMountedRef.current) {
