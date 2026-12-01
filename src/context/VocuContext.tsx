@@ -137,9 +137,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     ...INITIAL_USER_SETTINGS,
     ...readStorage(STORAGE_KEYS.SETTINGS, INITIAL_USER_SETTINGS),
   }));
-  const [recentSetId, setRecentSetId] = useState<string>(() =>
-    readStorage(STORAGE_KEYS.RECENT_SET, INITIAL_WORD_SETS[0].id)
-  );
+  const [recentSetId, setRecentSetId] = useState<string>('');
 
   const [activeQuiz, setActiveQuiz] = useState<ActiveQuizConfig | null>(null);
   const isHydrated = true;
@@ -368,7 +366,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     if (!workspaceReady) return;
     let active = true;
 
-    const activeSetId = recentSetId || wordSets[0]?.id;
+    const activeSetId = recentSetId;
     const targetSets = activeSetId
       ? wordSets.filter((s) => s.id === activeSetId)
       : [];

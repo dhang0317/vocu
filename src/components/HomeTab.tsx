@@ -45,7 +45,7 @@ export function HomeTab() {
   } = useVocu();
 
   const [selectedQuestionType, setSelectedQuestionType] =
-    useState<QuestionType>('word_bank_cloze');
+    useState<QuestionType | null>(null);
   const [draggingSetId, setDraggingSetId] = useState<string | null>(null);
   const [dragOverTarget, setDragOverTarget] = useState<{
     id: string | null;
@@ -290,7 +290,8 @@ export function HomeTab() {
 
   // 最近使用的單字集
   const currentSet = useMemo(() => {
-    return wordSets.find((s) => s.id === recentSetId) || wordSets[0] || null;
+    if (!recentSetId) return null;
+    return wordSets.find((s) => s.id === recentSetId) || null;
   }, [wordSets, recentSetId]);
 
   // 統計選中單字集各權重狀態的單字數量
@@ -731,40 +732,47 @@ export function HomeTab() {
         <div className="sticky bottom-0 z-20 -mx-5 sm:-mx-8 px-5 sm:px-8 pt-3 pb-4 bg-[#000000]/90 backdrop-blur-md border-t border-white/10">
           <button
             id="start-practice-main-btn"
-            disabled={!isCloudReady}
-            onClick={() =>
+            disabled={!isCloudReady || !currentSet || !selectedQuestionType}
+            onClick={() => {
+              if (!currentSet || !selectedQuestionType) return;
               startQuiz({
-                setId: currentSet?.id || wordSets[0].id,
+                setId: currentSet.id,
                 questionType: selectedQuestionType,
                 onlyWrongWords: false,
                 questionCount: selectedQuestionType === 'word_bank_cloze' ? 10 : 5,
-              })
-            }
+              });
+            }}
             className={`w-full py-4 px-6 rounded-2xl font-bold text-base shadow-lg shadow-white/5 flex items-center justify-center gap-2.5 transition-all ${
-              isCloudReady
+              isCloudReady && currentSet && selectedQuestionType
                 ? 'bg-white hover:bg-zinc-200 active:scale-[0.995] text-[#000000] cursor-pointer'
                 : 'bg-[#000000] border border-white/15 text-zinc-400 cursor-not-allowed'
             }`}
           >
             {isCloudReady ? (
-              <Play className="w-5 h-5 fill-[#000000]" />
+              <Play className="w-5 h-5 fill-current" />
             ) : (
               <span className="w-4 h-4 rounded-full border-2 border-zinc-400 border-t-transparent animate-spin" />
             )}
             <span>
               {!isCloudReady
                 ? '雲端題庫同步中...'
-                : `開始練習${currentSet ? `：${currentSet.title}` : ''}（${
-                    selectedQuestionType === 'word_bank_cloze'
-                      ? '文意選填 10 題'
-                      : selectedQuestionType === 'multiple_choice_cloze'
-                        ? '單句克漏字・無止盡'
-                        : selectedQuestionType === 'zh_to_en_choice'
-                          ? '看中選英・無止盡'
-                          : selectedQuestionType === 'en_to_zh_choice'
-                            ? '看英選中・無止盡'
-                            : '文意字彙・無止盡'
-                  }）`}
+                : !currentSet || !selectedQuestionType
+                  ? !currentSet && !selectedQuestionType
+                    ? '請先選擇單字集與題型'
+                    : !currentSet
+                      ? '請先選擇單字集'
+                      : '請先選擇題型'
+                  : `開始練習：${currentSet.title}（${
+                      selectedQuestionType === 'word_bank_cloze'
+                        ? '文意選填 10 題'
+                        : selectedQuestionType === 'multiple_choice_cloze'
+                          ? '單句克漏字・無止盡'
+                          : selectedQuestionType === 'zh_to_en_choice'
+                            ? '看中選英・無止盡'
+                            : selectedQuestionType === 'en_to_zh_choice'
+                              ? '看英選中・無止盡'
+                              : '文意字彙・無止盡'
+                    }）`}
             </span>
           </button>
         </div>
