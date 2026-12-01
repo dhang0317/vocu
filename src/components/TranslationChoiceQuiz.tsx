@@ -175,9 +175,6 @@ export function TranslationChoiceQuiz({
 
         {q ? (
           <div className="border border-white/10 rounded-2xl p-6 space-y-5">
-            <div className="text-xs font-bold text-white">
-              第 {round} 輪・第 {index + 1} / {questions.length} 題・{mode === 'zh_to_en_choice' ? '看中選英' : '看英選中'}
-            </div>
             <div className="text-center py-4">
               <div className="text-2xl font-bold text-white">{q.prompt}</div>
               {q.promptSub && <div className="text-xs text-zinc-500 mt-1">{q.promptSub}</div>}
