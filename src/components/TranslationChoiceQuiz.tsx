@@ -24,6 +24,19 @@ interface Question {
 const LABELS = ['A', 'B', 'C', 'D'];
 const shuffle = <T,>(arr: T[]) => [...arr].sort(() => Math.random() - 0.5);
 
+function cleanZhDefinition(def: string, term: string): string {
+  // 移除含英文或搭配詞的括號補充（如「（搭配：consolidate market share 鞏固市占率）」）
+  let cleaned = def
+    .replace(/[（(][^）)]*(?:搭配|例|e\.g\.|ex\.)[^）)]*[）)]/gi, '')
+    .replace(/[（(][^）)]*[a-zA-Z]{2,}[^）)]*[）)]/g, '')
+    .trim();
+  const escaped = term.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (escaped) {
+    cleaned = cleaned.replace(new RegExp(escaped, 'gi'), '___').trim();
+  }
+  return cleaned || def.trim();
+}
+
 function buildQuestions(mode: Mode, setId: string, words: WordItem[]): Question[] {
   const valid = words.filter((w) => w.term?.trim() && w.definition?.trim());
   const rawPool = setId === 'all' ? valid : valid.filter((w) => w.setId === setId);
@@ -34,7 +47,8 @@ function buildQuestions(mode: Mode, setId: string, words: WordItem[]): Question[
     seenTerms.add(key);
     return true;
   });
-  const text = (w: WordItem) => (mode === 'zh_to_en_choice' ? w.term.trim() : w.definition.trim());
+  const text = (w: WordItem) =>
+    mode === 'zh_to_en_choice' ? w.term.trim() : cleanZhDefinition(w.definition, w.term);
 
   return shuffle(pool)
     .map((word): Question | null => {
@@ -59,7 +73,10 @@ function buildQuestions(mode: Mode, setId: string, words: WordItem[]): Question[
       ]).map((o, i) => ({ ...o, label: LABELS[i] }));
       return {
         word,
-        prompt: mode === 'zh_to_en_choice' ? word.definition : word.term,
+        prompt:
+          mode === 'zh_to_en_choice'
+            ? cleanZhDefinition(word.definition, word.term)
+            : word.term.trim(),
         promptSub: word.pos,
         options,
       };
