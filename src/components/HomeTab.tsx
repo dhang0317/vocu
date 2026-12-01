@@ -493,7 +493,11 @@ export function HomeTab() {
           };
 
           return (
-            <div className="space-y-4 max-h-[42vh] overflow-y-auto pr-1">
+            <div
+              className={`space-y-4 max-h-[42vh] pr-1 ${
+                draggingSetId ? 'overflow-hidden touch-none' : 'overflow-y-auto'
+              }`}
+            >
               {aboveSets.length > 0 ? (
                 <div
                   data-set-zone="above"
