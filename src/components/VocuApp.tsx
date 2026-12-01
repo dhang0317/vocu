@@ -12,6 +12,23 @@ import { QuizModal } from './QuizModal';
 function VocuShell() {
   const { activeTab } = useVocu();
 
+  React.useEffect(() => {
+    const onTouchMove = (e: TouchEvent) => {
+      let el = e.target as HTMLElement | null;
+      while (el && el !== document.body && el !== document.documentElement) {
+        const style = window.getComputedStyle(el);
+        const canScrollY =
+          (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+          el.scrollHeight > el.clientHeight;
+        if (canScrollY) return;
+        el = el.parentElement;
+      }
+      e.preventDefault();
+    };
+    document.addEventListener('touchmove', onTouchMove, { passive: false });
+    return () => document.removeEventListener('touchmove', onTouchMove);
+  }, []);
+
   return (
     <div className="h-[100dvh] w-full bg-[#000000] text-zinc-100 flex flex-col overflow-hidden overscroll-none">
       {/* Top Centered Navigation Bar */}
