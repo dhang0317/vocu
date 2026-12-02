@@ -495,7 +495,7 @@ export function HomeTab() {
 
           return (
             <div
-              className={`space-y-4 max-h-[42vh] pr-1 ${
+              className={`space-y-4 max-h-[26vh] sm:max-h-[32vh] pr-1 ${
                 draggingSetId ? 'overflow-hidden touch-none' : 'overflow-y-auto'
               }`}
             >
