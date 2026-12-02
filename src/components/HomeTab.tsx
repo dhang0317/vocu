@@ -344,9 +344,9 @@ export function HomeTab() {
   }
 
   return (
-    <div className="space-y-6 pb-24">
+    <div className="h-full min-h-0 flex flex-col">
       {/* 3. 快速開始區 */}
-      <section className="bg-[#000000] border border-white/10 rounded-2xl p-6 space-y-6">
+      <section className="flex-1 min-h-0 flex flex-col justify-between gap-4 bg-[#000000] border border-white/10 rounded-2xl p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
@@ -495,7 +495,7 @@ export function HomeTab() {
 
           return (
             <div
-              className={`space-y-4 max-h-[26vh] sm:max-h-[32vh] pr-1 ${
+              className={`space-y-4 flex-1 min-h-0 pr-1 ${
                 draggingSetId ? 'overflow-hidden touch-none' : 'overflow-y-auto'
               }`}
             >
