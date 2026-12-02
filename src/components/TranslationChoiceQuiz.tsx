@@ -221,9 +221,12 @@ export function TranslationChoiceQuiz({
                   <button
                     key={opt.label}
                     type="button"
-                    disabled={Boolean(picked)}
-                    onClick={() => select(opt.label)}
-                    className={`w-full text-left px-4 py-3.5 rounded-xl border text-sm transition flex items-center gap-3 ${picked ? 'cursor-default' : 'cursor-pointer'} ${style}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (picked) goNext();
+                      else select(opt.label);
+                    }}
+                    className={`w-full text-left px-4 py-3.5 rounded-xl border text-sm transition flex items-center gap-3 cursor-pointer ${style}`}
                   >
                     <span className="font-mono font-bold w-6 shrink-0">{opt.label}.</span>
                     <span>{opt.text}</span>
