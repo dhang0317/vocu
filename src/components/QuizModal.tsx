@@ -766,7 +766,7 @@ export function QuizModal() {
                           <span className="font-mono text-zinc-500">{q.questionHash}</span>
                         </div>
 
-                  <p className="text-base text-zinc-100 leading-relaxed">
+                  <p className="text-lg sm:text-xl text-zinc-100 leading-relaxed">
                     {parts.map((part, pIdx) => (
                       <React.Fragment key={pIdx}>
                         {part}
@@ -812,7 +812,7 @@ export function QuizModal() {
                           type="button"
                           disabled={isAnswered}
                           onClick={() => handleSelectMcOption(qIdx, q, opt.label)}
-                          className={`w-full text-left px-4 py-3.5 rounded-xl border text-sm transition flex items-center gap-3 ${
+                          className={`w-full text-left px-4 py-3.5 rounded-xl border text-base sm:text-lg transition flex items-center gap-3 ${
                             isAnswered ? 'cursor-default' : 'cursor-pointer'
                           } ${optStyle}`}
                         >
