@@ -849,7 +849,7 @@ export function QuizModal() {
                           </span>
                         )}
                         </div>
-                        {mcViewMode === 'feed' && (
+                        {mcViewMode === 'feed' && !mcFeedDismissed[String(qIdx)] && (
                           <span className="text-[11px] font-normal text-zinc-400">
                             5 秒後收起（點擊立即下一題）
                           </span>
