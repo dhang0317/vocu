@@ -123,20 +123,36 @@ export function HistoryTab() {
           </button>
         </div>
 
-        {/* Set Filter & Specific Filter */}
+        {/* Set Filter Pills */}
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={selectedSetFilter}
-            onChange={(e) => setSelectedSetFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-xl bg-[#000000] border border-white/10 text-xs text-zinc-200 focus:outline-none focus:border-white/50"
+          <button
+            type="button"
+            onClick={() => setSelectedSetFilter('all')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition cursor-pointer ${
+              selectedSetFilter === 'all'
+                ? 'bg-white text-[#000000] border-white font-semibold'
+                : 'bg-[#000000] text-zinc-300 border-white/10 hover:border-white/30'
+            }`}
           >
-            <option value="all">所有單字集</option>
-            {wordSets.map((s) => (
-              <option key={s.id} value={s.id}>
+            所有單字集
+          </button>
+          {wordSets.map((s) => {
+            const active = selectedSetFilter === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setSelectedSetFilter(s.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition cursor-pointer ${
+                  active
+                    ? 'bg-white text-[#000000] border-white font-semibold'
+                    : 'bg-[#000000] text-zinc-300 border-white/10 hover:border-white/30'
+                }`}
+              >
                 {s.title}
-              </option>
-            ))}
-          </select>
+              </button>
+            );
+          })}
         </div>
       </div>
 
