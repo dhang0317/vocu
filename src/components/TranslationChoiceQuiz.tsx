@@ -176,12 +176,25 @@ export function TranslationChoiceQuiz({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#000000] overflow-y-auto pt-3 sm:pt-5 px-4 pb-10">
+    <div
+      onClick={() => {
+        if (picked) goNext();
+      }}
+      className={`fixed inset-0 z-50 bg-[#000000] overflow-y-auto pt-3 sm:pt-5 px-4 pb-10 ${
+        picked ? 'cursor-pointer' : ''
+      }`}
+    >
       <div className="w-full max-w-[760px] mx-auto space-y-4">
         <div className="flex items-center justify-end gap-2">
           <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#F472B6]/20 text-[#F472B6]">✗ {totalWrong}</span>
           <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#52B788]/20 text-[#52B788]">✓ {totalCorrect}</span>
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-white border border-white/10 cursor-pointer">
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+            className="p-2 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-white border border-white/10 cursor-pointer"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
