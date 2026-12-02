@@ -652,14 +652,26 @@ export function QuizModal() {
       ]);
     };
 
+    const isCurrentMcAnswered = Boolean(mcSelections[String(mcCurrentIndex)]);
+    const hasNextMcQuestion = mcCurrentIndex < questions.length - 1;
+
     return (
-      <div className="fixed inset-0 z-50 bg-[#000000] overflow-y-auto pt-3 sm:pt-5 px-4 pb-10">
+      <div
+        onClick={(e) => {
+          if (mcViewMode !== 'single' || !isCurrentMcAnswered || !hasNextMcQuestion) return;
+          if ((e.target as HTMLElement)?.closest('[data-no-advance="true"]')) return;
+          setMcCurrentIndex(Math.min(questions.length - 1, mcCurrentIndex + 1));
+        }}
+        className={`fixed inset-0 z-50 bg-[#000000] overflow-y-auto pt-3 sm:pt-5 px-4 pb-10 ${
+          mcViewMode === 'single' && isCurrentMcAnswered && hasNextMcQuestion ? 'cursor-pointer' : ''
+        }`}
+      >
         <div
           className={`w-full mx-auto space-y-4 ${
             mcViewMode === 'double' ? 'max-w-[1200px]' : 'max-w-[760px]'
           }`}
         >
-          <div className="flex items-center justify-end gap-2">
+          <div data-no-advance="true" className="flex items-center justify-end gap-2">
             <div className="inline-flex items-center rounded-full border border-white/15 bg-[#000000] p-0.5 text-xs font-semibold">
               <button
                 type="button"
@@ -810,10 +822,20 @@ export function QuizModal() {
                         <button
                           key={opt.label}
                           type="button"
-                          disabled={isAnswered}
-                          onClick={() => handleSelectMcOption(qIdx, q, opt.label)}
+                          disabled={isAnswered && mcViewMode !== 'single'}
+                          onClick={(e) => {
+                            if (isAnswered && mcViewMode === 'single') {
+                              if (isAllVisibleAnswered && !isLastQuestion) {
+                                e.stopPropagation();
+                                setMcCurrentIndex(Math.min(questions.length - 1, mcCurrentIndex + 1));
+                              }
+                              return;
+                            }
+                            e.stopPropagation();
+                            handleSelectMcOption(qIdx, q, opt.label);
+                          }}
                           className={`w-full text-left px-4 py-3.5 rounded-xl border text-base sm:text-lg transition flex items-center gap-3 ${
-                            isAnswered ? 'cursor-default' : 'cursor-pointer'
+                            isAnswered && mcViewMode !== 'single' ? 'cursor-default' : 'cursor-pointer'
                           } ${optStyle}`}
                         >
                           <span className="font-mono font-bold w-6 shrink-0">{opt.label}.</span>
@@ -917,6 +939,7 @@ export function QuizModal() {
                     {mcCurrentIndex > 0 && (
                       <button
                         type="button"
+                        data-no-advance="true"
                         onClick={() => setMcCurrentIndex(Math.max(0, mcCurrentIndex - 1))}
                         className="px-5 py-3.5 rounded-2xl bg-[#000000] border border-white/15 hover:border-white/40 text-zinc-300 hover:text-white font-semibold text-sm transition cursor-pointer"
                       >
