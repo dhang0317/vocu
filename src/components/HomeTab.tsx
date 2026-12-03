@@ -559,140 +559,43 @@ export function HomeTab() {
           );
         })()}
 
-        {/* 題型選擇器 */}
+        {/* 題型選擇器（全裝置精簡版） */}
         <div className="shrink-0">
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3">
-            <button
-              id="select-type-word-bank"
-              type="button"
-              onClick={() => setSelectedQuestionType('word_bank_cloze')}
-              className={`p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border text-left transition-all cursor-pointer flex items-center sm:items-start gap-2.5 sm:gap-3.5 ${
-                selectedQuestionType === 'word_bank_cloze'
-                  ? 'bg-[#000000] border-white ring-1 ring-white/30'
-                  : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
-              }`}
-            >
-              <div
-                className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 sm:mt-0.5 ${
-                  selectedQuestionType === 'word_bank_cloze'
-                    ? 'bg-white text-[#000000]'
-                    : 'bg-white/5 text-zinc-400'
-                }`}
-              >
-                <FileText className="w-4 h-4 sm:w-5 sm:h-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs sm:text-sm font-bold text-white truncate">文意選填</span>
-                  {selectedQuestionType === 'word_bank_cloze' && (
-                    <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-300 shrink-0" />
-                  )}
-                </div>
-                <p className="hidden sm:block text-xs text-zinc-400 mt-1 leading-relaxed">
-                  10 格短文搭配 (A)～(J) 選項膠囊互動填答。
-                </p>
-              </div>
-            </button>
-
-            <button
-              id="select-type-letter-hint"
-              type="button"
-              onClick={() => setSelectedQuestionType('letter_hint_cloze')}
-              className={`p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border text-left transition-all cursor-pointer flex items-center sm:items-start gap-2.5 sm:gap-3.5 ${
-                selectedQuestionType === 'letter_hint_cloze'
-                  ? 'bg-[#000000] border-white ring-1 ring-white/30'
-                  : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
-              }`}
-            >
-              <div
-                className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 sm:mt-0.5 ${
-                  selectedQuestionType === 'letter_hint_cloze'
-                    ? 'bg-white text-[#000000]'
-                    : 'bg-white/5 text-zinc-400'
-                }`}
-              >
-                <Type className="w-4 h-4 sm:w-5 sm:h-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs sm:text-sm font-bold text-white truncate">文意字彙</span>
-                  {selectedQuestionType === 'letter_hint_cloze' && (
-                    <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-300 shrink-0" />
-                  )}
-                </div>
-                <p className="hidden sm:block text-xs text-zinc-400 mt-1 leading-relaxed">
-                  首尾字母提示拼字填空，支援單字與片語。
-                </p>
-              </div>
-            </button>
-
-            <button
-              id="select-type-multiple-choice"
-              type="button"
-              onClick={() => setSelectedQuestionType('multiple_choice_cloze')}
-              className={`p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border text-left transition-all cursor-pointer flex items-center sm:items-start gap-2.5 sm:gap-3.5 ${
-                selectedQuestionType === 'multiple_choice_cloze'
-                  ? 'bg-[#000000] border-white ring-1 ring-white/30'
-                  : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
-              }`}
-            >
-              <div
-                className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 sm:mt-0.5 ${
-                  selectedQuestionType === 'multiple_choice_cloze'
-                    ? 'bg-white text-[#000000]'
-                    : 'bg-white/5 text-zinc-400'
-                }`}
-              >
-                <ListChecks className="w-4 h-4 sm:w-5 sm:h-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs sm:text-sm font-bold text-white truncate">單句克漏字</span>
-                  {selectedQuestionType === 'multiple_choice_cloze' && (
-                    <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-300 shrink-0" />
-                  )}
-                </div>
-                <p className="hidden sm:block text-xs text-zinc-400 mt-1 leading-relaxed">
-                  單句語境搭配 A / B / C / D 四選一選項。
-                </p>
-              </div>
-            </button>
-
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
             {([
-              ['zh_to_en_choice', '看中選英', '顯示中文釋義，四選一選出正確英文單字。'],
-              ['en_to_zh_choice', '看英選中', '顯示英文單字，四選一選出正確中文釋義。'],
-            ] as const).map(([type, label, desc]) => (
-              <button
-                key={type}
-                id={`select-type-${type}`}
-                type="button"
-                onClick={() => setSelectedQuestionType(type)}
-                className={`p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border text-left transition-all cursor-pointer flex items-center sm:items-start gap-2.5 sm:gap-3.5 ${
-                  selectedQuestionType === type
-                    ? 'bg-[#000000] border-white ring-1 ring-white/30'
-                    : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
-                }`}
-              >
-                <div
-                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 sm:mt-0.5 ${
-                    selectedQuestionType === type
-                      ? 'bg-white text-[#000000]'
-                      : 'bg-white/5 text-zinc-400'
+              ['word_bank_cloze', '文意選填', FileText],
+              ['letter_hint_cloze', '文意字彙', Type],
+              ['multiple_choice_cloze', '單句克漏字', ListChecks],
+              ['zh_to_en_choice', '看中選英', ListChecks],
+              ['en_to_zh_choice', '看英選中', ListChecks],
+            ] as const).map(([type, label, Icon]) => {
+              const active = selectedQuestionType === type;
+              return (
+                <button
+                  key={type}
+                  id={`select-type-${type}`}
+                  type="button"
+                  onClick={() => setSelectedQuestionType(type)}
+                  className={`p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                    active
+                      ? 'bg-[#000000] border-white ring-1 ring-white/30'
+                      : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
                   }`}
                 >
-                  <ListChecks className="w-4 h-4 sm:w-5 sm:h-5" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-xs sm:text-sm font-bold text-white truncate">{label}</span>
-                    {selectedQuestionType === type && (
-                      <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-300 shrink-0" />
-                    )}
+                  <div
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                      active ? 'bg-white text-[#000000]' : 'bg-white/5 text-zinc-400'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
                   </div>
-                  <p className="hidden sm:block text-xs text-zinc-400 mt-1 leading-relaxed">{desc}</p>
-                </div>
-              </button>
-            ))}
+                  <div className="flex-1 min-w-0 flex items-center justify-between gap-1">
+                    <span className="text-xs sm:text-sm font-bold text-white truncate">{label}</span>
+                    {active && <CheckCircle2 className="w-3.5 h-3.5 text-zinc-300 shrink-0" />}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
 
