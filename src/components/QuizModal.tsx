@@ -772,14 +772,14 @@ export function QuizModal() {
                               : 'border-[#F472B6]/50'
                         }`}
                       >
-                        <div className="flex items-center justify-between text-xs text-zinc-400">
+                        <div className="flex items-center justify-between text-sm text-zinc-400">
                           <span className="font-bold text-white">
                             第 {qIdx + 1} / {questions.length} 題
                           </span>
                           <span className="font-mono text-zinc-500">{q.questionHash}</span>
                         </div>
 
-                  <p className="text-lg sm:text-xl text-zinc-100 leading-relaxed">
+                  <p className="text-xl sm:text-2xl text-zinc-100 leading-relaxed">
                     {parts.map((part, pIdx) => (
                       <React.Fragment key={pIdx}>
                         {part}
@@ -835,7 +835,7 @@ export function QuizModal() {
                             e.stopPropagation();
                             handleSelectMcOption(qIdx, q, opt.label);
                           }}
-                          className={`w-full text-left px-4 py-3.5 rounded-xl border text-base sm:text-lg transition flex items-center gap-3 ${
+                          className={`w-full text-left px-4 py-3.5 rounded-xl border text-lg sm:text-xl transition flex items-center gap-3 ${
                             isAnswered && mcViewMode !== 'single' ? 'cursor-default' : 'cursor-pointer'
                           } ${optStyle}`}
                         >
@@ -860,7 +860,7 @@ export function QuizModal() {
                         }}
                         className={`mt-2 p-4 rounded-xl bg-[#000000] border border-white/10 space-y-2 ${mcViewMode === 'feed' ? 'cursor-pointer hover:border-white/30' : ''}`}
                       >
-                      <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                      <div className="flex items-center justify-between gap-2 text-sm sm:text-base font-bold">
                         <div>
                         {isCorrect ? (
                           <span className="text-[#52B788]">
@@ -873,13 +873,13 @@ export function QuizModal() {
                         )}
                         </div>
                         {mcViewMode === 'feed' && !mcFeedDismissed[String(qIdx)] && (
-                          <span className="text-[11px] font-normal text-zinc-400">
+                          <span className="text-xs font-normal text-zinc-400">
                             5 秒後收起（點擊立即下一題）
                           </span>
                         )}
                       </div>
                       {q.explanation ? (
-                        <p className="text-xs text-zinc-300 leading-relaxed">{q.explanation}</p>
+                        <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">{q.explanation}</p>
                       ) : (
                         <p className="text-xs text-zinc-300 leading-relaxed">
                           {q.options
