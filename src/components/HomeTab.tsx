@@ -495,14 +495,14 @@ export function HomeTab() {
 
           return (
             <div
-              className={`space-y-4 flex-1 min-h-0 pr-1 ${
+              className={`space-y-3 sm:space-y-4 flex-1 min-h-[140px] pr-1 ${
                 draggingSetId ? 'overflow-hidden touch-none' : 'overflow-y-auto'
               }`}
             >
               {aboveSets.length > 0 ? (
                 <div
                   data-set-zone="above"
-                  className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+                  className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3"
                 >
                   {aboveSets.map((set) => renderSetCard(set, false))}
                 </div>
@@ -547,7 +547,7 @@ export function HomeTab() {
                     {!isBelowHidden && (
                       <div
                         data-set-zone="below"
-                        className="grid grid-cols-1 sm:grid-cols-3 gap-3 opacity-80"
+                        className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 opacity-80"
                       >
                         {belowSets.map((set) => renderSetCard(set, true))}
                       </div>
@@ -560,35 +560,35 @@ export function HomeTab() {
         })()}
 
         {/* 題型選擇器 */}
-        <div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="shrink-0">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3">
             <button
               id="select-type-word-bank"
               type="button"
               onClick={() => setSelectedQuestionType('word_bank_cloze')}
-              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-start gap-3.5 ${
+              className={`p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border text-left transition-all cursor-pointer flex items-center sm:items-start gap-2.5 sm:gap-3.5 ${
                 selectedQuestionType === 'word_bank_cloze'
                   ? 'bg-[#000000] border-white ring-1 ring-white/30'
                   : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
               }`}
             >
               <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 sm:mt-0.5 ${
                   selectedQuestionType === 'word_bank_cloze'
                     ? 'bg-white text-[#000000]'
                     : 'bg-white/5 text-zinc-400'
                 }`}
               >
-                <FileText className="w-5 h-5" />
+                <FileText className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-white">文意選填</span>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs sm:text-sm font-bold text-white truncate">文意選填</span>
                   {selectedQuestionType === 'word_bank_cloze' && (
-                    <CheckCircle2 className="w-4 h-4 text-zinc-300 shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-300 shrink-0" />
                   )}
                 </div>
-                <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+                <p className="hidden sm:block text-xs text-zinc-400 mt-1 leading-relaxed">
                   10 格短文搭配 (A)～(J) 選項膠囊互動填答。
                 </p>
               </div>
@@ -598,29 +598,29 @@ export function HomeTab() {
               id="select-type-letter-hint"
               type="button"
               onClick={() => setSelectedQuestionType('letter_hint_cloze')}
-              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-start gap-3.5 ${
+              className={`p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border text-left transition-all cursor-pointer flex items-center sm:items-start gap-2.5 sm:gap-3.5 ${
                 selectedQuestionType === 'letter_hint_cloze'
                   ? 'bg-[#000000] border-white ring-1 ring-white/30'
                   : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
               }`}
             >
               <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 sm:mt-0.5 ${
                   selectedQuestionType === 'letter_hint_cloze'
                     ? 'bg-white text-[#000000]'
                     : 'bg-white/5 text-zinc-400'
                 }`}
               >
-                <Type className="w-5 h-5" />
+                <Type className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-white">文意字彙</span>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs sm:text-sm font-bold text-white truncate">文意字彙</span>
                   {selectedQuestionType === 'letter_hint_cloze' && (
-                    <CheckCircle2 className="w-4 h-4 text-zinc-300 shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-300 shrink-0" />
                   )}
                 </div>
-                <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+                <p className="hidden sm:block text-xs text-zinc-400 mt-1 leading-relaxed">
                   首尾字母提示拼字填空，支援單字與片語。
                 </p>
               </div>
@@ -630,29 +630,29 @@ export function HomeTab() {
               id="select-type-multiple-choice"
               type="button"
               onClick={() => setSelectedQuestionType('multiple_choice_cloze')}
-              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-start gap-3.5 ${
+              className={`p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border text-left transition-all cursor-pointer flex items-center sm:items-start gap-2.5 sm:gap-3.5 ${
                 selectedQuestionType === 'multiple_choice_cloze'
                   ? 'bg-[#000000] border-white ring-1 ring-white/30'
                   : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
               }`}
             >
               <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 sm:mt-0.5 ${
                   selectedQuestionType === 'multiple_choice_cloze'
                     ? 'bg-white text-[#000000]'
                     : 'bg-white/5 text-zinc-400'
                 }`}
               >
-                <ListChecks className="w-5 h-5" />
+                <ListChecks className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-white">單句克漏字</span>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs sm:text-sm font-bold text-white truncate">單句克漏字</span>
                   {selectedQuestionType === 'multiple_choice_cloze' && (
-                    <CheckCircle2 className="w-4 h-4 text-zinc-300 shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-300 shrink-0" />
                   )}
                 </div>
-                <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+                <p className="hidden sm:block text-xs text-zinc-400 mt-1 leading-relaxed">
                   單句語境搭配 A / B / C / D 四選一選項。
                 </p>
               </div>
@@ -667,29 +667,29 @@ export function HomeTab() {
                 id={`select-type-${type}`}
                 type="button"
                 onClick={() => setSelectedQuestionType(type)}
-                className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-start gap-3.5 ${
+                className={`p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border text-left transition-all cursor-pointer flex items-center sm:items-start gap-2.5 sm:gap-3.5 ${
                   selectedQuestionType === type
                     ? 'bg-[#000000] border-white ring-1 ring-white/30'
                     : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
                 }`}
               >
                 <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 sm:mt-0.5 ${
                     selectedQuestionType === type
                       ? 'bg-white text-[#000000]'
                       : 'bg-white/5 text-zinc-400'
                   }`}
                 >
-                  <ListChecks className="w-5 h-5" />
+                  <ListChecks className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-bold text-white">{label}</span>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs sm:text-sm font-bold text-white truncate">{label}</span>
                     {selectedQuestionType === type && (
-                      <CheckCircle2 className="w-4 h-4 text-zinc-300 shrink-0" />
+                      <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-300 shrink-0" />
                     )}
                   </div>
-                  <p className="text-xs text-zinc-400 mt-1 leading-relaxed">{desc}</p>
+                  <p className="hidden sm:block text-xs text-zinc-400 mt-1 leading-relaxed">{desc}</p>
                 </div>
               </button>
             ))}
