@@ -73,6 +73,7 @@ export function QuizModal() {
 
   // 文意字彙 (Letter Hint Cloze) 狀態：quiz.id -> 使用者輸入字串
   const [letterHintInputs, setLetterHintInputs] = useState<Record<string, string>>({});
+  const [lhCorrectionInputs, setLhCorrectionInputs] = useState<Record<string, string>>({});
 
   // 單句克漏字 (Multiple Choice Cloze) 狀態：quiz.id -> 'A' | 'B' | 'C' | 'D'
   const [mcSelections, setMcSelections] = useState<Record<string, 'A' | 'B' | 'C' | 'D'>>({});
@@ -1235,6 +1236,54 @@ export function QuizModal() {
                     {q.explanation && (
                       <p className="text-xs text-zinc-300 leading-relaxed">{q.explanation}</p>
                     )}
+
+                    {!isCorrect && (() => {
+                      const correctionVal = lhCorrectionInputs[key] || '';
+                      const isCorrected = checkLetterHintAnswer(
+                        correctionVal,
+                        q.targetTerm || '',
+                        q.baseTerm
+                      );
+                      return (
+                        <div className="pt-2 border-t border-white/10 space-y-2">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-semibold text-zinc-300">訂正練習</span>
+                            {isCorrected ? (
+                              <span className="font-bold text-[#52B788]">✓ 訂正完成！按 Enter 進入下一題</span>
+                            ) : (
+                              <span className="text-zinc-500">照著重新輸入一次正確拼字</span>
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            autoFocus
+                            autoComplete="off"
+                            autoCorrect="off"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            value={correctionVal}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && isCorrected && !isLastQuestion) {
+                                e.preventDefault();
+                                setLhCurrentIndex((i) => i + 1);
+                              }
+                            }}
+                            onChange={(e) =>
+                              setLhCorrectionInputs((prev) => ({
+                                ...prev,
+                                [key]: e.target.value,
+                              }))
+                            }
+                            placeholder={`請輸入正確拼字：${q.targetTerm}`}
+                            className={`w-full px-3.5 py-2.5 rounded-xl bg-[#000000] border text-sm font-mono focus:outline-none transition ${
+                              isCorrected
+                                ? 'border-[#52B788] text-[#52B788]'
+                                : 'border-white/20 text-white focus:border-white/50'
+                            }`}
+                          />
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
