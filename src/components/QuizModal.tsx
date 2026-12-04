@@ -23,6 +23,7 @@ import {
 import { generateLetterHintMask, checkLetterHintAnswer, isNearMissSpelling } from '@/lib/masking';
 import { WeightStatusBadge } from './SetIcon';
 import { TranslationChoiceQuiz } from './TranslationChoiceQuiz';
+import { FlashcardQuiz } from './FlashcardQuiz';
 
 export function QuizModal() {
   const {
@@ -167,6 +168,18 @@ export function QuizModal() {
         words={words}
         onClose={closeQuiz}
         onRecord={recordQuizSubmission}
+      />
+    );
+  }
+
+  if (activeQuiz.questionType === 'flashcard') {
+    return (
+      <FlashcardQuiz
+        key={`${activeQuiz.setId}-flashcard-${sessionSeed}`}
+        setId={activeQuiz.setId}
+        words={words}
+        quizBank={quizBank}
+        onClose={closeQuiz}
       />
     );
   }

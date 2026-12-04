@@ -1,0 +1,251 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { X, Shuffle, Volume2 } from 'lucide-react';
+import { QuizItem, WordItem } from '@/types/vocu';
+
+const shuffle = <T,>(arr: T[]) => [...arr].sort(() => Math.random() - 0.5);
+
+export function FlashcardQuiz({
+  setId,
+  words,
+  quizBank,
+  onClose,
+}: {
+  setId: string;
+  words: WordItem[];
+  quizBank: QuizItem[];
+  onClose: () => void;
+}) {
+  const [shuffleSeed, setShuffleSeed] = useState(0);
+
+  const deck = useMemo(() => {
+    const valid = words.filter((w) => w.term?.trim() && w.definition?.trim());
+    const rawPool = setId === 'all' ? valid : valid.filter((w) => w.setId === setId);
+    const seen = new Set<string>();
+    const unique = rawPool.filter((w) => {
+      const key = w.term.trim().toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    return shuffleSeed === 0 ? unique : shuffle(unique);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setId, words, shuffleSeed]);
+
+  const [index, setIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+
+  // 為每個單字從題庫找出對應例句與中文解析
+  const exampleByWord = useMemo(() => {
+    const map = new Map<string, { sentence: string; explanation: string }>();
+    for (const q of quizBank) {
+      if (q.type === 'word_bank_cloze') continue;
+      const key = (q.targetTerm || '').trim().toLowerCase();
+      if (!key || map.has(key)) continue;
+      const rawSentence = (q.sentence || '')
+        .replace(/[a-zA-Z]*\{\{BLANK\}\}[a-zA-Z]*/g, q.targetTerm || '')
+        .replace(/[a-zA-Z]*_{3,}[a-zA-Z]*/g, q.targetTerm || '')
+        .trim();
+      if (rawSentence) {
+        map.set(key, {
+          sentence: rawSentence,
+          explanation: (q.explanation || '').trim(),
+        });
+      }
+    }
+    return map;
+  }, [quizBank]);
+
+  const goPrev = () => {
+    if (index <= 0) return;
+    setFlipped(false);
+    setIndex((i) => i - 1);
+  };
+
+  const goNext = () => {
+    if (deck.length === 0) return;
+    setFlipped(false);
+    setIndex((i) => (i + 1 >= deck.length ? 0 : i + 1));
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        setFlipped((f) => !f);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setFlipped(false);
+        setIndex((i) => (i > 0 ? i - 1 : i));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setFlipped(false);
+        setIndex((i) => (deck.length > 0 ? (i + 1 >= deck.length ? 0 : i + 1) : 0));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [deck.length]);
+
+  const speak = (text: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'en-US';
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // ignore speech errors
+    }
+  };
+
+  if (deck.length === 0) {
+    return (
+      <div className="fixed inset-0 z-50 bg-[#000000] flex items-center justify-center p-4">
+        <div className="max-w-md w-full border border-white/10 rounded-2xl p-8 text-center space-y-4">
+          <p className="text-base text-zinc-300">此單字集目前沒有可供練習的單字。</p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-5 py-2.5 rounded-xl bg-white text-[#000000] text-sm font-bold cursor-pointer"
+          >
+            返回
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const word = deck[Math.min(index, deck.length - 1)];
+  const example = exampleByWord.get(word.term.trim().toLowerCase());
+
+  return (
+    <div className="fixed inset-0 z-50 bg-[#000000] overflow-y-auto pt-4 sm:pt-6 px-4 pb-10 flex flex-col">
+      <div className="w-full max-w-[760px] mx-auto flex-1 flex flex-col justify-between gap-5">
+        {/* Top Bar */}
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm sm:text-base font-mono font-bold text-zinc-300">
+            {index + 1} / {deck.length}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShuffleSeed((s) => s + 1);
+                setIndex(0);
+                setFlipped(false);
+              }}
+              title="重新洗牌"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-white border border-white/10 text-xs sm:text-sm font-medium cursor-pointer transition"
+            >
+              <Shuffle className="w-4 h-4" />
+              <span>洗牌</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-white border border-white/10 cursor-pointer transition"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Progress Bar */}
+        <div className="w-full h-1.5 rounded-full overflow-hidden border border-white/10">
+          <div
+            className="h-full bg-white transition-all"
+            style={{ width: `${Math.round(((index + 1) / deck.length) * 100)}%` }}
+          />
+        </div>
+
+        {/* Flashcard Body */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setFlipped((f) => !f)}
+          className="flex-1 min-h-[340px] sm:min-h-[400px] border border-white/15 hover:border-white/30 rounded-3xl p-6 sm:p-10 bg-[#000000] flex flex-col items-center justify-center text-center cursor-pointer transition select-none relative"
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              speak(word.term);
+            }}
+            title="發音"
+            className="absolute top-5 right-5 p-2.5 rounded-xl border border-white/10 hover:border-white/30 text-zinc-400 hover:text-white transition cursor-pointer"
+          >
+            <Volume2 className="w-5 h-5" />
+          </button>
+
+          {!flipped ? (
+            <div className="space-y-4 max-w-xl">
+              <div className="text-4xl sm:text-5xl font-bold text-white tracking-tight break-words">
+                {word.term}
+              </div>
+              {word.pos && (
+                <div className="text-base sm:text-lg font-mono text-zinc-400">{word.pos}</div>
+              )}
+              <div className="pt-6 text-sm sm:text-base text-zinc-500">
+                點擊卡片顯示中文與例句
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-5 max-w-2xl w-full">
+              <div className="space-y-1">
+                <div className="text-xl sm:text-2xl font-bold text-zinc-300">{word.term}</div>
+                {word.pos && (
+                  <div className="text-sm font-mono text-zinc-500">{word.pos}</div>
+                )}
+              </div>
+
+              <div className="text-2xl sm:text-3xl font-bold text-white leading-snug">
+                {word.definition}
+              </div>
+
+              {example && (
+                <div className="mt-4 pt-5 border-t border-white/10 text-left space-y-2.5">
+                  <p className="text-base sm:text-lg text-zinc-100 leading-relaxed">
+                    {example.sentence}
+                  </p>
+                  {example.explanation && (
+                    <p className="text-sm sm:text-base text-zinc-400 leading-relaxed">
+                      {example.explanation}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Control Bar: 上一張 / 顯示答案(顯示題目) / 下一張 */}
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+          <button
+            type="button"
+            disabled={index === 0}
+            onClick={goPrev}
+            className="py-3.5 px-4 rounded-2xl bg-[#000000] border border-white/15 hover:border-white/40 text-zinc-200 hover:text-white font-bold text-sm sm:text-base transition disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+          >
+            上一張
+          </button>
+          <button
+            type="button"
+            onClick={() => setFlipped((f) => !f)}
+            className="py-3.5 px-4 rounded-2xl bg-white hover:bg-zinc-200 text-[#000000] font-bold text-sm sm:text-base transition cursor-pointer"
+          >
+            {flipped ? '顯示題目' : '顯示答案'}
+          </button>
+          <button
+            type="button"
+            onClick={goNext}
+            className="py-3.5 px-4 rounded-2xl bg-[#000000] border border-white/15 hover:border-white/40 text-zinc-200 hover:text-white font-bold text-sm sm:text-base transition cursor-pointer"
+          >
+            下一張
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

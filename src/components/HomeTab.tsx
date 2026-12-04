@@ -18,6 +18,7 @@ import {
   ChevronDown,
   ChevronUp,
   GripVertical,
+  Layers,
 } from 'lucide-react';
 import { useVocu } from '@/context/VocuContext';
 import { QuestionType } from '@/types/vocu';
@@ -561,13 +562,14 @@ export function HomeTab() {
 
         {/* 題型選擇器（全裝置精簡版） */}
         <div className="shrink-0">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
             {([
               ['word_bank_cloze', '文意選填', FileText],
               ['letter_hint_cloze', '文意字彙', Type],
               ['multiple_choice_cloze', '單句克漏字', ListChecks],
               ['zh_to_en_choice', '看中選英', ListChecks],
               ['en_to_zh_choice', '看英選中', ListChecks],
+              ['flashcard', '單字閃卡', Layers],
             ] as const).map(([type, label, Icon]) => {
               const active = selectedQuestionType === type;
               return (
@@ -674,7 +676,9 @@ export function HomeTab() {
                             ? '看中選英・無止盡'
                             : selectedQuestionType === 'en_to_zh_choice'
                               ? '看英選中・無止盡'
-                              : '文意字彙・無止盡'
+                              : selectedQuestionType === 'flashcard'
+                                ? '單字閃卡'
+                                : '文意字彙・無止盡'
                     }）`}
             </span>
           </button>

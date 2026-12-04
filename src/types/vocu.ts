@@ -27,7 +27,8 @@ export type QuestionType =
   | 'letter_hint_cloze'
   | 'multiple_choice_cloze'
   | 'zh_to_en_choice'
-  | 'en_to_zh_choice';
+  | 'en_to_zh_choice'
+  | 'flashcard';
 
 export interface PracticeLog {
   id: string;
