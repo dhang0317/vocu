@@ -336,7 +336,7 @@ export function QuizModal() {
                 ? '點擊以取消此格並重新選擇'
                 : `第 (${blankNum}) 格`
             }
-            className={`inline-flex items-center gap-1.5 mx-1.5 my-1 px-3 py-1 rounded-xl border text-sm transition-all cursor-pointer align-baseline ${buttonStyle}`}
+            className={`inline-flex items-center gap-1.5 mx-1.5 my-1 px-3 py-1 rounded-xl border text-base sm:text-lg transition-all cursor-pointer align-baseline ${buttonStyle}`}
           >
             <span className="text-xs font-mono opacity-80">({blankNum})</span>
             {chosenOpt ? (
@@ -388,7 +388,7 @@ export function QuizModal() {
 
           {/* 互動短文區 */}
           <div className="bg-[#000000] border border-white/10 rounded-2xl p-6">
-            <div className="p-5 rounded-2xl bg-[#000000] border border-white/10 text-base text-zinc-100 leading-[2.35] tracking-wide">
+            <div className="p-5 rounded-2xl bg-[#000000] border border-white/10 text-lg sm:text-xl text-zinc-100 leading-[2.35] tracking-wide">
               {renderInteractivePassage()}
             </div>
           </div>
@@ -436,7 +436,7 @@ export function QuizModal() {
                         </span>
                       )}
                     </div>
-                    <div className="text-sm font-bold text-white truncate">
+                    <div className="text-base sm:text-lg font-bold text-white truncate">
                       {opt.term}
                     </div>
                     {isSubmitted && (
@@ -580,7 +580,7 @@ export function QuizModal() {
                           </div>
                         )}
                       </div>
-                      <p className="text-xs text-zinc-300 leading-relaxed">
+                      <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
                         {ans.explanation}
                       </p>
                     </div>
@@ -1150,16 +1150,16 @@ export function QuizModal() {
                       : 'border-[#F472B6]/50'
                 }`}
               >
-                <div className="flex items-center justify-between text-xs text-zinc-400">
+                <div className="flex items-center justify-between text-sm text-zinc-400">
                   <span className="font-bold text-white">
                     第 {lhCurrentIndex + 1} / {questions.length} 題
                   </span>
-                  <span className="text-xs px-2.5 py-0.5 rounded-md bg-white/5 text-zinc-400">
+                  <span className="text-xs sm:text-sm px-2.5 py-0.5 rounded-md bg-white/5 text-zinc-400">
                     {q.pos} {isMultiWord ? '多字片語' : '單字'}
                   </span>
                 </div>
 
-                <p className="text-base text-zinc-100 leading-relaxed">
+                <p className="text-xl sm:text-2xl text-zinc-100 leading-relaxed">
                   {parts[0]}
                   <span className="inline-block mx-1.5 px-3 py-0.5 rounded-lg bg-[#000000] border border-[#52B788]/40 text-[#52B788] font-mono font-bold">
                     {maskedHint}
@@ -1192,7 +1192,7 @@ export function QuizModal() {
                       }))
                     }
                     placeholder={isMultiWord ? '輸入完整多字片語' : '輸入完整單字拼字'}
-                    className={`flex-1 px-4 py-3 rounded-xl bg-[#000000] border text-sm font-mono text-white focus:outline-none transition ${
+                    className={`flex-1 px-4 py-3 rounded-xl bg-[#000000] border text-base sm:text-lg font-mono text-white focus:outline-none transition ${
                       !isQuestionSubmitted
                         ? 'border-white/15 focus:border-[#52B788]'
                         : isCorrect
@@ -1204,7 +1204,7 @@ export function QuizModal() {
                     <button
                       type="button"
                       onClick={() => handleSubmitSingleLh(lhCurrentIndex, q)}
-                      className="px-6 py-3 rounded-xl bg-white hover:bg-zinc-200 text-[#000000] text-sm font-bold transition cursor-pointer shrink-0"
+                      className="px-6 py-3 rounded-xl bg-white hover:bg-zinc-200 text-[#000000] text-base font-bold transition cursor-pointer shrink-0"
                     >
                       確認答案
                     </button>
@@ -1213,7 +1213,7 @@ export function QuizModal() {
 
                 {isQuestionSubmitted && (
                   <div className="mt-2 p-4 rounded-xl bg-[#000000] border border-white/10 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2.5 text-xs font-bold">
+                    <div className="flex flex-wrap items-center gap-2.5 text-sm sm:text-base font-bold">
                       {isCorrect ? (
                         <span className="text-[#52B788]">
                           ✓ 拼字正確！正確拼字：{q.targetTerm}
@@ -1234,7 +1234,7 @@ export function QuizModal() {
                       )}
                     </div>
                     {q.explanation && (
-                      <p className="text-xs text-zinc-300 leading-relaxed">{q.explanation}</p>
+                      <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">{q.explanation}</p>
                     )}
 
                     {!isCorrect && (() => {
@@ -1246,7 +1246,7 @@ export function QuizModal() {
                       );
                       return (
                         <div className="pt-2 border-t border-white/10 space-y-2">
-                          <div className="flex items-center justify-between text-xs">
+                          <div className="flex items-center justify-between text-xs sm:text-sm">
                             <span className="font-semibold text-zinc-300">訂正練習</span>
                             {isCorrected ? (
                               <span className="font-bold text-[#52B788]">✓ 訂正完成！按 Enter 進入下一題</span>
@@ -1275,7 +1275,7 @@ export function QuizModal() {
                               }))
                             }
                             placeholder={`請輸入正確拼字：${q.targetTerm}`}
-                            className={`w-full px-3.5 py-2.5 rounded-xl bg-[#000000] border text-sm font-mono focus:outline-none transition ${
+                            className={`w-full px-3.5 py-2.5 rounded-xl bg-[#000000] border text-base sm:text-lg font-mono focus:outline-none transition ${
                               isCorrected
                                 ? 'border-[#52B788] text-[#52B788]'
                                 : 'border-white/20 text-white focus:border-white/50'

@@ -206,8 +206,8 @@ export function TranslationChoiceQuiz({
         {q ? (
           <div className="border border-white/10 rounded-2xl p-6 space-y-5">
             <div className="text-center py-4">
-              <div className="text-2xl font-bold text-white">{q.prompt}</div>
-              {q.promptSub && <div className="text-xs text-zinc-500 mt-1">{q.promptSub}</div>}
+              <div className="text-3xl sm:text-4xl font-bold text-white leading-snug">{q.prompt}</div>
+              {q.promptSub && <div className="text-sm sm:text-base text-zinc-500 mt-1.5">{q.promptSub}</div>}
             </div>
             <div className="space-y-2.5">
               {q.options.map((opt) => {
@@ -226,7 +226,7 @@ export function TranslationChoiceQuiz({
                       if (picked) goNext();
                       else select(opt.label);
                     }}
-                    className={`w-full text-left px-4 py-3.5 rounded-xl border text-sm transition flex items-center gap-3 cursor-pointer ${style}`}
+                    className={`w-full text-left px-4 py-3.5 rounded-xl border text-lg sm:text-xl transition flex items-center gap-3 cursor-pointer ${style}`}
                   >
                     <span className="font-mono font-bold w-6 shrink-0">{opt.label}.</span>
                     <span>{opt.text}</span>
@@ -239,7 +239,7 @@ export function TranslationChoiceQuiz({
                 type="button"
                 disabled={!picked}
                 onClick={goNext}
-                className="px-6 py-2.5 rounded-xl bg-white text-[#000000] text-xs font-bold disabled:opacity-40 cursor-pointer"
+                className="px-6 py-2.5 rounded-xl bg-white text-[#000000] text-sm sm:text-base font-bold disabled:opacity-40 cursor-pointer"
               >
                 下一題
               </button>
