@@ -41,16 +41,18 @@ export function FlashcardQuiz({
     const map = new Map<string, { sentence: string; explanation: string }>();
     for (const q of quizBank) {
       if (q.type === 'word_bank_cloze') continue;
-      const key = (q.targetTerm || '').trim().toLowerCase();
+      const targetTerm = typeof q.targetTerm === 'string' ? q.targetTerm : '';
+      const key = targetTerm.trim().toLowerCase();
       if (!key || map.has(key)) continue;
-      const rawSentence = (q.sentence || '')
-        .replace(/[a-zA-Z]*\{\{BLANK\}\}[a-zA-Z]*/g, q.targetTerm || '')
-        .replace(/[a-zA-Z]*_{3,}[a-zA-Z]*/g, q.targetTerm || '')
+      const rawSentenceStr = typeof q.sentence === 'string' ? q.sentence : '';
+      const rawSentence = rawSentenceStr
+        .replace(/[a-zA-Z]*\{\{BLANK\}\}[a-zA-Z]*/g, targetTerm)
+        .replace(/[a-zA-Z]*_{3,}[a-zA-Z]*/g, targetTerm)
         .trim();
       if (rawSentence) {
         map.set(key, {
           sentence: rawSentence,
-          explanation: (q.explanation || '').trim(),
+          explanation: typeof q.explanation === 'string' ? q.explanation.trim() : '',
         });
       }
     }
