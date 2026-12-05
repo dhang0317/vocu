@@ -2320,6 +2320,58 @@ export async function POST(req: NextRequest) {
         const nextMainBank = [...workspace.quizBank];
         let mainBankModified = false;
 
+        const getLemmaCandidates = (raw: string): string[] => {
+          const t = raw.trim().toLowerCase();
+          if (!t) return [];
+          const cands = new Set<string>([t]);
+          if (t.endsWith('ies') && t.length > 4) cands.add(t.slice(0, -3) + 'y');
+          if (t.endsWith('ied') && t.length > 4) cands.add(t.slice(0, -3) + 'y');
+          if (t.endsWith('es') && t.length > 3) cands.add(t.slice(0, -2));
+          if (t.endsWith('s') && !t.endsWith('ss') && t.length > 3) cands.add(t.slice(0, -1));
+          if (t.endsWith('ed') && t.length > 3) {
+            const stem = t.slice(0, -2);
+            cands.add(stem);
+            cands.add(t.slice(0, -1)); // e.g. sacrificed -> sacrifice
+            if (stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2]) {
+              cands.add(stem.slice(0, -1)); // e.g. stopped -> stop
+            }
+          }
+          if (t.endsWith('ing') && t.length > 4) {
+            const stem = t.slice(0, -3);
+            cands.add(stem);
+            cands.add(stem + 'e'); // e.g. making -> make
+            if (stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2]) {
+              cands.add(stem.slice(0, -1)); // e.g. running -> run
+            }
+          }
+          if (t.endsWith('ier') && t.length > 4) cands.add(t.slice(0, -3) + 'y');
+          if (t.endsWith('iest') && t.length > 5) cands.add(t.slice(0, -4) + 'y');
+          if (t.endsWith('er') && t.length > 4) {
+            cands.add(t.slice(0, -2));
+            cands.add(t.slice(0, -1));
+          }
+          if (t.endsWith('est') && t.length > 5) {
+            cands.add(t.slice(0, -3));
+            cands.add(t.slice(0, -2));
+          }
+          return Array.from(cands);
+        };
+
+        const matchTermInSet = (
+          tMap: Map<string, string> | undefined,
+          termRaw: string,
+          baseTermRaw?: string
+        ): string | undefined => {
+          if (!tMap) return undefined;
+          const baseKey = baseTermRaw ? baseTermRaw.trim().toLowerCase() : '';
+          if (baseKey && tMap.has(baseKey)) return tMap.get(baseKey);
+          for (const cand of getLemmaCandidates(termRaw)) {
+            const wid = tMap.get(cand);
+            if (wid) return wid;
+          }
+          return undefined;
+        };
+
         for (const q of targetQuizzes) {
           const currentSetTerms = termsBySetId.get(q.setId);
           const currentSetTitle = setTitleById.get(q.setId) || '(未知單字集)';
@@ -2335,7 +2387,7 @@ export async function POST(req: NextRequest) {
                 return String(obj.term || obj.word || obj.text || obj.value || '').trim().toLowerCase();
               })
               .filter(Boolean);
-            const currentHits = optTerms.filter((t) => currentSetTerms?.has(t)).length;
+            const currentHits = optTerms.filter((t) => Boolean(matchTermInSet(currentSetTerms, t))).length;
             if (optTerms.length > 0 && currentHits >= Math.min(8, optTerms.length)) {
               validCount++;
               continue;
@@ -2345,7 +2397,7 @@ export async function POST(req: NextRequest) {
               .map(([sid, tMap]) => ({
                 setId: sid,
                 title: setTitleById.get(sid) || sid,
-                hits: optTerms.filter((t) => tMap.has(t)).length,
+                hits: optTerms.filter((t) => Boolean(matchTermInSet(tMap, t))).length,
               }))
               .filter((x) => x.hits >= 6)
               .sort((a, b) => b.hits - a.hits);
@@ -2400,7 +2452,8 @@ export async function POST(req: NextRequest) {
 
           // Single-sentence quiz (multiple_choice_cloze / letter_hint_cloze)
           const termKey = String(q.targetTerm || '').trim().toLowerCase();
-          if (!termKey || currentSetTerms?.has(termKey)) {
+          const baseTerm = 'baseTerm' in q ? String(q.baseTerm || '') : '';
+          if (!termKey || matchTermInSet(currentSetTerms, termKey, baseTerm)) {
             validCount++;
             continue;
           }
@@ -2408,7 +2461,7 @@ export async function POST(req: NextRequest) {
           const candidates: Array<{ setId: string; title: string; wordId: string }> = [];
           for (const [sid, tMap] of termsBySetId.entries()) {
             if (sid === q.setId) continue;
-            const matchedWordId = tMap.get(termKey);
+            const matchedWordId = matchTermInSet(tMap, termKey, baseTerm);
             if (matchedWordId) {
               candidates.push({
                 setId: sid,
