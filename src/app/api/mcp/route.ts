@@ -6,6 +6,7 @@ import {
   saveMcpQuizzesToSubcollection,
   deleteMcpQuizzesFromSubcollection,
   loadMcpQuizzesFromSubcollection,
+  migrateLegacyQuizzesToBuckets,
 } from '@/lib/firestoreSync';
 import {
   INITIAL_WORD_SETS,
@@ -132,6 +133,7 @@ export async function GET() {
         'delete_word_set',
         'add_words',
         'merge_word_sets',
+        'migrate_quizzes_to_buckets',
         'update_words',
         'delete_words',
       ],
@@ -538,6 +540,20 @@ export async function POST(req: NextRequest) {
                 },
               },
               {
+                name: 'migrate_quizzes_to_buckets',
+                description:
+                  '將舊版逐題存放的 quizzes 子集合一次性打包遷移至 200 題分桶的 quiz_buckets（並清除舊文件），可將日後 Firestore 題庫讀取與寫入額度消耗降低約 200 倍。',
+                inputSchema: {
+                  type: 'object',
+                  properties: {
+                    deleteLegacy: {
+                      type: 'boolean',
+                      description: '選填：遷移成功後是否清空舊 quizzes 子集合以節省日後讀取額度，預設 true',
+                    },
+                  },
+                },
+              },
+              {
                 name: 'update_words',
                 description:
                   '批次修改現有單字的拼字（newTerm）、詞性（pos）、中文釋義（definition）或所屬單字集（newSetId），完整保留該單字的作答紀錄與既有題目，無須先刪再建。',
@@ -713,7 +729,10 @@ export async function POST(req: NextRequest) {
       const toolName = params?.name;
       const args = params?.arguments || {};
 
-      const usesOwnTransaction = toolName === 'add_words' || toolName === 'merge_word_sets';
+      const usesOwnTransaction =
+        toolName === 'add_words' ||
+        toolName === 'merge_word_sets' ||
+        toolName === 'migrate_quizzes_to_buckets';
       const workspace = (!usesOwnTransaction && (await loadWorkspaceFromFirestore())) || {
         wordSets: INITIAL_WORD_SETS,
         words: INITIAL_WORDS,
@@ -2129,6 +2148,52 @@ export async function POST(req: NextRequest) {
                 {
                   type: 'text',
                   text: JSON.stringify(txRes.result),
+                },
+              ],
+            },
+          },
+          { headers: CORS_HEADERS }
+        );
+      }
+
+      if (toolName === 'migrate_quizzes_to_buckets') {
+        const deleteLegacy = args.deleteLegacy !== false;
+        const migRes = await migrateLegacyQuizzesToBuckets(deleteLegacy);
+        if (!migRes.ok) {
+          return NextResponse.json(
+            {
+              jsonrpc: '2.0',
+              id,
+              result: {
+                isError: true,
+                content: [
+                  {
+                    type: 'text',
+                    text: `遷移舊題庫失敗: ${migRes.error || '未知錯誤'}`,
+                  },
+                ],
+              },
+            },
+            { headers: CORS_HEADERS }
+          );
+        }
+
+        return NextResponse.json(
+          {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    message:
+                      migRes.migratedCount === 0
+                        ? '舊 quizzes 子集合已為空，無需遷移。'
+                        : `成功將 ${migRes.migratedCount} 題遷移至 quiz_buckets（每 200 題一桶），並清除了 ${migRes.deletedLegacyCount} 筆舊文件。`,
+                    migratedCount: migRes.migratedCount,
+                    deletedLegacyCount: migRes.deletedLegacyCount,
+                  }),
                 },
               ],
             },

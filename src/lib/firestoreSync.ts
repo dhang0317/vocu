@@ -427,3 +427,60 @@ export async function deleteMcpQuizzesFromSubcollection(
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
+
+export async function migrateLegacyQuizzesToBuckets(
+  deleteLegacy = true
+): Promise<{ ok: boolean; migratedCount?: number; deletedLegacyCount?: number; error?: string }> {
+  try {
+    const legacyColRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      LEGACY_QUIZZES_SUBCOLLECTION
+    );
+    const legacySnap = await getDocs(legacyColRef);
+    const legacyItems: QuizItem[] = [];
+    const legacyDocIds: string[] = [];
+
+    legacySnap.forEach((d) => {
+      const q = d.data() as QuizItem;
+      if (q && q.id) {
+        legacyItems.push(q);
+      }
+      legacyDocIds.push(d.id);
+    });
+
+    if (legacyDocIds.length === 0) {
+      return { ok: true, migratedCount: 0, deletedLegacyCount: 0 };
+    }
+
+    const saveRes = await saveMcpQuizzesToSubcollection(legacyItems);
+    if (!saveRes.ok) {
+      return { ok: false, error: saveRes.error || '寫入 quiz_buckets 失敗' };
+    }
+
+    let deletedLegacyCount = 0;
+    if (deleteLegacy) {
+      const BATCH_LIMIT = 450;
+      for (let i = 0; i < legacyDocIds.length; i += BATCH_LIMIT) {
+        const chunk = legacyDocIds.slice(i, i + BATCH_LIMIT);
+        const batch = writeBatch(db);
+        for (const id of chunk) {
+          batch.delete(doc(legacyColRef, id));
+        }
+        await batch.commit();
+        deletedLegacyCount += chunk.length;
+      }
+    }
+
+    invalidateMcpQuizzesCache();
+    return {
+      ok: true,
+      migratedCount: legacyItems.length,
+      deletedLegacyCount,
+    };
+  } catch (err) {
+    console.error('Firestore quiz migration error:', err);
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
