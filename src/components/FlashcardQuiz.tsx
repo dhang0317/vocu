@@ -29,8 +29,7 @@ export function FlashcardQuiz({
       seen.add(key);
       return true;
     });
-    return shuffleSeed === 0 ? unique : shuffle(unique);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return shuffle(unique);
   }, [setId, words, shuffleSeed]);
 
   const [index, setIndex] = useState(0);
