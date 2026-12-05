@@ -109,17 +109,19 @@ export async function GET() {
   return NextResponse.json(
     {
       name: 'vocu-mcp-server',
-      version: '1.3.0',
+      version: '1.4.0',
       protocol: 'Model Context Protocol (JSON-RPC 2.0 over HTTP)',
       firebaseProjectId: 'vocu-f0d55',
       status: 'ready',
       tools: [
         'get_word_sets',
+        'find_word',
         'get_weak_words',
         'get_used_words',
         'check_question_hash',
         'push_quiz_items',
         'update_quiz_items',
+        'move_quiz_items',
         'audit_quiz_set_assignments',
         'get_quiz_items',
         'get_archived_quizzes',
@@ -175,7 +177,7 @@ export async function POST(req: NextRequest) {
               {
                 name: 'get_word_sets',
                 description:
-                  '讀取 Vocu 中的單字集（含各單字集精確單字數 wordCount）與單字列表。支援對單字集列表（setOffset / setLimit，未指定 setId 且未傳 setLimit 時會沿用 limit）與單字列表（offset / limit）分別分頁，也可透過 includeWords: false 只取得單字集清單。',
+                  '讀取 Vocu 中的單字集（含各單字集精確單字數 wordCount、題目總數 quizCount 與各題型分布 quizCountsByType）與單字列表。支援對單字集列表（setOffset / setLimit，未指定 setId 且未傳 setLimit 時會沿用 limit）與單字列表（offset / limit）分別分頁，也可透過 includeWords: false 只取得單字集清單與健康度統計。',
                 inputSchema: {
                   type: 'object',
                   properties: {
@@ -195,6 +197,18 @@ export async function POST(req: NextRequest) {
                       description: '選填：是否回傳 words 陣列，預設 true；設為 false 可僅瀏覽單字集清單',
                     },
                   },
+                },
+              },
+              {
+                name: 'find_word',
+                description:
+                  '跨所有單字集快速搜尋單字或片語（自動進行詞形還原與片語正規化），回傳該字收錄在哪些單字集（setId、setTitle、wordId、term、pos、definition）以及各單字集對應的題目數量分布。',
+                inputSchema: {
+                  type: 'object',
+                  properties: {
+                    term: { type: 'string', description: '要搜尋的英文單字或片語（支援原型或變化形）' },
+                  },
+                  required: ['term'],
                 },
               },
               {
@@ -410,15 +424,39 @@ export async function POST(req: NextRequest) {
                 },
               },
               {
+                name: 'move_quiz_items',
+                description:
+                  '批次將多筆題目（quizIds）一鍵搬移至指定的目標單字集（targetSetId，支援 ID 或名稱），並自動重新綁定對應的 wordId，免去逐筆展開 updates 陣列。',
+                inputSchema: {
+                  type: 'object',
+                  properties: {
+                    quizIds: {
+                      type: 'array',
+                      description: '要搬移的題目 ID 陣列',
+                      items: { type: 'string' },
+                    },
+                    targetSetId: {
+                      type: 'string',
+                      description: '目標單字集 ID 或名稱',
+                    },
+                  },
+                  required: ['quizIds', 'targetSetId'],
+                },
+              },
+              {
                 name: 'audit_quiz_set_assignments',
                 description:
-                  '偵測題庫中是否有題目被加錯單字集（該題目標單字不在目前所屬 setId 中），並自動比對其他單字集提出搬移建議。考量不同單字集可能有重複單字，會將異常題目分為三類：1) exact_match（唯一符合的單字集，安全無歧義）；2) ambiguous（多個單字集都包含該單字，列出候選清單供人工決定）；3) orphan（所有單字集都找不到該單字）。預設為純檢查預覽（autoFix: false）；傳入 autoFix: true 時僅會自動搬移「唯一符合（exact_match）」的題目並同步修正 wordId，有重複歧義的題目不會亂動。',
+                  '偵測題庫中是否有題目被加錯單字集（該題目標單字不在目前所屬 setId 中），並自動比對其他單字集提出搬移建議。支援 setId（來源）與 candidateSetId（候選目標）雙向過濾，以及 preferredSetIds 優先歸屬清單與 deleteOrphans 孤兒題清理。',
                 inputSchema: {
                   type: 'object',
                   properties: {
                     setId: {
                       type: 'string',
-                      description: '選填：只檢查指定單字集 ID 或名稱底下的題目（省略則檢查全部）',
+                      description: '選填：只檢查指定來源單字集 ID 或名稱底下的題目（省略則檢查全部）',
+                    },
+                    candidateSetId: {
+                      type: 'string',
+                      description: '選填：只篩選出建議／候選單字集包含此 ID 或名稱的異常題目（例如 setId="聖經二段", candidateSetId="二段總單字"）',
                     },
                     autoFix: {
                       type: 'boolean',
@@ -602,17 +640,24 @@ export async function POST(req: NextRequest) {
               {
                 name: 'get_quiz_items',
                 description:
-                  '分頁讀取目前已上傳至 Vocu Firestore 題庫的題目列表（支援 setId, type, offset, limit, includeDetails）。設 includeDetails: true 可回傳完整題目結構（含 options、answers、correctLabel、explanation、complexity 等），方便參考現有範本。',
+                  '分頁讀取目前已上傳至 Vocu Firestore 題庫的題目列表（支援 setId, type, targetTerm, query, fields, offset, limit, includeDetails）。設 fields: "compact" 只回傳 id/setId/type/targetTerm/isAnswered/isArchived（大幅節省 token）；設 fields: "full" 或 includeDetails: true 回傳完整題目結構。',
                 inputSchema: {
                   type: 'object',
                   properties: {
-                    setId: { type: 'string', description: '選填：指定單字集 ID' },
+                    setId: { type: 'string', description: '選填：指定單字集 ID 或名稱' },
                     type: { type: 'string', description: '選填：篩選題型 (word_bank_cloze | multiple_choice_cloze | letter_hint_cloze)' },
+                    targetTerm: { type: 'string', description: '選填：依目標單字精確／詞形還原篩選題目' },
+                    query: { type: 'string', description: '選填：依關鍵字模糊搜尋 targetTerm、題幹或標題' },
+                    fields: {
+                      type: 'string',
+                      enum: ['compact', 'summary', 'full'],
+                      description: '選填：回傳欄位精簡度（compact = 不含題幹，最省 token；summary = 預設含題幹；full = 完整題目結構）',
+                    },
                     offset: { type: 'number', description: '分頁起始索引，預設 0' },
                     limit: { type: 'number', description: '單頁回傳筆數上限，預設不限' },
                     includeDetails: {
                       type: 'boolean',
-                      description: '選填：是否回傳完整題目結構（options、answers、correctLabel、explanation、complexity、pos、chineseHint 等），預設 false',
+                      description: '選填：同 fields: "full"，預設 false',
                     },
                   },
                 },
@@ -649,14 +694,57 @@ export async function POST(req: NextRequest) {
 
       if (toolName === 'get_word_sets') {
         const sets = args.setId
-          ? workspace.wordSets.filter((s) => s.id === args.setId)
+          ? workspace.wordSets.filter(
+              (s) =>
+                s.id === args.setId ||
+                s.title.trim().toLowerCase() === String(args.setId).trim().toLowerCase()
+            )
           : workspace.wordSets;
-        const allSetsWithCount = sets.map((s) => ({
-          ...s,
-          wordCount: workspace.words.filter((w) => w.setId === s.id).length,
-        }));
+
+        const subQuizzes = await loadMcpQuizzesFromSubcollection();
+        const mergedQuizzes = new Map<string, QuizItem>();
+        [...workspace.quizBank, ...subQuizzes].forEach((q) => mergedQuizzes.set(q.id, q));
+        const quizStatsBySetId = new Map<
+          string,
+          { total: number; multiple_choice_cloze: number; letter_hint_cloze: number; word_bank_cloze: number }
+        >();
+        for (const q of mergedQuizzes.values()) {
+          if (!quizStatsBySetId.has(q.setId)) {
+            quizStatsBySetId.set(q.setId, {
+              total: 0,
+              multiple_choice_cloze: 0,
+              letter_hint_cloze: 0,
+              word_bank_cloze: 0,
+            });
+          }
+          const st = quizStatsBySetId.get(q.setId)!;
+          st.total++;
+          if (q.type === 'multiple_choice_cloze') st.multiple_choice_cloze++;
+          else if (q.type === 'letter_hint_cloze') st.letter_hint_cloze++;
+          else if (q.type === 'word_bank_cloze') st.word_bank_cloze++;
+        }
+
+        const allSetsWithCount = sets.map((s) => {
+          const qs = quizStatsBySetId.get(s.id) || {
+            total: 0,
+            multiple_choice_cloze: 0,
+            letter_hint_cloze: 0,
+            word_bank_cloze: 0,
+          };
+          return {
+            ...s,
+            wordCount: workspace.words.filter((w) => w.setId === s.id).length,
+            quizCount: qs.total,
+            quizCountsByType: {
+              multiple_choice_cloze: qs.multiple_choice_cloze,
+              letter_hint_cloze: qs.letter_hint_cloze,
+              word_bank_cloze: qs.word_bank_cloze,
+            },
+          };
+        });
+        const matchedSetIds = new Set(sets.map((s) => s.id));
         const allWords = args.setId
-          ? workspace.words.filter((w) => w.setId === args.setId)
+          ? workspace.words.filter((w) => matchedSetIds.has(w.setId))
           : workspace.words;
 
         const rawOffset = typeof args.offset === 'number' ? Math.floor(args.offset) : 0;
@@ -713,6 +801,86 @@ export async function POST(req: NextRequest) {
                     nextOffset,
                     wordSets: pagedSets,
                     words: pagedWords.map(({ id, setId, term, pos, definition }) => ({ id, setId, term, pos, definition })),
+                  }),
+                },
+              ],
+            },
+          },
+          { headers: CORS_HEADERS }
+        );
+      }
+
+      if (toolName === 'find_word') {
+        const rawTerm = String(args.term || '').trim();
+        if (!rawTerm) {
+          return NextResponse.json(
+            { jsonrpc: '2.0', id, error: { code: -32602, message: '請提供要搜尋的 term。' } },
+            { headers: CORS_HEADERS }
+          );
+        }
+
+        const queryCands = new Set(getLemmaCandidates(rawTerm));
+        const setTitleById = new Map(workspace.wordSets.map((s) => [s.id, s.title]));
+
+        const matchedWords = workspace.words.filter((w) => {
+          const wCands = getLemmaCandidates(String(w.term || ''));
+          return wCands.some((c) => queryCands.has(c));
+        });
+
+        const subQuizzes = await loadMcpQuizzesFromSubcollection();
+        const mergedQuizzes = new Map<string, QuizItem>();
+        [...workspace.quizBank, ...subQuizzes].forEach((q) => mergedQuizzes.set(q.id, q));
+
+        const matches = matchedWords.map((w) => {
+          let mc = 0;
+          let lh = 0;
+          let wb = 0;
+          for (const q of mergedQuizzes.values()) {
+            if (q.setId !== w.setId) continue;
+            if (q.type === 'word_bank_cloze') {
+              const hit = (q.answers || []).some((a) => {
+                const t = typeof a === 'string' ? a : String((a as unknown as Record<string, unknown>)?.term || '');
+                return getLemmaCandidates(t).some((c) => queryCands.has(c));
+              });
+              if (hit) wb++;
+            } else {
+              const hit =
+                q.wordId === w.id ||
+                getLemmaCandidates(String(q.targetTerm || '')).some((c) => queryCands.has(c));
+              if (hit) {
+                if (q.type === 'multiple_choice_cloze') mc++;
+                else if (q.type === 'letter_hint_cloze') lh++;
+              }
+            }
+          }
+          return {
+            setId: w.setId,
+            setTitle: setTitleById.get(w.setId) || w.setId,
+            wordId: w.id,
+            term: w.term,
+            pos: w.pos,
+            definition: w.definition,
+            quizCount: mc + lh + wb,
+            quizCountsByType: {
+              multiple_choice_cloze: mc,
+              letter_hint_cloze: lh,
+              word_bank_cloze: wb,
+            },
+          };
+        });
+
+        return NextResponse.json(
+          {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    query: rawTerm,
+                    matchCount: matches.length,
+                    matches,
                   }),
                 },
               ],
@@ -2031,16 +2199,54 @@ export async function POST(req: NextRequest) {
       if (toolName === 'get_quiz_items') {
         const offset = typeof args.offset === 'number' && args.offset >= 0 ? args.offset : 0;
         const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : Infinity;
-        const includeDetails = args.includeDetails === true;
+        const fieldsMode: 'compact' | 'summary' | 'full' =
+          args.fields === 'compact' || args.fields === 'full' || args.fields === 'summary'
+            ? args.fields
+            : args.includeDetails === true
+              ? 'full'
+              : 'summary';
+        const includeDetails = fieldsMode === 'full';
         const subQuizzes = await loadMcpQuizzesFromSubcollection();
         const mergedMap = new Map<string, QuizItem>();
         [...workspace.quizBank, ...subQuizzes].forEach((q) => mergedMap.set(q.id, q));
         let allQuizzes = Array.from(mergedMap.values());
-        if (args.setId) {
-          allQuizzes = allQuizzes.filter((q) => q.setId === args.setId);
+        if (typeof args.setId === 'string' && args.setId.trim()) {
+          const rawKey = args.setId.trim();
+          const matchedSet = workspace.wordSets.find(
+            (s) => s.id === rawKey || s.title.trim().toLowerCase() === rawKey.toLowerCase()
+          );
+          const resolvedId = matchedSet ? matchedSet.id : rawKey;
+          allQuizzes = allQuizzes.filter((q) => q.setId === resolvedId);
         }
         if (args.type) {
           allQuizzes = allQuizzes.filter((q) => q.type === args.type);
+        }
+        if (typeof args.targetTerm === 'string' && args.targetTerm.trim()) {
+          const targetCands = new Set(getLemmaCandidates(args.targetTerm));
+          allQuizzes = allQuizzes.filter((q) => {
+            if (q.type === 'word_bank_cloze') {
+              return (q.answers || []).some((a) => {
+                const t = typeof a === 'string' ? a : String((a as unknown as Record<string, unknown>)?.term || '');
+                return getLemmaCandidates(t).some((c) => targetCands.has(c));
+              });
+            }
+            return getLemmaCandidates(String(q.targetTerm || '')).some((c) => targetCands.has(c));
+          });
+        }
+        if (typeof args.query === 'string' && args.query.trim()) {
+          const kw = args.query.trim().toLowerCase();
+          allQuizzes = allQuizzes.filter((q) => {
+            if (q.type === 'word_bank_cloze') {
+              return (
+                String(q.title || '').toLowerCase().includes(kw) ||
+                String(q.passage || '').toLowerCase().includes(kw)
+              );
+            }
+            return (
+              String(q.targetTerm || '').toLowerCase().includes(kw) ||
+              String(q.sentence || '').toLowerCase().includes(kw)
+            );
+          });
         }
 
         const answeredHashes = new Set(workspace.practiceLogs.map((l) => l.questionHash));
@@ -2059,16 +2265,20 @@ export async function POST(req: NextRequest) {
             .replace(/[a-zA-Z]*_{3,}[a-zA-Z]*/g, '{{BLANK}}');
 
         const items = pageItems.map((q) => {
-          const cleanStem =
-            q.type === 'word_bank_cloze' ? q.passage : cleanBlankDisplay(q.sentence || '');
-          const base = {
+          const compactBase = {
             id: q.id,
             setId: q.setId,
             type: q.type,
-            questionHash: q.questionHash,
             targetTerm: q.type === 'word_bank_cloze' ? q.title : q.targetTerm,
             isAnswered: answeredHashes.has(q.questionHash),
             isArchived: archivedHashes.has(q.questionHash),
+          };
+          if (fieldsMode === 'compact') return compactBase;
+          const cleanStem =
+            q.type === 'word_bank_cloze' ? q.passage : cleanBlankDisplay(q.sentence || '');
+          const base = {
+            ...compactBase,
+            questionHash: q.questionHash,
             sentenceOrPassage: cleanStem,
           };
           if (!includeDetails) return base;
@@ -2092,6 +2302,7 @@ export async function POST(req: NextRequest) {
                       total: allQuizzes.length,
                       offset,
                       limit: Number.isFinite(limit) ? limit : null,
+                      fields: fieldsMode,
                       includeDetails,
                       hasMore,
                       nextOffset: hasMore ? offset + pageItems.length : null,
@@ -2431,6 +2642,139 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      if (toolName === 'move_quiz_items') {
+        const quizIds = Array.isArray(args.quizIds)
+          ? (args.quizIds as unknown[]).map((v) => String(v || '').trim()).filter(Boolean)
+          : [];
+        const rawTargetSet = String(args.targetSetId || '').trim();
+        if (quizIds.length === 0 || !rawTargetSet) {
+          return NextResponse.json(
+            {
+              jsonrpc: '2.0',
+              id,
+              error: { code: -32602, message: '請提供 quizIds 陣列與 targetSetId。' },
+            },
+            { headers: CORS_HEADERS }
+          );
+        }
+
+        const targetSet = workspace.wordSets.find(
+          (s) => s.id === rawTargetSet || s.title.trim().toLowerCase() === rawTargetSet.toLowerCase()
+        );
+        if (!targetSet) {
+          return NextResponse.json(
+            {
+              jsonrpc: '2.0',
+              id,
+              error: { code: -32602, message: `找不到目標單字集：${rawTargetSet}` },
+            },
+            { headers: CORS_HEADERS }
+          );
+        }
+
+        const targetTermsMap = new Map<string, string>();
+        for (const w of workspace.words) {
+          if (w.setId !== targetSet.id) continue;
+          const k = String(w.term || '').trim().toLowerCase();
+          if (k && !targetTermsMap.has(k)) targetTermsMap.set(k, w.id);
+          const np = normalizePhraseFormula(k);
+          if (np && !targetTermsMap.has(np)) targetTermsMap.set(np, w.id);
+        }
+
+        const subQuizzes = await loadMcpQuizzesFromSubcollection();
+        const subMap = new Map(subQuizzes.map((q) => [q.id, q]));
+        const mainIndexMap = new Map(workspace.quizBank.map((q, idx) => [q.id, idx]));
+        const nextMainBank = [...workspace.quizBank];
+        let mainBankModified = false;
+        const subItemsToSave: QuizItem[] = [];
+        const movedIds: string[] = [];
+        const notFoundIds: string[] = [];
+
+        for (const qid of quizIds) {
+          const fromSub = subMap.get(qid);
+          const mainIdx = mainIndexMap.get(qid);
+          const existing = fromSub || (mainIdx !== undefined ? nextMainBank[mainIdx] : undefined);
+          if (!existing) {
+            notFoundIds.push(qid);
+            continue;
+          }
+
+          let updated: QuizItem;
+          if (existing.type === 'word_bank_cloze') {
+            updated = { ...existing, setId: targetSet.id };
+          } else {
+            const baseTerm = 'baseTerm' in existing ? String(existing.baseTerm || '') : '';
+            const reboundWordId = matchTermInMap(targetTermsMap, String(existing.targetTerm || ''), baseTerm);
+            updated = {
+              ...existing,
+              setId: targetSet.id,
+              ...(reboundWordId ? { wordId: reboundWordId } : {}),
+            };
+          }
+
+          if (fromSub) subItemsToSave.push(updated);
+          else if (mainIdx !== undefined) {
+            nextMainBank[mainIdx] = updated;
+            mainBankModified = true;
+          }
+          movedIds.push(qid);
+        }
+
+        if (subItemsToSave.length > 0) {
+          const subRes = await saveMcpQuizzesToSubcollection(subItemsToSave);
+          if (!subRes.ok) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                error: { code: -32603, message: `批次搬移失敗: ${subRes.error}` },
+              },
+              { status: 500, headers: CORS_HEADERS }
+            );
+          }
+        }
+
+        if (mainBankModified) {
+          const mainRes = await saveWorkspaceToFirestore({
+            ...workspace,
+            quizBank: nextMainBank,
+            updatedAt: new Date().toISOString(),
+          });
+          if (!mainRes.ok) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                error: { code: -32603, message: `批次搬移主題庫失敗: ${mainRes.error}` },
+              },
+              { status: 500, headers: CORS_HEADERS }
+            );
+          }
+        }
+
+        return NextResponse.json(
+          {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    targetSetId: targetSet.id,
+                    targetSetTitle: targetSet.title,
+                    movedCount: movedIds.length,
+                    notFoundCount: notFoundIds.length,
+                    notFoundIds,
+                  }),
+                },
+              ],
+            },
+          },
+          { headers: CORS_HEADERS }
+        );
+      }
+
       if (toolName === 'audit_quiz_set_assignments') {
         const autoFix = args.autoFix === true;
         const deleteOrphans = args.deleteOrphans === true;
@@ -2454,6 +2798,21 @@ export async function POST(req: NextRequest) {
                 jsonrpc: '2.0',
                 id,
                 error: { code: -32602, message: `找不到單字集：${args.setId}` },
+              },
+              { headers: CORS_HEADERS }
+            );
+          }
+        }
+
+        let filterCandidateSetId: string | null = null;
+        if (typeof args.candidateSetId === 'string' && args.candidateSetId.trim()) {
+          filterCandidateSetId = resolveSetKey(args.candidateSetId);
+          if (!filterCandidateSetId) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                error: { code: -32602, message: `找不到候選單字集：${args.candidateSetId}` },
               },
               { headers: CORS_HEADERS }
             );
@@ -2746,6 +3105,16 @@ export async function POST(req: NextRequest) {
           }
         }
 
+        const filteredExact = filterCandidateSetId
+          ? exactMatches.filter((x) => x.suggestedSetId === filterCandidateSetId)
+          : exactMatches;
+        const filteredAmbiguous = filterCandidateSetId
+          ? ambiguousList.filter((x) =>
+              x.candidateSets.some((c) => c.setId === filterCandidateSetId)
+            )
+          : ambiguousList;
+        const filteredOrphans = filterCandidateSetId ? [] : orphanList;
+
         return NextResponse.json(
           {
             jsonrpc: '2.0',
@@ -2757,17 +3126,19 @@ export async function POST(req: NextRequest) {
                   text: JSON.stringify({
                     autoFix,
                     deleteOrphans,
+                    candidateSetId: filterCandidateSetId,
                     totalChecked: targetQuizzes.length,
                     validCount,
-                    mismatchedCount: exactMatches.length + ambiguousList.length + orphanList.length,
-                    exactMatchCount: exactMatches.length,
+                    mismatchedCount:
+                      filteredExact.length + filteredAmbiguous.length + filteredOrphans.length,
+                    exactMatchCount: filteredExact.length,
                     autoFixedCount: autoFix ? exactMatches.length : 0,
-                    ambiguousCount: ambiguousList.length,
-                    orphanCount: orphanList.length,
+                    ambiguousCount: filteredAmbiguous.length,
+                    orphanCount: filteredOrphans.length,
                     deletedOrphansCount,
-                    exactMatches: exactMatches.slice(0, limit),
-                    ambiguous: ambiguousList.slice(0, limit),
-                    orphans: orphanList.slice(0, limit),
+                    exactMatches: filteredExact.slice(0, limit),
+                    ambiguous: filteredAmbiguous.slice(0, limit),
+                    orphans: filteredOrphans.slice(0, limit),
                   }),
                 },
               ],
