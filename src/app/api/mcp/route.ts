@@ -348,6 +348,10 @@ export async function POST(req: NextRequest) {
                       type: 'boolean',
                       description: '選填：是否自動將「唯一符合（exact_match）」的錯放題目搬回正確單字集，預設 false（僅預覽報告）',
                     },
+                    deleteOrphans: {
+                      type: 'boolean',
+                      description: '選填：是否一併刪除「無對應單字（orphan）」的孤兒題（已內建英文詞形還原比對，不會誤刪複數／過去式），預設 false',
+                    },
                     limit: {
                       type: 'number',
                       description: '選填：報告中每類異常清單最多回傳筆數，預設 50',
@@ -2243,6 +2247,7 @@ export async function POST(req: NextRequest) {
 
       if (toolName === 'audit_quiz_set_assignments') {
         const autoFix = args.autoFix === true;
+        const deleteOrphans = args.deleteOrphans === true;
         const limit =
           typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 50;
 
@@ -2511,6 +2516,32 @@ export async function POST(req: NextRequest) {
           }
         }
 
+        let deletedOrphansCount = 0;
+        if (deleteOrphans && orphanList.length > 0) {
+          const orphanIdSet = new Set(orphanList.map((o) => o.quizId));
+          const subOrphanIds = orphanList.map((o) => o.quizId).filter((qid) => subMap.has(qid));
+          if (subOrphanIds.length > 0) {
+            const delRes = await deleteMcpQuizzesFromSubcollection(subOrphanIds);
+            if (!delRes.ok) {
+              return NextResponse.json(
+                {
+                  jsonrpc: '2.0',
+                  id,
+                  error: { code: -32603, message: `刪除孤兒題失敗: ${delRes.error}` },
+                },
+                { status: 500, headers: CORS_HEADERS }
+              );
+            }
+          }
+          const filteredMain = nextMainBank.filter((q) => !orphanIdSet.has(q.id));
+          if (filteredMain.length !== nextMainBank.length) {
+            nextMainBank.length = 0;
+            nextMainBank.push(...filteredMain);
+            mainBankModified = true;
+          }
+          deletedOrphansCount = orphanList.length;
+        }
+
         if (autoFix && subItemsToSave.length > 0) {
           const subRes = await saveMcpQuizzesToSubcollection(subItemsToSave);
           if (!subRes.ok) {
@@ -2525,7 +2556,7 @@ export async function POST(req: NextRequest) {
           }
         }
 
-        if (autoFix && mainBankModified) {
+        if ((autoFix || deleteOrphans) && mainBankModified) {
           const mainRes = await saveWorkspaceToFirestore({
             ...workspace,
             quizBank: nextMainBank,
@@ -2536,7 +2567,7 @@ export async function POST(req: NextRequest) {
               {
                 jsonrpc: '2.0',
                 id,
-                error: { code: -32603, message: `自動搬移主題庫題目失敗: ${mainRes.error}` },
+                error: { code: -32603, message: `更新主題庫失敗: ${mainRes.error}` },
               },
               { status: 500, headers: CORS_HEADERS }
             );
@@ -2553,6 +2584,7 @@ export async function POST(req: NextRequest) {
                   type: 'text',
                   text: JSON.stringify({
                     autoFix,
+                    deleteOrphans,
                     totalChecked: targetQuizzes.length,
                     validCount,
                     mismatchedCount: exactMatches.length + ambiguousList.length + orphanList.length,
@@ -2560,6 +2592,7 @@ export async function POST(req: NextRequest) {
                     autoFixedCount: autoFix ? exactMatches.length : 0,
                     ambiguousCount: ambiguousList.length,
                     orphanCount: orphanList.length,
+                    deletedOrphansCount,
                     exactMatches: exactMatches.slice(0, limit),
                     ambiguous: ambiguousList.slice(0, limit),
                     orphans: orphanList.slice(0, limit),
