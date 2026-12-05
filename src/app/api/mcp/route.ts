@@ -19,6 +19,82 @@ import { QuizItem } from '@/types/vocu';
 
 export const maxDuration = 30;
 
+function normalizePhraseFormula(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[（(][^）)]*[）)]/g, ' ')
+    .replace(/\b(?:sb\.|sth\.|sb|sth|someone|something|one's|oneself)\b/gi, ' ')
+    .replace(/^(?:to|be)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function getLemmaCandidates(raw: string): string[] {
+  const t = raw.trim().toLowerCase();
+  if (!t) return [];
+  const cands = new Set<string>([t]);
+  const normPhrase = normalizePhraseFormula(t);
+  if (normPhrase) cands.add(normPhrase);
+
+  const addInflections = (word: string) => {
+    if (word.endsWith('ies') && word.length > 4) cands.add(word.slice(0, -3) + 'y');
+    if (word.endsWith('ied') && word.length > 4) cands.add(word.slice(0, -3) + 'y');
+    if (word.endsWith('es') && word.length > 3) cands.add(word.slice(0, -2));
+    if (word.endsWith('s') && !word.endsWith('ss') && word.length > 3) cands.add(word.slice(0, -1));
+    if (word.endsWith('ed') && word.length > 3) {
+      const stem = word.slice(0, -2);
+      cands.add(stem);
+      cands.add(word.slice(0, -1));
+      if (stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2]) {
+        cands.add(stem.slice(0, -1));
+      }
+    }
+    if (word.endsWith('ing') && word.length > 4) {
+      const stem = word.slice(0, -3);
+      cands.add(stem);
+      cands.add(stem + 'e');
+      if (stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2]) {
+        cands.add(stem.slice(0, -1));
+      }
+    }
+    if (word.endsWith('ier') && word.length > 4) cands.add(word.slice(0, -3) + 'y');
+    if (word.endsWith('iest') && word.length > 5) cands.add(word.slice(0, -4) + 'y');
+    if (word.endsWith('er') && word.length > 4) {
+      cands.add(word.slice(0, -2));
+      cands.add(word.slice(0, -1));
+    }
+    if (word.endsWith('est') && word.length > 5) {
+      cands.add(word.slice(0, -3));
+      cands.add(word.slice(0, -2));
+    }
+  };
+
+  addInflections(t);
+  if (normPhrase && normPhrase !== t) addInflections(normPhrase);
+  return Array.from(cands);
+}
+
+function matchTermInMap<T>(
+  tMap: Map<string, T> | undefined,
+  termRaw: string,
+  baseTermRaw?: string
+): T | undefined {
+  if (!tMap) return undefined;
+  const baseKey = baseTermRaw ? baseTermRaw.trim().toLowerCase() : '';
+  if (baseKey) {
+    for (const cand of getLemmaCandidates(baseKey)) {
+      const hit = tMap.get(cand);
+      if (hit !== undefined) return hit;
+    }
+  }
+  for (const cand of getLemmaCandidates(termRaw)) {
+    const hit = tMap.get(cand);
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
+}
+
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -352,6 +428,12 @@ export async function POST(req: NextRequest) {
                       type: 'boolean',
                       description: '選填：是否一併刪除「無對應單字（orphan）」的孤兒題（已內建英文詞形還原比對，不會誤刪複數／過去式），預設 false',
                     },
+                    preferredSetIds: {
+                      type: 'array',
+                      description:
+                        '選填：優先歸屬單字集清單（ID 或名稱，依優先權由高到低排列）。遇到多重候選（ambiguous）時，若候選中包含此清單內的單字集，將自動歸位至優先序最高者。',
+                      items: { type: 'string' },
+                    },
                     limit: {
                       type: 'number',
                       description: '選填：報告中每類異常清單最多回傳筆數，預設 50',
@@ -452,6 +534,10 @@ export async function POST(req: NextRequest) {
                     icon: {
                       type: 'string',
                       description: '選填：圖示 (book, graduation-cap, briefcase, bookmark, plane, credit-card)',
+                    },
+                    allowDuplicate: {
+                      type: 'boolean',
+                      description: '選填：是否允許建立同名單字集，預設 false（若已有同名單字集會直接回傳既有 setId）',
                     },
                   },
                   required: ['title'],
@@ -1010,14 +1096,14 @@ export async function POST(req: NextRequest) {
               );
             }
             const term = String(item.targetTerm || '').trim();
-            if (!term || /^\d+$/.test(term)) {
+            if (!term || /^\d+$/.test(term) || term.includes('/')) {
               return NextResponse.json(
                 {
                   jsonrpc: '2.0',
                   id,
                   error: {
                     code: -32602,
-                    message: `Pre-save validation failed (第 ${i + 1} 題): targetTerm 不可為空或純數字。`,
+                    message: `Pre-save validation failed (第 ${i + 1} 題): targetTerm 不可為空、純數字或包含斜線 "/"（分離式片語請改為單空格）。`,
                   },
                 },
                 { headers: CORS_HEADERS }
@@ -1054,6 +1140,64 @@ export async function POST(req: NextRequest) {
                 },
                 { headers: CORS_HEADERS }
               );
+            }
+            const sanitizedCheckSentence = sentence
+              .replace(/[a-zA-Z]*\{\{BLANK\}\}[a-zA-Z]*/g, '{{BLANK}}')
+              .replace(/[a-zA-Z]*_{3,}[a-zA-Z]*/g, '{{BLANK}}');
+            const blankCount = (sanitizedCheckSentence.match(/\{\{BLANK\}\}/g) || []).length;
+            if (blankCount !== 1) {
+              return NextResponse.json(
+                {
+                  jsonrpc: '2.0',
+                  id,
+                  error: {
+                    code: -32602,
+                    message: `Pre-save validation failed (第 ${i + 1} 題): 單句題型 sentence 必須嚴格包含 1 個 {{BLANK}}，目前偵測到 ${blankCount} 個。`,
+                  },
+                },
+                { headers: CORS_HEADERS }
+              );
+            }
+            if (allowedTerms && allowedTerms.size > 0) {
+              const targetTermMap = new Map<string, boolean>();
+              for (const t of allowedTerms) {
+                targetTermMap.set(t, true);
+                const np = normalizePhraseFormula(t);
+                if (np) targetTermMap.set(np, true);
+              }
+              const baseTerm = 'baseTerm' in item ? String(item.baseTerm || '') : '';
+              if (!matchTermInMap(targetTermMap, term, baseTerm)) {
+                const actualSets: string[] = [];
+                for (const [sid, tSet] of wordsBySetId.entries()) {
+                  if (sid === targetSetId) continue;
+                  const sMap = new Map<string, boolean>();
+                  for (const t of tSet) {
+                    sMap.set(t, true);
+                    const np = normalizePhraseFormula(t);
+                    if (np) sMap.set(np, true);
+                  }
+                  if (matchTermInMap(sMap, term, baseTerm)) {
+                    const sObj = setById.get(sid);
+                    actualSets.push(sObj ? `${sObj.title} (${sid})` : sid);
+                  }
+                }
+                const targetSetTitle = setById.get(targetSetId)?.title || targetSetId;
+                const hint =
+                  actualSets.length > 0
+                    ? `該字實際存在於：${actualSets.join('、')}。`
+                    : '全庫所有單字集皆未收錄此字，請先確認拼字或新增至單字集。';
+                return NextResponse.json(
+                  {
+                    jsonrpc: '2.0',
+                    id,
+                    error: {
+                      code: -32602,
+                      message: `Pre-save validation failed (第 ${i + 1} 題): targetTerm "${term}" 不存在於目標單字集「${targetSetTitle}」中。${hint}`,
+                    },
+                  },
+                  { headers: CORS_HEADERS }
+                );
+              }
             }
             if (
               item.type === 'letter_hint_cloze' &&
@@ -1582,6 +1726,33 @@ export async function POST(req: NextRequest) {
 
       if (toolName === 'create_word_set') {
         const title = String(args.title || '新單字集').trim();
+        const allowDuplicate = args.allowDuplicate === true;
+        const existingSet = workspace.wordSets.find(
+          (s) => s.title.trim().toLowerCase() === title.toLowerCase()
+        );
+        if (existingSet && !allowDuplicate) {
+          return NextResponse.json(
+            {
+              jsonrpc: '2.0',
+              id,
+              result: {
+                content: [
+                  {
+                    type: 'text',
+                    text: JSON.stringify({
+                      message: `單字集「${existingSet.title}」已存在，直接回傳既有 setId（若確定要建立同名單字集請傳入 allowDuplicate: true）。`,
+                      alreadyExisted: true,
+                      setId: existingSet.id,
+                      wordSet: existingSet,
+                    }),
+                  },
+                ],
+              },
+            },
+            { headers: CORS_HEADERS }
+          );
+        }
+
         const color = String(args.color || '#FFFFFF').trim();
         const icon = String(args.icon || 'book').trim() as
           | 'book'
@@ -2147,18 +2318,33 @@ export async function POST(req: NextRequest) {
         ).length;
 
         const subQuizzes = await loadMcpQuizzesFromSubcollection();
-        const subQuizIdsToDelete = subQuizzes
-          .filter((q) => q.setId === targetSet.id)
-          .map((q) => q.id);
+        const removedSubQuizzes = subQuizzes.filter((q) => q.setId === targetSet.id);
+        const subQuizIdsToDelete = removedSubQuizzes.map((q) => q.id);
         if (subQuizIdsToDelete.length > 0) {
           await deleteMcpQuizzesFromSubcollection(subQuizIdsToDelete);
         }
+
+        const removedHashes = new Set<string>([
+          ...workspace.quizBank.filter((q) => q.setId === targetSet.id).map((q) => q.questionHash),
+          ...removedSubQuizzes.map((q) => q.questionHash),
+        ]);
+        const nextRatings = workspace.settings?.questionRatings
+          ? Object.fromEntries(
+              Object.entries(workspace.settings.questionRatings).filter(
+                ([h]) => !removedHashes.has(h)
+              )
+            )
+          : undefined;
 
         const updatedWorkspace = {
           ...workspace,
           wordSets: workspace.wordSets.filter((s) => s.id !== targetSet.id),
           words: workspace.words.filter((w) => w.setId !== targetSet.id),
+          practiceLogs: workspace.practiceLogs.filter((l) => l.setId !== targetSet.id),
           quizBank: workspace.quizBank.filter((q) => q.setId !== targetSet.id),
+          ...(workspace.settings && nextRatings
+            ? { settings: { ...workspace.settings, questionRatings: nextRatings } }
+            : {}),
           updatedAt: new Date().toISOString(),
         };
 
@@ -2251,27 +2437,37 @@ export async function POST(req: NextRequest) {
         const limit =
           typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 50;
 
+        const resolveSetKey = (rawKey: string): string | null => {
+          const k = rawKey.trim();
+          const matched = workspace.wordSets.find(
+            (s) => s.id === k || s.title.trim().toLowerCase() === k.toLowerCase()
+          );
+          return matched ? matched.id : null;
+        };
+
         let scopedSetId: string | null = null;
         if (typeof args.setId === 'string' && args.setId.trim()) {
-          const rawKey = args.setId.trim();
-          const matchedSet = workspace.wordSets.find(
-            (s) => s.id === rawKey || s.title.trim().toLowerCase() === rawKey.toLowerCase()
-          );
-          if (!matchedSet) {
+          scopedSetId = resolveSetKey(args.setId);
+          if (!scopedSetId) {
             return NextResponse.json(
               {
                 jsonrpc: '2.0',
                 id,
-                error: { code: -32602, message: `找不到單字集：${rawKey}` },
+                error: { code: -32602, message: `找不到單字集：${args.setId}` },
               },
               { headers: CORS_HEADERS }
             );
           }
-          scopedSetId = matchedSet.id;
         }
 
+        const preferredSetOrder: string[] = Array.isArray(args.preferredSetIds)
+          ? (args.preferredSetIds as unknown[])
+              .map((v) => resolveSetKey(String(v || '')))
+              .filter((v): v is string => Boolean(v))
+          : [];
+
         const setTitleById = new Map(workspace.wordSets.map((s) => [s.id, s.title]));
-        const termsBySetId = new Map<string, Map<string, string>>(); // setId -> (termLower -> wordId)
+        const termsBySetId = new Map<string, Map<string, string>>(); // setId -> (normalizedTerm -> wordId)
         for (const s of workspace.wordSets) {
           termsBySetId.set(s.id, new Map());
         }
@@ -2279,9 +2475,10 @@ export async function POST(req: NextRequest) {
           const key = String(w.term || '').trim().toLowerCase();
           if (!key) continue;
           if (!termsBySetId.has(w.setId)) termsBySetId.set(w.setId, new Map());
-          if (!termsBySetId.get(w.setId)!.has(key)) {
-            termsBySetId.get(w.setId)!.set(key, w.id);
-          }
+          const tMap = termsBySetId.get(w.setId)!;
+          if (!tMap.has(key)) tMap.set(key, w.id);
+          const normPhrase = normalizePhraseFormula(key);
+          if (normPhrase && !tMap.has(normPhrase)) tMap.set(normPhrase, w.id);
         }
 
         const subQuizzes = await loadMcpQuizzesFromSubcollection();
@@ -2325,74 +2522,35 @@ export async function POST(req: NextRequest) {
         const nextMainBank = [...workspace.quizBank];
         let mainBankModified = false;
 
-        const getLemmaCandidates = (raw: string): string[] => {
-          const t = raw.trim().toLowerCase();
-          if (!t) return [];
-          const cands = new Set<string>([t]);
-          if (t.endsWith('ies') && t.length > 4) cands.add(t.slice(0, -3) + 'y');
-          if (t.endsWith('ied') && t.length > 4) cands.add(t.slice(0, -3) + 'y');
-          if (t.endsWith('es') && t.length > 3) cands.add(t.slice(0, -2));
-          if (t.endsWith('s') && !t.endsWith('ss') && t.length > 3) cands.add(t.slice(0, -1));
-          if (t.endsWith('ed') && t.length > 3) {
-            const stem = t.slice(0, -2);
-            cands.add(stem);
-            cands.add(t.slice(0, -1)); // e.g. sacrificed -> sacrifice
-            if (stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2]) {
-              cands.add(stem.slice(0, -1)); // e.g. stopped -> stop
-            }
-          }
-          if (t.endsWith('ing') && t.length > 4) {
-            const stem = t.slice(0, -3);
-            cands.add(stem);
-            cands.add(stem + 'e'); // e.g. making -> make
-            if (stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2]) {
-              cands.add(stem.slice(0, -1)); // e.g. running -> run
-            }
-          }
-          if (t.endsWith('ier') && t.length > 4) cands.add(t.slice(0, -3) + 'y');
-          if (t.endsWith('iest') && t.length > 5) cands.add(t.slice(0, -4) + 'y');
-          if (t.endsWith('er') && t.length > 4) {
-            cands.add(t.slice(0, -2));
-            cands.add(t.slice(0, -1));
-          }
-          if (t.endsWith('est') && t.length > 5) {
-            cands.add(t.slice(0, -3));
-            cands.add(t.slice(0, -2));
-          }
-          return Array.from(cands);
-        };
-
-        const matchTermInSet = (
-          tMap: Map<string, string> | undefined,
-          termRaw: string,
-          baseTermRaw?: string
-        ): string | undefined => {
-          if (!tMap) return undefined;
-          const baseKey = baseTermRaw ? baseTermRaw.trim().toLowerCase() : '';
-          if (baseKey && tMap.has(baseKey)) return tMap.get(baseKey);
-          for (const cand of getLemmaCandidates(termRaw)) {
-            const wid = tMap.get(cand);
-            if (wid) return wid;
-          }
-          return undefined;
-        };
-
         for (const q of targetQuizzes) {
           const currentSetTerms = termsBySetId.get(q.setId);
           const currentSetTitle = setTitleById.get(q.setId) || '(未知單字集)';
 
           if (q.type === 'word_bank_cloze') {
-            const optTerms = (q.options || [])
-              .map((o) => {
-                const raw = o as unknown;
+            const answerTerms = (q.answers || [])
+              .map((a) => {
+                const raw = a as unknown;
                 if (typeof raw === 'string') {
                   return raw.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/i, '').trim().toLowerCase();
                 }
                 const obj = (raw || {}) as Record<string, unknown>;
-                return String(obj.term || obj.word || obj.text || obj.value || '').trim().toLowerCase();
+                return String(obj.term || obj.word || obj.text || '').trim().toLowerCase();
               })
               .filter(Boolean);
-            const currentHits = optTerms.filter((t) => Boolean(matchTermInSet(currentSetTerms, t))).length;
+            const optTerms =
+              answerTerms.length >= 8
+                ? answerTerms
+                : (q.options || [])
+                    .map((o) => {
+                      const raw = o as unknown;
+                      if (typeof raw === 'string') {
+                        return raw.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/i, '').trim().toLowerCase();
+                      }
+                      const obj = (raw || {}) as Record<string, unknown>;
+                      return String(obj.term || obj.word || obj.text || obj.value || '').trim().toLowerCase();
+                    })
+                    .filter(Boolean);
+            const currentHits = optTerms.filter((t) => Boolean(matchTermInMap(currentSetTerms, t))).length;
             if (optTerms.length > 0 && currentHits >= Math.min(8, optTerms.length)) {
               validCount++;
               continue;
@@ -2402,10 +2560,17 @@ export async function POST(req: NextRequest) {
               .map(([sid, tMap]) => ({
                 setId: sid,
                 title: setTitleById.get(sid) || sid,
-                hits: optTerms.filter((t) => Boolean(matchTermInSet(tMap, t))).length,
+                hits: optTerms.filter((t) => Boolean(matchTermInMap(tMap, t))).length,
               }))
               .filter((x) => x.hits >= 6)
               .sort((a, b) => b.hits - a.hits);
+
+            const preferredHit =
+              preferredSetOrder.length > 0
+                ? preferredSetOrder
+                    .map((pid) => scored.find((s) => s.setId === pid && s.hits >= 8))
+                    .find(Boolean)
+                : undefined;
 
             if (scored.length === 0) {
               orphanList.push({
@@ -2416,10 +2581,10 @@ export async function POST(req: NextRequest) {
                 currentSetTitle,
               });
             } else if (
-              scored[0].hits >= 8 &&
-              (scored.length === 1 || scored[0].hits > scored[1].hits)
+              preferredHit ||
+              (scored[0].hits >= 8 && (scored.length === 1 || scored[0].hits > scored[1].hits))
             ) {
-              const best = scored[0];
+              const best = preferredHit || scored[0];
               if (autoFix) {
                 const updated: QuizItem = { ...q, setId: best.setId };
                 if (subMap.has(q.id)) subItemsToSave.push(updated);
@@ -2458,7 +2623,7 @@ export async function POST(req: NextRequest) {
           // Single-sentence quiz (multiple_choice_cloze / letter_hint_cloze)
           const termKey = String(q.targetTerm || '').trim().toLowerCase();
           const baseTerm = 'baseTerm' in q ? String(q.baseTerm || '') : '';
-          if (!termKey || matchTermInSet(currentSetTerms, termKey, baseTerm)) {
+          if (!termKey || matchTermInMap(currentSetTerms, termKey, baseTerm)) {
             validCount++;
             continue;
           }
@@ -2466,7 +2631,7 @@ export async function POST(req: NextRequest) {
           const candidates: Array<{ setId: string; title: string; wordId: string }> = [];
           for (const [sid, tMap] of termsBySetId.entries()) {
             if (sid === q.setId) continue;
-            const matchedWordId = matchTermInSet(tMap, termKey, baseTerm);
+            const matchedWordId = matchTermInMap(tMap, termKey, baseTerm);
             if (matchedWordId) {
               candidates.push({
                 setId: sid,
@@ -2476,6 +2641,13 @@ export async function POST(req: NextRequest) {
             }
           }
 
+          const preferredCandidate =
+            preferredSetOrder.length > 0
+              ? preferredSetOrder
+                  .map((pid) => candidates.find((c) => c.setId === pid))
+                  .find(Boolean)
+              : undefined;
+
           if (candidates.length === 0) {
             orphanList.push({
               quizId: q.id,
@@ -2484,8 +2656,8 @@ export async function POST(req: NextRequest) {
               currentSetId: q.setId,
               currentSetTitle,
             });
-          } else if (candidates.length === 1) {
-            const best = candidates[0];
+          } else if (candidates.length === 1 || preferredCandidate) {
+            const best = preferredCandidate || candidates[0];
             if (autoFix) {
               const updated: QuizItem = { ...q, setId: best.setId, wordId: best.wordId };
               if (subMap.has(q.id)) subItemsToSave.push(updated);
