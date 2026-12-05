@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   loadWorkspaceFromFirestore,
   saveWorkspaceToFirestore,
+  updateWorkspaceTransaction,
   saveMcpQuizzesToSubcollection,
   deleteMcpQuizzesFromSubcollection,
   loadMcpQuizzesFromSubcollection,
@@ -130,6 +131,7 @@ export async function GET() {
         'update_word_set',
         'delete_word_set',
         'add_words',
+        'merge_word_sets',
         'update_words',
         'delete_words',
       ],
@@ -505,6 +507,34 @@ export async function POST(req: NextRequest) {
                     },
                   },
                   required: ['words'],
+                },
+              },
+              {
+                name: 'merge_word_sets',
+                description:
+                  '將多個來源單字集（sourceSetIds）的所有單字在後端單次交易內合併並自動去重寫入目標單字集（targetSetId）。避免分批呼叫 add_words 產生併發覆蓋或漏字。',
+                inputSchema: {
+                  type: 'object',
+                  properties: {
+                    sourceSetIds: {
+                      type: 'array',
+                      description: '來源單字集 ID 或名稱陣列（依序合併）',
+                      items: { type: 'string' },
+                    },
+                    targetSetId: {
+                      type: 'string',
+                      description: '目標單字集 ID 或名稱',
+                    },
+                    deduplicate: {
+                      type: 'boolean',
+                      description: '選填：是否依英文詞條（不分大小寫）自動去重，預設 true',
+                    },
+                    promoteToTop: {
+                      type: 'boolean',
+                      description: '選填：是否將目標單字集移至首頁分界線之上（置頂），預設 false',
+                    },
+                  },
+                  required: ['sourceSetIds', 'targetSetId'],
                 },
               },
               {
@@ -1830,49 +1860,90 @@ export async function POST(req: NextRequest) {
       }
 
       if (toolName === 'add_words') {
-        const targetSetId =
-          typeof args.setId === 'string' && args.setId.trim()
-            ? args.setId.trim()
-            : workspace.wordSets[0]?.id || 'set-core-academic';
+        const rawSetId = typeof args.setId === 'string' && args.setId.trim() ? args.setId.trim() : '';
         const incomingWords = Array.isArray(args.words) ? args.words : [];
-        const created = incomingWords
-          .filter((w: { term?: string; definition?: string }) => w?.term && w?.definition)
-          .map(
-            (
-              w: { term: string; pos?: string; definition: string },
-              idx: number
-            ) => ({
-              id: `w-mcp-${Date.now()}-${idx}`,
-              setId: targetSetId,
-              term: String(w.term).trim(),
-              pos: String(w.pos || 'n.').trim(),
-              definition: String(w.definition).trim(),
-              wrongCount: 0,
-              consecutiveCorrect: 0,
-              lastSeenAt: null,
-            })
-          );
-
-        const updatedWords = [...created, ...workspace.words];
-        // 預設保留單字集原本的分界線收納位置；僅在明確傳入 promoteToTop: true 時才置頂移至分界線之上
         const promoteToTop = args.promoteToTop === true;
-        let nextWordSets = workspace.wordSets;
-        if (promoteToTop) {
-          const promotedSets = workspace.wordSets.map((s) =>
-            s.id === targetSetId ? { ...s, belowDivider: false } : s
-          );
-          nextWordSets = [
-            ...promotedSets.filter((s) => s.id === targetSetId),
-            ...promotedSets.filter((s) => s.id !== targetSetId),
-          ];
-        }
-        await saveWorkspaceToFirestore({
-          ...workspace,
-          wordSets: nextWordSets,
-          words: updatedWords,
-          updatedAt: new Date().toISOString(),
+        const nowTs = Date.now();
+        const randSuffix = Math.random().toString(36).slice(2, 7);
+
+        const txRes = await updateWorkspaceTransaction((current) => {
+          const baseWorkspace = current || {
+            wordSets: INITIAL_WORD_SETS,
+            words: INITIAL_WORDS,
+            practiceLogs: INITIAL_PRACTICE_LOGS,
+            quizBank: INITIAL_QUIZ_BANK,
+            settings: INITIAL_USER_SETTINGS,
+            updatedAt: new Date().toISOString(),
+          };
+          const matchedSet = rawSetId
+            ? baseWorkspace.wordSets.find(
+                (s) =>
+                  s.id === rawSetId ||
+                  s.title.trim().toLowerCase() === rawSetId.toLowerCase()
+              )
+            : baseWorkspace.wordSets[0];
+          const targetSetId = matchedSet?.id || rawSetId || 'set-core-academic';
+
+          const created = incomingWords
+            .filter((w: { term?: string; definition?: string }) => w?.term && w?.definition)
+            .map(
+              (
+                w: { term: string; pos?: string; definition: string },
+                idx: number
+              ) => ({
+                id: `w-mcp-${nowTs}-${randSuffix}-${idx}`,
+                setId: targetSetId,
+                term: String(w.term).trim(),
+                pos: String(w.pos || 'n.').trim(),
+                definition: String(w.definition).trim(),
+                wrongCount: 0,
+                consecutiveCorrect: 0,
+                lastSeenAt: null,
+              })
+            );
+
+          const updatedWords = [...created, ...baseWorkspace.words];
+          let nextWordSets = baseWorkspace.wordSets;
+          if (promoteToTop) {
+            const promotedSets = baseWorkspace.wordSets.map((s) =>
+              s.id === targetSetId ? { ...s, belowDivider: false } : s
+            );
+            nextWordSets = [
+              ...promotedSets.filter((s) => s.id === targetSetId),
+              ...promotedSets.filter((s) => s.id !== targetSetId),
+            ];
+          }
+          const totalWordsInSet = updatedWords.filter((w) => w.setId === targetSetId).length;
+          return {
+            next: {
+              ...baseWorkspace,
+              wordSets: nextWordSets,
+              words: updatedWords,
+              updatedAt: new Date().toISOString(),
+            },
+            result: {
+              targetSetId,
+              addedCount: created.length,
+              totalWordsInSet,
+            },
+          };
         });
 
+        if (!txRes.ok || !txRes.result) {
+          return NextResponse.json(
+            {
+              jsonrpc: '2.0',
+              id,
+              error: {
+                code: -32603,
+                message: `Firestore 寫入失敗（單字未儲存）: ${txRes.error || '未知錯誤'}`,
+              },
+            },
+            { status: 500, headers: CORS_HEADERS }
+          );
+        }
+
+        const { targetSetId, addedCount, totalWordsInSet } = txRes.result;
         return NextResponse.json(
           {
             jsonrpc: '2.0',
@@ -1882,8 +1953,171 @@ export async function POST(req: NextRequest) {
                 {
                   type: 'text',
                   text: promoteToTop
-                    ? `成功新增 ${created.length} 筆單字至單字集 (${targetSetId})，並已將該單字集置於分界線之上。`
-                    : `成功新增 ${created.length} 筆單字至單字集 (${targetSetId})（已保留單字集原本的分界線位置）。`,
+                    ? `成功新增 ${addedCount} 筆單字至單字集 (${targetSetId})，目前該單字集實際總字數為 ${totalWordsInSet} 筆，並已將該單字集置於分界線之上。`
+                    : `成功新增 ${addedCount} 筆單字至單字集 (${targetSetId})，目前該單字集實際總字數為 ${totalWordsInSet} 筆（已保留單字集原本的分界線位置）。`,
+                },
+              ],
+            },
+          },
+          { headers: CORS_HEADERS }
+        );
+      }
+
+      if (toolName === 'merge_word_sets') {
+        const rawSourceIds = Array.isArray(args.sourceSetIds)
+          ? args.sourceSetIds.map((s: unknown) => String(s || '').trim()).filter(Boolean)
+          : [];
+        const rawTargetId = typeof args.targetSetId === 'string' ? args.targetSetId.trim() : '';
+        const deduplicate = args.deduplicate !== false;
+        const promoteToTop = args.promoteToTop === true;
+
+        if (!rawTargetId || rawSourceIds.length === 0) {
+          return NextResponse.json(
+            {
+              jsonrpc: '2.0',
+              id,
+              error: { code: -32602, message: '必須提供 sourceSetIds（非空陣列）與 targetSetId' },
+            },
+            { status: 400, headers: CORS_HEADERS }
+          );
+        }
+
+        const nowTs = Date.now();
+        const randSuffix = Math.random().toString(36).slice(2, 7);
+
+        const txRes = await updateWorkspaceTransaction((current) => {
+          const baseWorkspace = current || {
+            wordSets: INITIAL_WORD_SETS,
+            words: INITIAL_WORDS,
+            practiceLogs: INITIAL_PRACTICE_LOGS,
+            quizBank: INITIAL_QUIZ_BANK,
+            settings: INITIAL_USER_SETTINGS,
+            updatedAt: new Date().toISOString(),
+          };
+
+          const findSet = (ref: string) =>
+            baseWorkspace.wordSets.find(
+              (s) => s.id === ref || s.title.trim().toLowerCase() === ref.toLowerCase()
+            );
+
+          const targetSet = findSet(rawTargetId);
+          if (!targetSet) {
+            return { error: `找不到目標單字集：${rawTargetId}` };
+          }
+
+          const existingTerms = new Set(
+            baseWorkspace.words
+              .filter((w) => w.setId === targetSet.id)
+              .map((w) => w.term.trim().toLowerCase())
+          );
+
+          const created: typeof baseWorkspace.words = [];
+          const breakdown: Array<{
+            sourceSetId: string;
+            sourceTitle: string;
+            originalCount: number;
+            addedCount: number;
+            skippedDuplicates: string[];
+          }> = [];
+          const notFoundSources: string[] = [];
+
+          let idxCounter = 0;
+          for (const srcRef of rawSourceIds) {
+            const srcSet = findSet(srcRef);
+            if (!srcSet) {
+              notFoundSources.push(srcRef);
+              continue;
+            }
+            if (srcSet.id === targetSet.id) continue;
+
+            const srcWords = baseWorkspace.words.filter((w) => w.setId === srcSet.id);
+            let addedCount = 0;
+            const skippedDuplicates: string[] = [];
+
+            for (const w of srcWords) {
+              const key = w.term.trim().toLowerCase();
+              if (deduplicate && existingTerms.has(key)) {
+                skippedDuplicates.push(w.term);
+                continue;
+              }
+              existingTerms.add(key);
+              created.push({
+                id: `w-mcp-${nowTs}-${randSuffix}-${idxCounter++}`,
+                setId: targetSet.id,
+                term: w.term.trim(),
+                pos: w.pos?.trim() || 'n.',
+                definition: w.definition.trim(),
+                wrongCount: 0,
+                consecutiveCorrect: 0,
+                lastSeenAt: null,
+              });
+              addedCount++;
+            }
+
+            breakdown.push({
+              sourceSetId: srcSet.id,
+              sourceTitle: srcSet.title,
+              originalCount: srcWords.length,
+              addedCount,
+              skippedDuplicates,
+            });
+          }
+
+          const updatedWords = [...created, ...baseWorkspace.words];
+          let nextWordSets = baseWorkspace.wordSets;
+          if (promoteToTop) {
+            const promotedSets = baseWorkspace.wordSets.map((s) =>
+              s.id === targetSet.id ? { ...s, belowDivider: false } : s
+            );
+            nextWordSets = [
+              ...promotedSets.filter((s) => s.id === targetSet.id),
+              ...promotedSets.filter((s) => s.id !== targetSet.id),
+            ];
+          }
+
+          const totalWordsInTargetSet = updatedWords.filter((w) => w.setId === targetSet.id).length;
+
+          return {
+            next: {
+              ...baseWorkspace,
+              wordSets: nextWordSets,
+              words: updatedWords,
+              updatedAt: new Date().toISOString(),
+            },
+            result: {
+              targetSetId: targetSet.id,
+              targetTitle: targetSet.title,
+              totalAdded: created.length,
+              totalWordsInTargetSet,
+              breakdown,
+              notFoundSources,
+            },
+          };
+        });
+
+        if (!txRes.ok || !txRes.result) {
+          return NextResponse.json(
+            {
+              jsonrpc: '2.0',
+              id,
+              error: {
+                code: -32603,
+                message: `合併單字集失敗（資料未變更）: ${txRes.error || '未知錯誤'}`,
+              },
+            },
+            { status: 500, headers: CORS_HEADERS }
+          );
+        }
+
+        return NextResponse.json(
+          {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify(txRes.result),
                 },
               ],
             },

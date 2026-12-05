@@ -1,4 +1,4 @@
-import { doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, getDocs, query, where, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, getDocs, query, where, writeBatch, runTransaction } from 'firebase/firestore';
 import { db } from './firebase';
 import { WordSet, WordItem, PracticeLog, QuizItem, UserSettings } from '@/types/vocu';
 
@@ -56,6 +56,35 @@ export async function saveWorkspaceToFirestore(
     return { ok: true };
   } catch (err) {
     console.error('Firestore save error:', err);
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function updateWorkspaceTransaction<T>(
+  updater: (current: VocuWorkspaceDoc | null) => { next: VocuWorkspaceDoc; result: T } | { error: string }
+): Promise<{ ok: boolean; result?: T; error?: string }> {
+  try {
+    const ref = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Firestore transaction timeout (15s)')), 15000)
+    );
+    const txResult = await Promise.race([
+      runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        const current = snap.exists() ? (snap.data() as VocuWorkspaceDoc) : null;
+        const outcome = updater(current);
+        if ('error' in outcome) {
+          throw new Error(outcome.error);
+        }
+        const cleanData = JSON.parse(JSON.stringify(outcome.next));
+        tx.set(ref, cleanData, { merge: true });
+        return outcome.result;
+      }),
+      timeoutPromise,
+    ]);
+    return { ok: true, result: txResult };
+  } catch (err) {
+    console.error('Firestore transaction error:', err);
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
