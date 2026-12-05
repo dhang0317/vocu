@@ -713,7 +713,8 @@ export async function POST(req: NextRequest) {
       const toolName = params?.name;
       const args = params?.arguments || {};
 
-      const workspace = (await loadWorkspaceFromFirestore()) || {
+      const usesOwnTransaction = toolName === 'add_words' || toolName === 'merge_word_sets';
+      const workspace = (!usesOwnTransaction && (await loadWorkspaceFromFirestore())) || {
         wordSets: INITIAL_WORD_SETS,
         words: INITIAL_WORDS,
         practiceLogs: INITIAL_PRACTICE_LOGS,
@@ -1934,12 +1935,17 @@ export async function POST(req: NextRequest) {
             {
               jsonrpc: '2.0',
               id,
-              error: {
-                code: -32603,
-                message: `Firestore 寫入失敗（單字未儲存）: ${txRes.error || '未知錯誤'}`,
+              result: {
+                isError: true,
+                content: [
+                  {
+                    type: 'text',
+                    text: `Firestore 寫入失敗（單字未儲存）: ${txRes.error || '未知錯誤'}`,
+                  },
+                ],
               },
             },
-            { status: 500, headers: CORS_HEADERS }
+            { headers: CORS_HEADERS }
           );
         }
 
@@ -2100,12 +2106,17 @@ export async function POST(req: NextRequest) {
             {
               jsonrpc: '2.0',
               id,
-              error: {
-                code: -32603,
-                message: `合併單字集失敗（資料未變更）: ${txRes.error || '未知錯誤'}`,
+              result: {
+                isError: true,
+                content: [
+                  {
+                    type: 'text',
+                    text: `合併單字集失敗（資料未變更）: ${txRes.error || '未知錯誤'}`,
+                  },
+                ],
               },
             },
-            { status: 500, headers: CORS_HEADERS }
+            { headers: CORS_HEADERS }
           );
         }
 

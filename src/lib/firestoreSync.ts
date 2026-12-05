@@ -62,7 +62,8 @@ export async function saveWorkspaceToFirestore(
 
 export async function updateWorkspaceTransaction<T>(
   updater: (current: VocuWorkspaceDoc | null) => { next: VocuWorkspaceDoc; result: T } | { error: string }
-): Promise<{ ok: boolean; result?: T; error?: string }> {
+): Promise<{ ok: boolean; result?: T; error?: string; docSizeBytes?: number }> {
+  let lastDocSizeBytes: number | undefined;
   try {
     const ref = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
     const timeoutPromise = new Promise<never>((_, reject) =>
@@ -76,16 +77,20 @@ export async function updateWorkspaceTransaction<T>(
         if ('error' in outcome) {
           throw new Error(outcome.error);
         }
-        const cleanData = JSON.parse(JSON.stringify(outcome.next));
+        const cleanJson = JSON.stringify(outcome.next);
+        lastDocSizeBytes = Buffer.byteLength(cleanJson, 'utf8');
+        const cleanData = JSON.parse(cleanJson);
         tx.set(ref, cleanData, { merge: true });
         return outcome.result;
       }),
       timeoutPromise,
     ]);
-    return { ok: true, result: txResult };
+    return { ok: true, result: txResult, docSizeBytes: lastDocSizeBytes };
   } catch (err) {
     console.error('Firestore transaction error:', err);
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    const msg = err instanceof Error ? err.message : String(err);
+    const sizeInfo = lastDocSizeBytes ? ` (docSizeBytes=${lastDocSizeBytes})` : '';
+    return { ok: false, error: `${msg}${sizeInfo}`, docSizeBytes: lastDocSizeBytes };
   }
 }
 
