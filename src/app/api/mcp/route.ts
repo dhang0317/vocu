@@ -33,7 +33,7 @@ export async function GET() {
   return NextResponse.json(
     {
       name: 'vocu-mcp-server',
-      version: '1.2.0',
+      version: '1.3.0',
       protocol: 'Model Context Protocol (JSON-RPC 2.0 over HTTP)',
       firebaseProjectId: 'vocu-f0d55',
       status: 'ready',
@@ -44,6 +44,7 @@ export async function GET() {
         'check_question_hash',
         'push_quiz_items',
         'update_quiz_items',
+        'audit_quiz_set_assignments',
         'get_quiz_items',
         'get_archived_quizzes',
         'delete_quiz_items',
@@ -330,6 +331,28 @@ export async function POST(req: NextRequest) {
                     },
                   },
                   required: ['updates'],
+                },
+              },
+              {
+                name: 'audit_quiz_set_assignments',
+                description:
+                  '偵測題庫中是否有題目被加錯單字集（該題目標單字不在目前所屬 setId 中），並自動比對其他單字集提出搬移建議。考量不同單字集可能有重複單字，會將異常題目分為三類：1) exact_match（唯一符合的單字集，安全無歧義）；2) ambiguous（多個單字集都包含該單字，列出候選清單供人工決定）；3) orphan（所有單字集都找不到該單字）。預設為純檢查預覽（autoFix: false）；傳入 autoFix: true 時僅會自動搬移「唯一符合（exact_match）」的題目並同步修正 wordId，有重複歧義的題目不會亂動。',
+                inputSchema: {
+                  type: 'object',
+                  properties: {
+                    setId: {
+                      type: 'string',
+                      description: '選填：只檢查指定單字集 ID 或名稱底下的題目（省略則檢查全部）',
+                    },
+                    autoFix: {
+                      type: 'boolean',
+                      description: '選填：是否自動將「唯一符合（exact_match）」的錯放題目搬回正確單字集，預設 false（僅預覽報告）',
+                    },
+                    limit: {
+                      type: 'number',
+                      description: '選填：報告中每類異常清單最多回傳筆數，預設 50',
+                    },
+                  },
                 },
               },
               {
@@ -2209,6 +2232,284 @@ export async function POST(req: NextRequest) {
                     archivedTotal: archivedHashes.size,
                     returnedCount: archivedItems.length,
                     items: archivedItems,
+                  }),
+                },
+              ],
+            },
+          },
+          { headers: CORS_HEADERS }
+        );
+      }
+
+      if (toolName === 'audit_quiz_set_assignments') {
+        const autoFix = args.autoFix === true;
+        const limit =
+          typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 50;
+
+        let scopedSetId: string | null = null;
+        if (typeof args.setId === 'string' && args.setId.trim()) {
+          const rawKey = args.setId.trim();
+          const matchedSet = workspace.wordSets.find(
+            (s) => s.id === rawKey || s.title.trim().toLowerCase() === rawKey.toLowerCase()
+          );
+          if (!matchedSet) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                error: { code: -32602, message: `找不到單字集：${rawKey}` },
+              },
+              { headers: CORS_HEADERS }
+            );
+          }
+          scopedSetId = matchedSet.id;
+        }
+
+        const setTitleById = new Map(workspace.wordSets.map((s) => [s.id, s.title]));
+        const termsBySetId = new Map<string, Map<string, string>>(); // setId -> (termLower -> wordId)
+        for (const s of workspace.wordSets) {
+          termsBySetId.set(s.id, new Map());
+        }
+        for (const w of workspace.words) {
+          const key = String(w.term || '').trim().toLowerCase();
+          if (!key) continue;
+          if (!termsBySetId.has(w.setId)) termsBySetId.set(w.setId, new Map());
+          if (!termsBySetId.get(w.setId)!.has(key)) {
+            termsBySetId.get(w.setId)!.set(key, w.id);
+          }
+        }
+
+        const subQuizzes = await loadMcpQuizzesFromSubcollection();
+        const subMap = new Map(subQuizzes.map((q) => [q.id, q]));
+        const mainIndexMap = new Map(workspace.quizBank.map((q, idx) => [q.id, idx]));
+        const mergedMap = new Map<string, QuizItem>();
+        [...workspace.quizBank, ...subQuizzes].forEach((q) => mergedMap.set(q.id, q));
+
+        const targetQuizzes = Array.from(mergedMap.values()).filter(
+          (q) => !scopedSetId || q.setId === scopedSetId
+        );
+
+        const exactMatches: Array<{
+          quizId: string;
+          type: string;
+          term: string;
+          currentSetId: string;
+          currentSetTitle: string;
+          suggestedSetId: string;
+          suggestedSetTitle: string;
+          fixed: boolean;
+        }> = [];
+        const ambiguousList: Array<{
+          quizId: string;
+          type: string;
+          term: string;
+          currentSetId: string;
+          currentSetTitle: string;
+          candidateSets: Array<{ setId: string; title: string; matchScore?: string }>;
+        }> = [];
+        const orphanList: Array<{
+          quizId: string;
+          type: string;
+          term: string;
+          currentSetId: string;
+          currentSetTitle: string;
+        }> = [];
+
+        let validCount = 0;
+        const subItemsToSave: QuizItem[] = [];
+        const nextMainBank = [...workspace.quizBank];
+        let mainBankModified = false;
+
+        for (const q of targetQuizzes) {
+          const currentSetTerms = termsBySetId.get(q.setId);
+          const currentSetTitle = setTitleById.get(q.setId) || '(未知單字集)';
+
+          if (q.type === 'word_bank_cloze') {
+            const optTerms = (q.options || [])
+              .map((o) => {
+                const raw = o as unknown;
+                if (typeof raw === 'string') {
+                  return raw.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/i, '').trim().toLowerCase();
+                }
+                const obj = (raw || {}) as Record<string, unknown>;
+                return String(obj.term || obj.word || obj.text || obj.value || '').trim().toLowerCase();
+              })
+              .filter(Boolean);
+            const currentHits = optTerms.filter((t) => currentSetTerms?.has(t)).length;
+            if (optTerms.length > 0 && currentHits >= Math.min(8, optTerms.length)) {
+              validCount++;
+              continue;
+            }
+            const scored = Array.from(termsBySetId.entries())
+              .filter(([sid]) => sid !== q.setId)
+              .map(([sid, tMap]) => ({
+                setId: sid,
+                title: setTitleById.get(sid) || sid,
+                hits: optTerms.filter((t) => tMap.has(t)).length,
+              }))
+              .filter((x) => x.hits >= 6)
+              .sort((a, b) => b.hits - a.hits);
+
+            if (scored.length === 0) {
+              orphanList.push({
+                quizId: q.id,
+                type: q.type,
+                term: q.title || '(文意選填)',
+                currentSetId: q.setId,
+                currentSetTitle,
+              });
+            } else if (
+              scored[0].hits >= 8 &&
+              (scored.length === 1 || scored[0].hits > scored[1].hits)
+            ) {
+              const best = scored[0];
+              if (autoFix) {
+                const updated: QuizItem = { ...q, setId: best.setId };
+                if (subMap.has(q.id)) subItemsToSave.push(updated);
+                else if (mainIndexMap.has(q.id)) {
+                  nextMainBank[mainIndexMap.get(q.id)!] = updated;
+                  mainBankModified = true;
+                }
+              }
+              exactMatches.push({
+                quizId: q.id,
+                type: q.type,
+                term: q.title || '(文意選填)',
+                currentSetId: q.setId,
+                currentSetTitle,
+                suggestedSetId: best.setId,
+                suggestedSetTitle: best.title,
+                fixed: autoFix,
+              });
+            } else {
+              ambiguousList.push({
+                quizId: q.id,
+                type: q.type,
+                term: q.title || '(文意選填)',
+                currentSetId: q.setId,
+                currentSetTitle,
+                candidateSets: scored.slice(0, 5).map((x) => ({
+                  setId: x.setId,
+                  title: x.title,
+                  matchScore: `${x.hits}/${optTerms.length}`,
+                })),
+              });
+            }
+            continue;
+          }
+
+          // Single-sentence quiz (multiple_choice_cloze / letter_hint_cloze)
+          const termKey = String(q.targetTerm || '').trim().toLowerCase();
+          if (!termKey || currentSetTerms?.has(termKey)) {
+            validCount++;
+            continue;
+          }
+
+          const candidates: Array<{ setId: string; title: string; wordId: string }> = [];
+          for (const [sid, tMap] of termsBySetId.entries()) {
+            if (sid === q.setId) continue;
+            const matchedWordId = tMap.get(termKey);
+            if (matchedWordId) {
+              candidates.push({
+                setId: sid,
+                title: setTitleById.get(sid) || sid,
+                wordId: matchedWordId,
+              });
+            }
+          }
+
+          if (candidates.length === 0) {
+            orphanList.push({
+              quizId: q.id,
+              type: q.type,
+              term: q.targetTerm,
+              currentSetId: q.setId,
+              currentSetTitle,
+            });
+          } else if (candidates.length === 1) {
+            const best = candidates[0];
+            if (autoFix) {
+              const updated: QuizItem = { ...q, setId: best.setId, wordId: best.wordId };
+              if (subMap.has(q.id)) subItemsToSave.push(updated);
+              else if (mainIndexMap.has(q.id)) {
+                nextMainBank[mainIndexMap.get(q.id)!] = updated;
+                mainBankModified = true;
+              }
+            }
+            exactMatches.push({
+              quizId: q.id,
+              type: q.type,
+              term: q.targetTerm,
+              currentSetId: q.setId,
+              currentSetTitle,
+              suggestedSetId: best.setId,
+              suggestedSetTitle: best.title,
+              fixed: autoFix,
+            });
+          } else {
+            ambiguousList.push({
+              quizId: q.id,
+              type: q.type,
+              term: q.targetTerm,
+              currentSetId: q.setId,
+              currentSetTitle,
+              candidateSets: candidates.map(({ setId, title }) => ({ setId, title })),
+            });
+          }
+        }
+
+        if (autoFix && subItemsToSave.length > 0) {
+          const subRes = await saveMcpQuizzesToSubcollection(subItemsToSave);
+          if (!subRes.ok) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                error: { code: -32603, message: `自動搬移題目失敗: ${subRes.error}` },
+              },
+              { status: 500, headers: CORS_HEADERS }
+            );
+          }
+        }
+
+        if (autoFix && mainBankModified) {
+          const mainRes = await saveWorkspaceToFirestore({
+            ...workspace,
+            quizBank: nextMainBank,
+            updatedAt: new Date().toISOString(),
+          });
+          if (!mainRes.ok) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                error: { code: -32603, message: `自動搬移主題庫題目失敗: ${mainRes.error}` },
+              },
+              { status: 500, headers: CORS_HEADERS }
+            );
+          }
+        }
+
+        return NextResponse.json(
+          {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    autoFix,
+                    totalChecked: targetQuizzes.length,
+                    validCount,
+                    mismatchedCount: exactMatches.length + ambiguousList.length + orphanList.length,
+                    exactMatchCount: exactMatches.length,
+                    autoFixedCount: autoFix ? exactMatches.length : 0,
+                    ambiguousCount: ambiguousList.length,
+                    orphanCount: orphanList.length,
+                    exactMatches: exactMatches.slice(0, limit),
+                    ambiguous: ambiguousList.slice(0, limit),
+                    orphans: orphanList.slice(0, limit),
                   }),
                 },
               ],
