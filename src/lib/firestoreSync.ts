@@ -101,25 +101,127 @@ export function invalidateMcpQuizzesCache() {
   mcpQuizzesCache = null;
 }
 
+const QUIZ_BUCKETS_SUBCOLLECTION = 'quiz_buckets';
+const LEGACY_QUIZZES_SUBCOLLECTION = 'quizzes';
+const QUIZ_BUCKET_SIZE = 200;
+
+interface QuizBucketDoc {
+  setId: string;
+  bucketIndex: number;
+  items: QuizItem[];
+  updatedAt: string;
+}
+
+function makeQuizBucketId(setId: string, bucketIndex: number): string {
+  return `${encodeURIComponent(setId || '__unassigned__')}__${bucketIndex}`;
+}
+
 export async function saveMcpQuizzesToSubcollection(
   items: QuizItem[]
 ): Promise<{ ok: boolean; error?: string }> {
+  if (!items || items.length === 0) return { ok: true };
   try {
-    const colRef = collection(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID, 'quizzes');
-    const CHUNK_SIZE = 450;
-    for (let i = 0; i < items.length; i += CHUNK_SIZE) {
-      const chunk = items.slice(i, i + CHUNK_SIZE);
+    const bucketColRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      QUIZ_BUCKETS_SUBCOLLECTION
+    );
+    const snap = await getDocs(bucketColRef);
+
+    // Group existing bucket docs and items by setId
+    const existingBucketsBySet = new Map<string, string[]>();
+    const itemsBySet = new Map<string, Map<string, QuizItem>>();
+    const idToOldSet = new Map<string, string>();
+
+    snap.forEach((d) => {
+      const data = d.data() as QuizBucketDoc;
+      const setId = data.setId || '__unassigned__';
+      const ids = existingBucketsBySet.get(setId) || [];
+      ids.push(d.id);
+      existingBucketsBySet.set(setId, ids);
+
+      let setMap = itemsBySet.get(setId);
+      if (!setMap) {
+        setMap = new Map<string, QuizItem>();
+        itemsBySet.set(setId, setMap);
+      }
+      if (Array.isArray(data.items)) {
+        for (const q of data.items) {
+          if (q && q.id) {
+            setMap.set(q.id, q);
+            idToOldSet.set(q.id, setId);
+          }
+        }
+      }
+    });
+
+    const affectedSets = new Set<string>();
+    for (const raw of items) {
+      if (!raw || !raw.id) continue;
+      const cleanItem = JSON.parse(JSON.stringify(raw)) as QuizItem;
+      const targetSetId = cleanItem.setId || '__unassigned__';
+      const oldSetId = idToOldSet.get(cleanItem.id);
+      if (oldSetId && oldSetId !== targetSetId) {
+        itemsBySet.get(oldSetId)?.delete(cleanItem.id);
+        affectedSets.add(oldSetId);
+      }
+      let targetMap = itemsBySet.get(targetSetId);
+      if (!targetMap) {
+        targetMap = new Map<string, QuizItem>();
+        itemsBySet.set(targetSetId, targetMap);
+      }
+      targetMap.set(cleanItem.id, cleanItem);
+      affectedSets.add(targetSetId);
+    }
+
+    const ops: Array<{ type: 'set'; id: string; data: QuizBucketDoc } | { type: 'delete'; id: string }> = [];
+    const nowIso = new Date().toISOString();
+
+    for (const setId of affectedSets) {
+      const allSetItems = Array.from(itemsBySet.get(setId)?.values() || []);
+      const newBucketIds = new Set<string>();
+      for (let i = 0; i < allSetItems.length; i += QUIZ_BUCKET_SIZE) {
+        const bucketIndex = Math.floor(i / QUIZ_BUCKET_SIZE);
+        const bucketId = makeQuizBucketId(setId, bucketIndex);
+        newBucketIds.add(bucketId);
+        ops.push({
+          type: 'set',
+          id: bucketId,
+          data: {
+            setId,
+            bucketIndex,
+            items: allSetItems.slice(i, i + QUIZ_BUCKET_SIZE),
+            updatedAt: nowIso,
+          },
+        });
+      }
+      const prevBucketIds = existingBucketsBySet.get(setId) || [];
+      for (const oldId of prevBucketIds) {
+        if (!newBucketIds.has(oldId)) {
+          ops.push({ type: 'delete', id: oldId });
+        }
+      }
+    }
+
+    const BATCH_LIMIT = 450;
+    for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
       const batch = writeBatch(db);
-      for (const item of chunk) {
-        const cleanItem = JSON.parse(JSON.stringify(item));
-        batch.set(doc(colRef, item.id), cleanItem, { merge: true });
+      for (const op of ops.slice(i, i + BATCH_LIMIT)) {
+        const ref = doc(bucketColRef, op.id);
+        if (op.type === 'set') {
+          batch.set(ref, op.data);
+        } else {
+          batch.delete(ref);
+        }
       }
       await batch.commit();
     }
+
     invalidateMcpQuizzesCache();
     return { ok: true };
   } catch (err) {
-    console.error('Firestore subcollection save error:', err);
+    console.error('Firestore quiz_buckets save error:', err);
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
@@ -127,16 +229,24 @@ export async function saveMcpQuizzesToSubcollection(
 export function subscribeMcpQuizzesFromSubcollection(
   onUpdate: (items: QuizItem[]) => void
 ): () => void {
-  const colRef = collection(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID, 'quizzes');
+  const bucketColRef = collection(
+    db,
+    WORKSPACE_COLLECTION,
+    DEFAULT_DOC_ID,
+    QUIZ_BUCKETS_SUBCOLLECTION
+  );
   return onSnapshot(
-    colRef,
+    bucketColRef,
     (snap) => {
       const items: QuizItem[] = [];
-      snap.forEach((d) => items.push(d.data() as QuizItem));
+      snap.forEach((d) => {
+        const data = d.data() as QuizBucketDoc;
+        if (Array.isArray(data.items)) items.push(...data.items);
+      });
       onUpdate(items);
     },
     (err) => {
-      console.error('Firestore subcollection snapshot error:', err);
+      console.error('Firestore quiz_buckets snapshot error:', err);
     }
   );
 }
@@ -146,10 +256,39 @@ export async function loadMcpQuizzesFromSubcollection(): Promise<QuizItem[]> {
     return mcpQuizzesCache.items;
   }
   try {
-    const colRef = collection(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID, 'quizzes');
-    const snap = await getDocs(colRef);
-    const items: QuizItem[] = [];
-    snap.forEach((d) => items.push(d.data() as QuizItem));
+    const legacyColRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      LEGACY_QUIZZES_SUBCOLLECTION
+    );
+    const bucketColRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      QUIZ_BUCKETS_SUBCOLLECTION
+    );
+    const [legacySnap, bucketSnap] = await Promise.all([
+      getDocs(legacyColRef),
+      getDocs(bucketColRef),
+    ]);
+
+    const merged = new Map<string, QuizItem>();
+    legacySnap.forEach((d) => {
+      const q = d.data() as QuizItem;
+      if (q && q.id) merged.set(q.id, q);
+    });
+    // Bucketed items take precedence over legacy per-item docs
+    bucketSnap.forEach((d) => {
+      const data = d.data() as QuizBucketDoc;
+      if (Array.isArray(data.items)) {
+        for (const q of data.items) {
+          if (q && q.id) merged.set(q.id, q);
+        }
+      }
+    });
+
+    const items = Array.from(merged.values());
     mcpQuizzesCache = { items, expiresAt: Date.now() + MCP_QUIZZES_CACHE_TTL_MS };
     return items;
   } catch {
@@ -159,12 +298,38 @@ export async function loadMcpQuizzesFromSubcollection(): Promise<QuizItem[]> {
 
 export async function loadMcpQuizzesBySetId(setId: string): Promise<QuizItem[]> {
   try {
-    const colRef = collection(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID, 'quizzes');
-    const q = query(colRef, where('setId', '==', setId));
-    const snap = await getDocs(q);
-    const items: QuizItem[] = [];
-    snap.forEach((d) => items.push(d.data() as QuizItem));
-    return items;
+    const legacyColRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      LEGACY_QUIZZES_SUBCOLLECTION
+    );
+    const bucketColRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      QUIZ_BUCKETS_SUBCOLLECTION
+    );
+    const [legacySnap, bucketSnap] = await Promise.all([
+      getDocs(query(legacyColRef, where('setId', '==', setId))),
+      getDocs(query(bucketColRef, where('setId', '==', setId))),
+    ]);
+
+    const merged = new Map<string, QuizItem>();
+    legacySnap.forEach((d) => {
+      const q = d.data() as QuizItem;
+      if (q && q.id) merged.set(q.id, q);
+    });
+    bucketSnap.forEach((d) => {
+      const data = d.data() as QuizBucketDoc;
+      if (Array.isArray(data.items)) {
+        for (const q of data.items) {
+          if (q && q.id) merged.set(q.id, q);
+        }
+      }
+    });
+
+    return Array.from(merged.values());
   } catch {
     return [];
   }
@@ -173,13 +338,92 @@ export async function loadMcpQuizzesBySetId(setId: string): Promise<QuizItem[]> 
 export async function deleteMcpQuizzesFromSubcollection(
   ids: string[]
 ): Promise<{ ok: boolean; error?: string }> {
+  if (!ids || ids.length === 0) return { ok: true };
   try {
-    const colRef = collection(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID, 'quizzes');
-    await Promise.all(ids.map((id) => deleteDoc(doc(colRef, id))));
+    const idSet = new Set(ids);
+    const bucketColRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      QUIZ_BUCKETS_SUBCOLLECTION
+    );
+    const bucketSnap = await getDocs(bucketColRef);
+
+    const foundInBuckets = new Set<string>();
+    const affectedSets = new Set<string>();
+    const existingBucketsBySet = new Map<string, string[]>();
+    const itemsBySet = new Map<string, QuizItem[]>();
+
+    bucketSnap.forEach((d) => {
+      const data = d.data() as QuizBucketDoc;
+      const setId = data.setId || '__unassigned__';
+      const bucketIds = existingBucketsBySet.get(setId) || [];
+      bucketIds.push(d.id);
+      existingBucketsBySet.set(setId, bucketIds);
+
+      const list = itemsBySet.get(setId) || [];
+      if (Array.isArray(data.items)) {
+        for (const q of data.items) {
+          if (q && q.id && idSet.has(q.id)) {
+            foundInBuckets.add(q.id);
+            affectedSets.add(setId);
+          } else if (q && q.id) {
+            list.push(q);
+          }
+        }
+      }
+      itemsBySet.set(setId, list);
+    });
+
+    if (affectedSets.size > 0) {
+      const nowIso = new Date().toISOString();
+      const batch = writeBatch(db);
+      for (const setId of affectedSets) {
+        const remaining = itemsBySet.get(setId) || [];
+        const newBucketIds = new Set<string>();
+        for (let i = 0; i < remaining.length; i += QUIZ_BUCKET_SIZE) {
+          const bucketIndex = Math.floor(i / QUIZ_BUCKET_SIZE);
+          const bucketId = makeQuizBucketId(setId, bucketIndex);
+          newBucketIds.add(bucketId);
+          batch.set(doc(bucketColRef, bucketId), {
+            setId,
+            bucketIndex,
+            items: remaining.slice(i, i + QUIZ_BUCKET_SIZE),
+            updatedAt: nowIso,
+          });
+        }
+        for (const oldId of existingBucketsBySet.get(setId) || []) {
+          if (!newBucketIds.has(oldId)) {
+            batch.delete(doc(bucketColRef, oldId));
+          }
+        }
+      }
+      await batch.commit();
+    }
+
+    // Only delete from legacy per-item collection for IDs not already handled in buckets
+    const legacyIds = ids.filter((id) => !foundInBuckets.has(id));
+    if (legacyIds.length > 0) {
+      const legacyColRef = collection(
+        db,
+        WORKSPACE_COLLECTION,
+        DEFAULT_DOC_ID,
+        LEGACY_QUIZZES_SUBCOLLECTION
+      );
+      const BATCH_LIMIT = 450;
+      for (let i = 0; i < legacyIds.length; i += BATCH_LIMIT) {
+        const batch = writeBatch(db);
+        for (const id of legacyIds.slice(i, i + BATCH_LIMIT)) {
+          batch.delete(doc(legacyColRef, id));
+        }
+        await batch.commit();
+      }
+    }
+
     invalidateMcpQuizzesCache();
     return { ok: true };
   } catch (err) {
-    console.error('Firestore subcollection delete error:', err);
+    console.error('Firestore quiz_buckets delete error:', err);
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
