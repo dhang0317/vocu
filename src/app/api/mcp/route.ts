@@ -224,11 +224,11 @@ export async function POST(req: NextRequest) {
                           correctLabel: {
                             type: 'string',
                             enum: ['A', 'B', 'C', 'D'],
-                            description: 'multiple_choice_cloze 必填：正確選項代號（A/B/C/D）',
+                            description: 'multiple_choice_cloze 選填：正確選項代號（可省略，前端會從單字集自動動態抽選 4 個選項並洗牌）',
                           },
                           explanation: {
                             type: 'string',
-                            description: 'multiple_choice_cloze / letter_hint_cloze 必填：整句中文翻譯與各選項中文釋義（勿寫死 A/B/C/D 代號）',
+                            description: 'multiple_choice_cloze / letter_hint_cloze 必填：整句中文翻譯與目標單字語境解析（勿寫死 A/B/C/D 代號）',
                           },
                           complexity: {
                             type: 'string',
@@ -246,7 +246,7 @@ export async function POST(req: NextRequest) {
                           options: {
                             type: 'array',
                             description:
-                              'multiple_choice_cloze 為 4 筆 { label: "A"|"B"|"C"|"D", term: string }（亦接受字串或 word/text/value 欄位，系統會自動正規化）；word_bank_cloze 為 10 筆 { letter: "A"~"J", term: string, pos?: string, definition?: string }',
+                              'multiple_choice_cloze 可省略（前端會自動從同單字集依同詞性優先動態抽選 3 個干擾項與答案洗牌）；word_bank_cloze 必填 10 筆 { letter: "A"~"J", term: string, pos?: string, definition?: string }',
                             items: {
                               type: 'object',
                               properties: {
@@ -1044,8 +1044,8 @@ export async function POST(req: NextRequest) {
                 { headers: CORS_HEADERS }
               );
             }
-            if (item.type === 'multiple_choice_cloze') {
-              const opts = Array.isArray(item.options) ? item.options : [];
+            if (item.type === 'multiple_choice_cloze' && Array.isArray(item.options) && item.options.length > 0) {
+              const opts = item.options;
               const extractMcTerm = (o: unknown) => {
                 if (typeof o === 'string') return o.trim();
                 if (o && typeof o === 'object') {
@@ -1065,7 +1065,7 @@ export async function POST(req: NextRequest) {
                     id,
                     error: {
                       code: -32602,
-                      message: `Pre-save validation failed (第 ${i + 1} 題): multiple_choice_cloze 必須包含 4 個有效選項（每筆格式為 { label: "A"|"B"|"C"|"D", term: "單字" }，不可空白或單一點）。`,
+                      message: `Pre-save validation failed (第 ${i + 1} 題): multiple_choice_cloze 若提供 options 則必須包含 4 個有效選項（亦可省略 options，由前端自動從單字集隨機抽選干擾項）。`,
                     },
                   },
                   { headers: CORS_HEADERS }

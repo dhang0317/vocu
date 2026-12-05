@@ -259,25 +259,76 @@ export function buildMultipleChoiceQuizSession(params: {
   );
 
   const setWords = setId === 'all' ? words : words.filter((w) => w.setId === setId);
-  const setWordIds = new Set(setWords.map((w) => w.id));
-  const setWordTerms = new Set(setWords.map((w) => String(w.term || '').trim().toLowerCase()));
+  const wordById = new Map(words.map((w) => [w.id, w]));
+  const wordByTerm = new Map(words.map((w) => [String(w.term || '').trim().toLowerCase(), w]));
+  const LABELS: Array<'A' | 'B' | 'C' | 'D'> = ['A', 'B', 'C', 'D'];
+  const shuffleArr = <T,>(arr: T[]) => [...arr].sort(() => Math.random() - 0.5);
 
-  const hasValid4Options = (q: MultipleChoiceClozeQuiz) =>
-    Array.isArray(q.options) &&
-    q.options.length === 4 &&
-    q.options.every((o) => o && typeof o.term === 'string' && o.term.trim() !== '' && o.term.trim() !== '.');
+  const buildDynamicOptions = (q: MultipleChoiceClozeQuiz): MultipleChoiceClozeQuiz | null => {
+    const answerTerm = String(q.targetTerm || '').trim();
+    if (!answerTerm) return null;
+    const answerKey = answerTerm.toLowerCase();
+    const targetWord =
+      (q.wordId ? wordById.get(q.wordId) : undefined) ||
+      setWords.find((w) => String(w.term || '').trim().toLowerCase() === answerKey) ||
+      wordByTerm.get(answerKey);
+
+    const sameSetPool = words.filter(
+      (w) => w.setId === q.setId && String(w.term || '').trim() && String(w.term).trim().toLowerCase() !== answerKey
+    );
+    const samePosPool = targetWord?.pos
+      ? sameSetPool.filter((w) => w.pos === targetWord.pos)
+      : [];
+    const fallbackPool = words.filter(
+      (w) => String(w.term || '').trim() && String(w.term).trim().toLowerCase() !== answerKey
+    );
+
+    const ordered = [...shuffleArr(samePosPool), ...shuffleArr(sameSetPool), ...shuffleArr(fallbackPool)];
+    const seen = new Set<string>([answerKey]);
+    const distractors: string[] = [];
+    for (const w of ordered) {
+      const t = String(w.term || '').trim();
+      const k = t.toLowerCase();
+      if (!t || seen.has(k)) continue;
+      seen.add(k);
+      distractors.push(t);
+      if (distractors.length === 3) break;
+    }
+
+    if (distractors.length < 3) {
+      const hasStored =
+        Array.isArray(q.options) &&
+        q.options.length === 4 &&
+        q.options.every((o) => o && typeof o.term === 'string' && o.term.trim() !== '' && o.term.trim() !== '.');
+      return hasStored ? q : null;
+    }
+
+    const mixed = shuffleArr([answerTerm, ...distractors]);
+    const options = mixed.map((term, idx) => ({ label: LABELS[idx], term }));
+    const correctIdx = mixed.findIndex((t) => t.toLowerCase() === answerKey);
+    const correctLabel = LABELS[correctIdx >= 0 ? correctIdx : 0];
+
+    return {
+      ...q,
+      options,
+      correctLabel,
+    };
+  };
 
   const candidates = quizBank.filter(
     (q): q is MultipleChoiceClozeQuiz =>
       q.type === 'multiple_choice_cloze' &&
-      hasValid4Options(q) &&
+      Boolean(q.targetTerm && String(q.targetTerm).trim()) &&
       (setId === 'all' || q.setId === setId) &&
       !retiredHashes.has(q.questionHash) &&
       isCleanSingleSentence(q.sentence) &&
       matchesComplexity(q, complexity)
   );
 
-  const shuffled = [...candidates].sort(() => Math.random() - 0.5).slice(0, questionCount);
+  const shuffled = shuffleArr(candidates)
+    .map(buildDynamicOptions)
+    .filter((q): q is MultipleChoiceClozeQuiz => q !== null)
+    .slice(0, questionCount);
 
   return {
     questions: shuffled,
