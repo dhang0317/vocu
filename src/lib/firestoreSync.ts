@@ -539,6 +539,51 @@ export async function deleteMcpQuizzesFromSubcollection(
   }
 }
 
+export async function deleteQuizzesBySetId(
+  setId: string
+): Promise<{ ok: boolean; deletedCount?: number; error?: string }> {
+  if (!setId) return { ok: true, deletedCount: 0 };
+  try {
+    const bucketColRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      QUIZ_BUCKETS_SUBCOLLECTION
+    );
+    const legacyColRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      LEGACY_QUIZZES_SUBCOLLECTION
+    );
+
+    const [bucketSnap, legacySnap] = await Promise.all([
+      getDocs(query(bucketColRef, where('setId', '==', setId))),
+      getDocs(query(legacyColRef, where('setId', '==', setId))),
+    ]);
+
+    const refsToDelete = [
+      ...bucketSnap.docs.map((d) => d.ref),
+      ...legacySnap.docs.map((d) => d.ref),
+    ];
+
+    const BATCH_LIMIT = 450;
+    for (let i = 0; i < refsToDelete.length; i += BATCH_LIMIT) {
+      const batch = writeBatch(db);
+      for (const ref of refsToDelete.slice(i, i + BATCH_LIMIT)) {
+        batch.delete(ref);
+      }
+      await batch.commit();
+    }
+
+    invalidateMcpQuizzesCache();
+    return { ok: true, deletedCount: refsToDelete.length };
+  } catch (err) {
+    console.error('Firestore deleteQuizzesBySetId error:', err);
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 export async function migrateLegacyQuizzesToBuckets(
   deleteLegacy = true,
   batchLimit = 500

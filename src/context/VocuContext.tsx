@@ -23,6 +23,7 @@ import {
   loadMcpQuizzesFromSubcollection,
   loadMcpQuizzesBySetId,
   saveMcpQuizzesToSubcollection,
+  deleteQuizzesBySetId,
 } from '@/lib/firestoreSync';
 import { computeQuestionHash } from '@/lib/masking';
 
@@ -684,6 +685,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     setWords((prev) => prev.filter((w) => w.setId !== id));
     setPracticeLogs((prev) => prev.filter((l) => l.setId !== id));
     setQuizBank((prev) => prev.filter((q) => q.setId !== id));
+    deleteQuizzesBySetId(id);
   }, []);
 
   const reorderWordSet = useCallback(
