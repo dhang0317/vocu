@@ -450,13 +450,13 @@ export async function POST(req: NextRequest) {
               {
                 name: 'audit_quiz_set_assignments',
                 description:
-                  '偵測題庫中是否有題目被加錯單字集（該題目標單字不在目前所屬 setId 中），並自動比對其他單字集提出搬移建議。支援 setId（來源）與 candidateSetId（候選目標）雙向過濾，以及 preferredSetIds 優先歸屬清單與 deleteOrphans 孤兒題清理。',
+                  '偵測題庫中是否有題目被加錯單字集或原單字集已被刪除。注意：若題目原本所屬的單字集已被刪除（如舊段考單字集），刪除該單字集的殘留題目請設 deleteDeletedSetQuizzes: true（避免因為常見字與現有單字集重疊而誤判為 ambiguous 亂搬移）；若確定要搬移錯放題目，未指定 preferredSetIds 時系統會自動依首頁置頂（分界線之上）與單字集排列順序自動決定優先歸屬。',
                 inputSchema: {
                   type: 'object',
                   properties: {
                     setId: {
                       type: 'string',
-                      description: '選填：只檢查指定來源單字集 ID 或名稱底下的題目（省略則檢查全部）',
+                      description: '選填：只檢查指定來源單字集 ID 或名稱底下的題目（支援傳入已刪除的舊 setId）',
                     },
                     candidateSetId: {
                       type: 'string',
@@ -464,16 +464,21 @@ export async function POST(req: NextRequest) {
                     },
                     autoFix: {
                       type: 'boolean',
-                      description: '選填：是否自動將「唯一符合（exact_match）」的錯放題目搬回正確單字集，預設 false（僅預覽報告）',
+                      description: '選填：是否自動將錯放題目搬回目標單字集（含依首頁置頂順序自動歸位的多重候選題），預設 false（僅預覽報告）',
                     },
                     deleteOrphans: {
                       type: 'boolean',
                       description: '選填：是否一併刪除「無對應單字（orphan）」的孤兒題（已內建英文詞形還原比對，不會誤刪複數／過去式），預設 false',
                     },
+                    deleteDeletedSetQuizzes: {
+                      type: 'boolean',
+                      description:
+                        '選填：是否直接清除「所屬 setId 已不存在（已被刪除的舊單字集）」的所有殘留題目（不論單字是否與現有單字集重疊），預設 false；當 deleteOrphans: true 且未傳 preferredSetIds 時亦建議開啟，避免舊單字集殘留題被誤當成 ambiguous',
+                    },
                     preferredSetIds: {
                       type: 'array',
                       description:
-                        '選填：優先歸屬單字集清單（ID 或名稱，依優先權由高到低排列）。遇到多重候選（ambiguous）時，若候選中包含此清單內的單字集，將自動歸位至優先序最高者。',
+                        '選填：優先歸屬單字集清單（ID 或名稱，依優先權由高到低排列）。若省略，當 autoFix: true 時會自動以「分界線之上（置頂常用）單字集優先、依首頁排列順序」自動歸位，不再卡在 ambiguous。',
                       items: { type: 'string' },
                     },
                     limit: {
@@ -3099,6 +3104,12 @@ export async function POST(req: NextRequest) {
       if (toolName === 'audit_quiz_set_assignments') {
         const autoFix = args.autoFix === true;
         const deleteOrphans = args.deleteOrphans === true;
+        const hasExplicitPreferred =
+          Array.isArray(args.preferredSetIds) && args.preferredSetIds.length > 0;
+        // 若明確指定 deleteDeletedSetQuizzes，或呼叫 deleteOrphans: true 且未指定要搬移過去的 preferredSetIds，
+        // 則將「所屬單字集已被刪除」的殘留題目一律視為孤兒題直接清理，不再因為字彙重疊卡在 ambiguous
+        const deleteDeletedSetQuizzes =
+          args.deleteDeletedSetQuizzes === true || (deleteOrphans && !hasExplicitPreferred);
         const limit =
           typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 50;
 
@@ -3112,17 +3123,8 @@ export async function POST(req: NextRequest) {
 
         let scopedSetId: string | null = null;
         if (typeof args.setId === 'string' && args.setId.trim()) {
-          scopedSetId = resolveSetKey(args.setId);
-          if (!scopedSetId) {
-            return NextResponse.json(
-              {
-                jsonrpc: '2.0',
-                id,
-                error: { code: -32602, message: `找不到單字集：${args.setId}` },
-              },
-              { headers: CORS_HEADERS }
-            );
-          }
+          // 允許直接傳入已被刪除的舊 setId（如 set-mcp-...）做定向清理
+          scopedSetId = resolveSetKey(args.setId) || args.setId.trim();
         }
 
         let filterCandidateSetId: string | null = null;
@@ -3140,21 +3142,30 @@ export async function POST(req: NextRequest) {
           }
         }
 
-        const preferredSetOrder: string[] = Array.isArray(args.preferredSetIds)
+        // 預設優先序：未傳入 preferredSetIds 且開啟 autoFix 時，自動以「分界線之上（置頂常用）單字集優先、依首頁排列順序」消解 ambiguous
+        const defaultSetPriority = [
+          ...workspace.wordSets.filter((s) => !s.belowDivider).map((s) => s.id),
+          ...workspace.wordSets.filter((s) => s.belowDivider).map((s) => s.id),
+        ];
+
+        const preferredSetOrder: string[] = hasExplicitPreferred
           ? (args.preferredSetIds as unknown[])
               .map((v) => resolveSetKey(String(v || '')))
               .filter((v): v is string => Boolean(v))
-          : [];
+          : autoFix
+            ? defaultSetPriority
+            : [];
 
+        const validSetIds = new Set(workspace.wordSets.map((s) => s.id));
         const setTitleById = new Map(workspace.wordSets.map((s) => [s.id, s.title]));
         const termsBySetId = new Map<string, Map<string, string>>(); // setId -> (normalizedTerm -> wordId)
         for (const s of workspace.wordSets) {
           termsBySetId.set(s.id, new Map());
         }
         for (const w of workspace.words) {
+          if (!validSetIds.has(w.setId)) continue;
           const key = String(w.term || '').trim().toLowerCase();
           if (!key) continue;
-          if (!termsBySetId.has(w.setId)) termsBySetId.set(w.setId, new Map());
           const tMap = termsBySetId.get(w.setId)!;
           if (!tMap.has(key)) tMap.set(key, w.id);
           const normPhrase = normalizePhraseFormula(key);
@@ -3203,8 +3214,21 @@ export async function POST(req: NextRequest) {
         let mainBankModified = false;
 
         for (const q of targetQuizzes) {
+          const isDeletedSet = !validSetIds.has(q.setId);
           const currentSetTerms = termsBySetId.get(q.setId);
-          const currentSetTitle = setTitleById.get(q.setId) || '(未知單字集)';
+          const currentSetTitle = setTitleById.get(q.setId) || '(已刪除單字集)';
+
+          // 所屬單字集已被刪除且設定直接清理殘留題時，直接歸入 orphanList 一併刪除，不亂搬到其他重疊單字集
+          if (isDeletedSet && deleteDeletedSetQuizzes) {
+            orphanList.push({
+              quizId: q.id,
+              type: q.type,
+              term: q.type === 'word_bank_cloze' ? q.title || '(文意選填)' : q.targetTerm,
+              currentSetId: q.setId,
+              currentSetTitle,
+            });
+            continue;
+          }
 
           if (q.type === 'word_bank_cloze') {
             const answerTerms = (q.answers || [])
@@ -3231,7 +3255,7 @@ export async function POST(req: NextRequest) {
                     })
                     .filter(Boolean);
             const currentHits = optTerms.filter((t) => Boolean(matchTermInMap(currentSetTerms, t))).length;
-            if (optTerms.length > 0 && currentHits >= Math.min(8, optTerms.length)) {
+            if (!isDeletedSet && optTerms.length > 0 && currentHits >= Math.min(8, optTerms.length)) {
               validCount++;
               continue;
             }
@@ -3245,10 +3269,13 @@ export async function POST(req: NextRequest) {
               .filter((x) => x.hits >= 6)
               .sort((a, b) => b.hits - a.hits);
 
+            const topHits = scored[0]?.hits || 0;
             const preferredHit =
               preferredSetOrder.length > 0
                 ? preferredSetOrder
-                    .map((pid) => scored.find((s) => s.setId === pid && s.hits >= 8))
+                    .map((pid) =>
+                      scored.find((s) => s.setId === pid && s.hits >= Math.max(8, topHits))
+                    )
                     .find(Boolean)
                 : undefined;
 
@@ -3303,7 +3330,7 @@ export async function POST(req: NextRequest) {
           // Single-sentence quiz (multiple_choice_cloze / letter_hint_cloze)
           const termKey = String(q.targetTerm || '').trim().toLowerCase();
           const baseTerm = 'baseTerm' in q ? String(q.baseTerm || '') : '';
-          if (!termKey || matchTermInMap(currentSetTerms, termKey, baseTerm)) {
+          if (!isDeletedSet && (!termKey || matchTermInMap(currentSetTerms, termKey, baseTerm))) {
             validCount++;
             continue;
           }
@@ -3369,7 +3396,8 @@ export async function POST(req: NextRequest) {
         }
 
         let deletedOrphansCount = 0;
-        if (deleteOrphans && orphanList.length > 0) {
+        const shouldDeleteOrphans = deleteOrphans || deleteDeletedSetQuizzes;
+        if (shouldDeleteOrphans && orphanList.length > 0) {
           const orphanIdSet = new Set(orphanList.map((o) => o.quizId));
           const subOrphanIds = orphanList.map((o) => o.quizId).filter((qid) => subMap.has(qid));
           if (subOrphanIds.length > 0) {
@@ -3379,9 +3407,12 @@ export async function POST(req: NextRequest) {
                 {
                   jsonrpc: '2.0',
                   id,
-                  error: { code: -32603, message: `刪除孤兒題失敗: ${delRes.error}` },
+                  result: {
+                    isError: true,
+                    content: [{ type: 'text', text: `刪除孤兒題失敗: ${delRes.error}` }],
+                  },
                 },
-                { status: 500, headers: CORS_HEADERS }
+                { headers: CORS_HEADERS }
               );
             }
           }
@@ -3401,14 +3432,17 @@ export async function POST(req: NextRequest) {
               {
                 jsonrpc: '2.0',
                 id,
-                error: { code: -32603, message: `自動搬移題目失敗: ${subRes.error}` },
+                result: {
+                  isError: true,
+                  content: [{ type: 'text', text: `自動搬移題目失敗: ${subRes.error}` }],
+                },
               },
-              { status: 500, headers: CORS_HEADERS }
+              { headers: CORS_HEADERS }
             );
           }
         }
 
-        if ((autoFix || deleteOrphans) && mainBankModified) {
+        if ((autoFix || shouldDeleteOrphans) && mainBankModified) {
           const mainRes = await saveWorkspaceToFirestore({
             ...workspace,
             quizBank: nextMainBank,
@@ -3419,9 +3453,12 @@ export async function POST(req: NextRequest) {
               {
                 jsonrpc: '2.0',
                 id,
-                error: { code: -32603, message: `更新主題庫失敗: ${mainRes.error}` },
+                result: {
+                  isError: true,
+                  content: [{ type: 'text', text: `更新主題庫失敗: ${mainRes.error}` }],
+                },
               },
-              { status: 500, headers: CORS_HEADERS }
+              { headers: CORS_HEADERS }
             );
           }
         }
@@ -3447,6 +3484,7 @@ export async function POST(req: NextRequest) {
                   text: JSON.stringify({
                     autoFix,
                     deleteOrphans,
+                    deleteDeletedSetQuizzes,
                     candidateSetId: filterCandidateSetId,
                     totalChecked: targetQuizzes.length,
                     validCount,
