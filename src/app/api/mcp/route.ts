@@ -550,6 +550,10 @@ export async function POST(req: NextRequest) {
                       type: 'boolean',
                       description: '選填：遷移成功後是否清空舊 quizzes 子集合以節省日後讀取額度，預設 true',
                     },
+                    batchLimit: {
+                      type: 'number',
+                      description: '選填：單次遷移的舊題目上限（預設 500，避免 Vercel 30 秒逾時）；若回傳 hasMore: true 請重複呼叫直到 false',
+                    },
                   },
                 },
               },
@@ -2158,7 +2162,11 @@ export async function POST(req: NextRequest) {
 
       if (toolName === 'migrate_quizzes_to_buckets') {
         const deleteLegacy = args.deleteLegacy !== false;
-        const migRes = await migrateLegacyQuizzesToBuckets(deleteLegacy);
+        const batchLimit =
+          typeof args.batchLimit === 'number' && args.batchLimit > 0
+            ? Math.floor(args.batchLimit)
+            : 500;
+        const migRes = await migrateLegacyQuizzesToBuckets(deleteLegacy, batchLimit);
         if (!migRes.ok) {
           return NextResponse.json(
             {
@@ -2190,9 +2198,12 @@ export async function POST(req: NextRequest) {
                     message:
                       migRes.migratedCount === 0
                         ? '舊 quizzes 子集合已為空，無需遷移。'
-                        : `成功將 ${migRes.migratedCount} 題遷移至 quiz_buckets（每 200 題一桶），並清除了 ${migRes.deletedLegacyCount} 筆舊文件。`,
+                        : migRes.hasMore
+                          ? `本批已將 ${migRes.migratedCount} 題遷移至 quiz_buckets，並清除 ${migRes.deletedLegacyCount} 筆舊文件；尚有剩餘舊題目（hasMore: true），請繼續呼叫 migrate_quizzes_to_buckets。`
+                          : `全部遷移完成！本批將 ${migRes.migratedCount} 題遷移至 quiz_buckets，並清除 ${migRes.deletedLegacyCount} 筆舊文件。`,
                     migratedCount: migRes.migratedCount,
                     deletedLegacyCount: migRes.deletedLegacyCount,
+                    hasMore: Boolean(migRes.hasMore),
                   }),
                 },
               ],

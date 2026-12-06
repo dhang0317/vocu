@@ -1,4 +1,4 @@
-import { doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, getDocs, query, where, writeBatch, runTransaction } from 'firebase/firestore';
+import { doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, getDocs, query, where, writeBatch, runTransaction, limit as firestoreLimit } from 'firebase/firestore';
 import { db } from './firebase';
 import { WordSet, WordItem, PracticeLog, QuizItem, UserSettings } from '@/types/vocu';
 
@@ -13,13 +13,100 @@ export interface VocuWorkspaceDoc {
 
 const WORKSPACE_COLLECTION = 'vocu_workspaces';
 const DEFAULT_DOC_ID = 'default';
+const WORD_BUCKETS_SUBCOLLECTION = 'word_buckets';
+const WORD_BUCKET_SIZE = 500;
+
+interface WordBucketDoc {
+  bucketIndex: number;
+  items: WordItem[];
+  updatedAt: string;
+}
+
+async function loadWordsFromBuckets(): Promise<WordItem[] | null> {
+  try {
+    const colRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      WORD_BUCKETS_SUBCOLLECTION
+    );
+    const snap = await getDocs(colRef);
+    if (snap.empty) return null;
+    const buckets: WordBucketDoc[] = [];
+    snap.forEach((d) => buckets.push(d.data() as WordBucketDoc));
+    buckets.sort((a, b) => (a.bucketIndex ?? 0) - (b.bucketIndex ?? 0));
+    const words: WordItem[] = [];
+    for (const b of buckets) {
+      if (Array.isArray(b.items)) words.push(...b.items);
+    }
+    return words;
+  } catch (err) {
+    console.error('Firestore word_buckets load error:', err);
+    return null;
+  }
+}
+
+async function saveWordsToBuckets(words: WordItem[]): Promise<void> {
+  const colRef = collection(
+    db,
+    WORKSPACE_COLLECTION,
+    DEFAULT_DOC_ID,
+    WORD_BUCKETS_SUBCOLLECTION
+  );
+  const existingSnap = await getDocs(colRef);
+  const existingIds = new Set<string>();
+  existingSnap.forEach((d) => existingIds.add(d.id));
+
+  const nowIso = new Date().toISOString();
+  const ops: Array<{ type: 'set'; id: string; data: WordBucketDoc } | { type: 'delete'; id: string }> = [];
+  const newIds = new Set<string>();
+
+  for (let i = 0; i < words.length; i += WORD_BUCKET_SIZE) {
+    const bucketIndex = Math.floor(i / WORD_BUCKET_SIZE);
+    const bucketId = `bucket_${bucketIndex}`;
+    newIds.add(bucketId);
+    ops.push({
+      type: 'set',
+      id: bucketId,
+      data: {
+        bucketIndex,
+        items: JSON.parse(JSON.stringify(words.slice(i, i + WORD_BUCKET_SIZE))),
+        updatedAt: nowIso,
+      },
+    });
+  }
+
+  for (const oldId of existingIds) {
+    if (!newIds.has(oldId)) {
+      ops.push({ type: 'delete', id: oldId });
+    }
+  }
+
+  const BATCH_LIMIT = 450;
+  for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    for (const op of ops.slice(i, i + BATCH_LIMIT)) {
+      const ref = doc(colRef, op.id);
+      if (op.type === 'set') {
+        batch.set(ref, op.data);
+      } else {
+        batch.delete(ref);
+      }
+    }
+    await batch.commit();
+  }
+}
 
 export async function loadWorkspaceFromFirestore(): Promise<VocuWorkspaceDoc | null> {
   try {
     const ref = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
-    const snap = await getDoc(ref);
+    const [snap, bucketWords] = await Promise.all([getDoc(ref), loadWordsFromBuckets()]);
     if (!snap.exists()) return null;
-    return snap.data() as VocuWorkspaceDoc;
+    const data = snap.data() as VocuWorkspaceDoc;
+    if (bucketWords !== null) {
+      return { ...data, words: bucketWords };
+    }
+    return data;
   } catch (err) {
     console.error('Firestore load error:', err);
     return null;
@@ -32,9 +119,17 @@ export function subscribeWorkspaceFromFirestore(
   const ref = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
   return onSnapshot(
     ref,
-    (snap) => {
+    async (snap) => {
       if (snap.exists()) {
-        onUpdate(snap.data() as VocuWorkspaceDoc);
+        const data = snap.data() as VocuWorkspaceDoc;
+        if (!Array.isArray(data.words) || data.words.length === 0) {
+          const bucketWords = await loadWordsFromBuckets();
+          if (bucketWords !== null) {
+            onUpdate({ ...data, words: bucketWords });
+            return;
+          }
+        }
+        onUpdate(data);
       }
     },
     (err) => {
@@ -48,11 +143,18 @@ export async function saveWorkspaceToFirestore(
 ): Promise<{ ok: boolean; error?: string }> {
   try {
     const ref = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
-    const cleanData = JSON.parse(JSON.stringify(data));
+    const wordsList = Array.isArray(data.words) ? data.words : [];
+    const mainDoc = JSON.parse(JSON.stringify({ ...data, words: [] }));
     const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Firestore write timeout (10s)')), 10000)
+      setTimeout(() => reject(new Error('Firestore write timeout (15s)')), 15000)
     );
-    await Promise.race([setDoc(ref, cleanData, { merge: true }), timeoutPromise]);
+    await Promise.race([
+      Promise.all([
+        saveWordsToBuckets(wordsList),
+        setDoc(ref, mainDoc, { merge: true }),
+      ]),
+      timeoutPromise,
+    ]);
     return { ok: true };
   } catch (err) {
     console.error('Firestore save error:', err);
@@ -66,18 +168,24 @@ export async function updateWorkspaceTransaction<T>(
   let lastDocSizeBytes: number | undefined;
   try {
     const ref = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
+    const bucketWords = await loadWordsFromBuckets();
     const timeoutPromise = new Promise<never>((_, reject) =>
       setTimeout(() => reject(new Error('Firestore transaction timeout (15s)')), 15000)
     );
+    let nextWordsToSave: WordItem[] | null = null;
     const txResult = await Promise.race([
       runTransaction(db, async (tx) => {
         const snap = await tx.get(ref);
-        const current = snap.exists() ? (snap.data() as VocuWorkspaceDoc) : null;
+        let current = snap.exists() ? (snap.data() as VocuWorkspaceDoc) : null;
+        if (current && bucketWords !== null) {
+          current = { ...current, words: bucketWords };
+        }
         const outcome = updater(current);
         if ('error' in outcome) {
           throw new Error(outcome.error);
         }
-        const cleanJson = JSON.stringify(outcome.next);
+        nextWordsToSave = Array.isArray(outcome.next.words) ? outcome.next.words : [];
+        const cleanJson = JSON.stringify({ ...outcome.next, words: [] });
         lastDocSizeBytes = Buffer.byteLength(cleanJson, 'utf8');
         const cleanData = JSON.parse(cleanJson);
         tx.set(ref, cleanData, { merge: true });
@@ -85,6 +193,9 @@ export async function updateWorkspaceTransaction<T>(
       }),
       timeoutPromise,
     ]);
+    if (nextWordsToSave !== null) {
+      await saveWordsToBuckets(nextWordsToSave);
+    }
     return { ok: true, result: txResult, docSizeBytes: lastDocSizeBytes };
   } catch (err) {
     console.error('Firestore transaction error:', err);
@@ -429,8 +540,15 @@ export async function deleteMcpQuizzesFromSubcollection(
 }
 
 export async function migrateLegacyQuizzesToBuckets(
-  deleteLegacy = true
-): Promise<{ ok: boolean; migratedCount?: number; deletedLegacyCount?: number; error?: string }> {
+  deleteLegacy = true,
+  batchLimit = 500
+): Promise<{
+  ok: boolean;
+  migratedCount?: number;
+  deletedLegacyCount?: number;
+  hasMore?: boolean;
+  error?: string;
+}> {
   try {
     const legacyColRef = collection(
       db,
@@ -438,7 +556,8 @@ export async function migrateLegacyQuizzesToBuckets(
       DEFAULT_DOC_ID,
       LEGACY_QUIZZES_SUBCOLLECTION
     );
-    const legacySnap = await getDocs(legacyColRef);
+    const safeLimit = Math.max(1, Math.min(2000, Math.floor(batchLimit)));
+    const legacySnap = await getDocs(query(legacyColRef, firestoreLimit(safeLimit)));
     const legacyItems: QuizItem[] = [];
     const legacyDocIds: string[] = [];
 
@@ -451,7 +570,7 @@ export async function migrateLegacyQuizzesToBuckets(
     });
 
     if (legacyDocIds.length === 0) {
-      return { ok: true, migratedCount: 0, deletedLegacyCount: 0 };
+      return { ok: true, migratedCount: 0, deletedLegacyCount: 0, hasMore: false };
     }
 
     const saveRes = await saveMcpQuizzesToSubcollection(legacyItems);
@@ -478,6 +597,7 @@ export async function migrateLegacyQuizzesToBuckets(
       ok: true,
       migratedCount: legacyItems.length,
       deletedLegacyCount,
+      hasMore: legacyDocIds.length === safeLimit,
     };
   } catch (err) {
     console.error('Firestore quiz migration error:', err);
