@@ -681,7 +681,7 @@ export function QuizModal() {
         }`}
       >
         <div
-          className={`w-full mx-auto space-y-4 ${
+          className={`w-full mx-auto space-y-4 [@media(max-height:800px)]:space-y-2 ${
             mcViewMode === 'double' ? 'max-w-[1200px]' : 'max-w-[760px]'
           }`}
         >
@@ -777,7 +777,7 @@ export function QuizModal() {
                     return (
                       <div
                         key={q.id}
-                        className={`bg-[#000000] border rounded-2xl p-6 space-y-4 transition ${
+                        className={`bg-[#000000] border rounded-2xl p-6 space-y-4 [@media(max-height:800px)]:p-4 [@media(max-height:800px)]:space-y-2.5 transition ${
                           !isAnswered
                             ? 'border-white/10'
                             : isCorrect
@@ -792,7 +792,7 @@ export function QuizModal() {
                           <span className="font-mono text-zinc-500">{q.questionHash}</span>
                         </div>
 
-                  <p className="text-xl sm:text-2xl text-zinc-100 leading-relaxed">
+                  <p className="text-xl sm:text-2xl [@media(max-height:800px)]:text-lg [@media(max-height:800px)]:leading-snug text-zinc-100 leading-relaxed">
                     {parts.map((part, pIdx) => (
                       <React.Fragment key={pIdx}>
                         {part}
@@ -815,7 +815,7 @@ export function QuizModal() {
                     ))}
                   </p>
 
-                  <div className="space-y-2.5">
+                  <div className="space-y-2.5 [@media(max-height:800px)]:space-y-1.5">
                     {q.options.map((opt) => {
                       const isSelected = chosenLabel === opt.label;
                       const isCorrectOpt = q.correctLabel === opt.label;
@@ -848,7 +848,7 @@ export function QuizModal() {
                             e.stopPropagation();
                             handleSelectMcOption(qIdx, q, opt.label);
                           }}
-                          className={`w-full text-left px-4 py-3.5 rounded-xl border text-lg sm:text-xl transition flex items-center gap-3 ${
+                          className={`w-full text-left px-4 py-3.5 [@media(max-height:800px)]:py-2 rounded-xl border text-lg sm:text-xl [@media(max-height:800px)]:text-base transition flex items-center gap-3 ${
                             isAnswered && mcViewMode !== 'single' ? 'cursor-default' : 'cursor-pointer'
                           } ${optStyle}`}
                         >
@@ -871,7 +871,7 @@ export function QuizModal() {
                             setMcFeedDismissed((prev) => ({ ...prev, [k]: true }));
                           }
                         }}
-                        className={`mt-2 p-4 rounded-xl bg-[#000000] border border-white/10 space-y-2 ${mcViewMode === 'feed' ? 'cursor-pointer hover:border-white/30' : ''}`}
+                        className={`mt-2 p-4 [@media(max-height:800px)]:p-3 rounded-xl bg-[#000000] border border-white/10 space-y-2 ${mcViewMode === 'feed' ? 'cursor-pointer hover:border-white/30' : ''}`}
                       >
                       <div className="flex items-center justify-between gap-2 text-sm sm:text-base font-bold">
                         <div>
@@ -1155,7 +1155,7 @@ export function QuizModal() {
             <div className="space-y-4">
               <div
                 key={q.id}
-                className={`bg-[#000000] border rounded-2xl p-6 space-y-4 transition ${
+                className={`bg-[#000000] border rounded-2xl p-6 space-y-4 [@media(max-height:800px)]:p-4 [@media(max-height:800px)]:space-y-2.5 transition ${
                   !isQuestionSubmitted
                     ? 'border-white/10'
                     : isCorrect
@@ -1172,7 +1172,7 @@ export function QuizModal() {
                   </span>
                 </div>
 
-                <p className="text-xl sm:text-2xl text-zinc-100 leading-relaxed">
+                <p className="text-xl sm:text-2xl [@media(max-height:800px)]:text-lg [@media(max-height:800px)]:leading-snug text-zinc-100 leading-relaxed">
                   {parts[0]}
                   <span className="inline-block mx-1.5 px-3 py-0.5 rounded-lg bg-[#000000] border border-[#52B788]/40 text-[#52B788] font-mono font-bold">
                     {maskedHint}
@@ -1225,7 +1225,7 @@ export function QuizModal() {
                 </div>
 
                 {isQuestionSubmitted && (
-                  <div className="mt-2 p-4 rounded-xl bg-[#000000] border border-white/10 space-y-2">
+                  <div className="mt-2 p-4 [@media(max-height:800px)]:p-3 rounded-xl bg-[#000000] border border-white/10 space-y-2">
                     <div className="flex flex-wrap items-center gap-2.5 text-sm sm:text-base font-bold">
                       {isCorrect ? (
                         <span className="text-[#52B788]">
