@@ -524,18 +524,18 @@ export function HomeTab() {
                 const isBelowHidden = Boolean(settings.hideBelowDivider);
                 return (
                   <>
-                    <div className="flex items-center gap-3 py-1">
-                      <div className="h-px flex-1 bg-white/15" />
+                    <div className="flex items-center gap-3 mt-5 mb-2 py-2 border-y border-white/10">
+                      <div className="h-0.5 flex-1 rounded-full bg-gradient-to-r from-transparent via-white/60 to-white/80" />
                       <button
                         id="toggle-below-divider-btn"
                         type="button"
                         onClick={() => updateSettings({ hideBelowDivider: !isBelowHidden })}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-white/15 bg-[#000000] hover:border-white/35 text-[11px] font-medium text-zinc-400 hover:text-white tracking-wider transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border-2 border-white/60 bg-white/10 hover:bg-white hover:text-black hover:border-white text-xs font-bold text-white tracking-wider transition cursor-pointer shadow-[0_0_12px_rgba(255,255,255,0.15)]"
                       >
                         {isBelowHidden ? (
-                          <ChevronDown className="w-3.5 h-3.5" />
+                          <ChevronDown className="w-4 h-4" />
                         ) : (
-                          <ChevronUp className="w-3.5 h-3.5" />
+                          <ChevronUp className="w-4 h-4" />
                         )}
                         <span>
                           {isBelowHidden
@@ -543,12 +543,12 @@ export function HomeTab() {
                             : `隱藏收納單字集（${belowSets.length}）`}
                         </span>
                       </button>
-                      <div className="h-px flex-1 bg-white/15" />
+                      <div className="h-0.5 flex-1 rounded-full bg-gradient-to-l from-transparent via-white/60 to-white/80" />
                     </div>
                     {!isBelowHidden && (
                       <div
                         data-set-zone="below"
-                        className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 opacity-80"
+                        className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 opacity-60"
                       >
                         {belowSets.map((set) => renderSetCard(set, true))}
                       </div>
