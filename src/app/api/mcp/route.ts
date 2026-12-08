@@ -198,7 +198,7 @@ export async function POST(req: NextRequest) {
                     },
                     includeWords: {
                       type: 'boolean',
-                      description: '選填：是否回傳 words 陣列，預設 true；設為 false 可僅瀏覽單字集清單',
+                      description: '選填：是否回傳 words 陣列。未指定 setId 時預設 false（避免一次吐出全部單字撐爆上下文）；指定 setId 時預設 true',
                     },
                   },
                 },
@@ -218,12 +218,22 @@ export async function POST(req: NextRequest) {
               {
                 name: 'get_weak_words',
                 description:
-                  '讀取作答記錄並回傳「弱點優先」與「尚未測驗」的單字佇列，供 AI 助理出題',
+                  '讀取作答記錄並回傳「弱點優先」與「尚未測驗」的單字佇列，供 AI 助理出題。setId 支援 ID 或單字集名稱（找不到會明確報錯）；支援 wordsOnly（排除片語與專有名詞）、excludeUsedType（排除該題型已出過的單字）與 offset / limit 分頁。',
                 inputSchema: {
                   type: 'object',
                   properties: {
-                    setId: { type: 'string', description: '選填：指定單字集 ID' },
+                    setId: { type: 'string', description: '選填：指定單字集 ID 或名稱' },
                     limit: { type: 'number', description: '回傳筆數上限，預設 10' },
+                    offset: { type: 'number', description: '選填：分頁起始位置，預設 0' },
+                    wordsOnly: {
+                      type: 'boolean',
+                      description: '選填：只回傳單一小寫單字（排除片語與專有名詞），適合出 letter_hint_cloze',
+                    },
+                    excludeUsedType: {
+                      type: 'string',
+                      enum: ['word_bank_cloze', 'multiple_choice_cloze', 'letter_hint_cloze'],
+                      description: '選填：排除該題型在題庫中已出過的單字',
+                    },
                   },
                 },
               },
@@ -261,9 +271,13 @@ export async function POST(req: NextRequest) {
                 inputSchema: {
                   type: 'object',
                   properties: {
-                    text: { type: 'string', description: '題幹文字（sentence 或 passage）' },
+                    text: { type: 'string', description: '題幹文字（sentence 或 passage）；單筆檢查用' },
+                    texts: {
+                      type: 'array',
+                      description: '批次檢查：題幹文字陣列，回傳每句的 results（含 index）；提供時優先於 text',
+                      items: { type: 'string' },
+                    },
                   },
-                  required: ['text'],
                 },
               },
               {
@@ -830,7 +844,8 @@ export async function POST(req: NextRequest) {
         const wordSetsHasMore = setOffset + pagedSets.length < allSetsWithCount.length;
         const wordSetsNextOffset = wordSetsHasMore ? setOffset + pagedSets.length : null;
 
-        const includeWords = args.includeWords !== false;
+        const includeWords =
+          typeof args.includeWords === 'boolean' ? args.includeWords : Boolean(args.setId);
         const pagedWords = includeWords
           ? Number.isFinite(limit)
             ? allWords.slice(offset, offset + limit)
@@ -950,16 +965,66 @@ export async function POST(req: NextRequest) {
       }
 
       if (toolName === 'get_weak_words') {
-        const limit = typeof args.limit === 'number' ? args.limit : 10;
-        const targetWords = args.setId
-          ? workspace.words.filter((w) => w.setId === args.setId)
+        const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 10;
+        const offset = typeof args.offset === 'number' && args.offset > 0 ? Math.floor(args.offset) : 0;
+        let scopedSetId: string | null = null;
+        if (typeof args.setId === 'string' && args.setId.trim()) {
+          const rawKey = args.setId.trim();
+          const matchedSet = workspace.wordSets.find(
+            (s) => s.id === rawKey || s.title.trim().toLowerCase() === rawKey.toLowerCase()
+          );
+          if (!matchedSet) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                result: {
+                  isError: true,
+                  content: [{ type: 'text', text: `找不到單字集：${rawKey}（請傳入單字集 ID 或名稱）` }],
+                },
+              },
+              { headers: CORS_HEADERS }
+            );
+          }
+          scopedSetId = matchedSet.id;
+        }
+
+        let targetWords = scopedSetId
+          ? workspace.words.filter((w) => w.setId === scopedSetId)
           : workspace.words;
 
+        if (args.wordsOnly === true) {
+          targetWords = targetWords.filter((w) => {
+            const t = String(w.term || '').trim();
+            return /^[a-z][a-z'-]*$/i.test(t) && t === t.toLowerCase();
+          });
+        }
+
+        const excludeType = typeof args.excludeUsedType === 'string' ? args.excludeUsedType.trim() : '';
+        if (excludeType) {
+          const usedTerms = new Set<string>();
+          const subQ = await loadMcpQuizzesFromSubcollection();
+          for (const q of [...workspace.quizBank, ...subQ]) {
+            if (q.type !== excludeType) continue;
+            if (scopedSetId && q.setId !== scopedSetId) continue;
+            if (q.type === 'word_bank_cloze') {
+              for (const ans of q.answers ?? []) {
+                const t = String((ans as unknown as Record<string, unknown>)?.term || '').trim().toLowerCase();
+                if (t) usedTerms.add(t);
+              }
+            } else if ('targetTerm' in q && q.targetTerm) {
+              usedTerms.add(String(q.targetTerm).trim().toLowerCase());
+            }
+          }
+          targetWords = targetWords.filter((w) => !usedTerms.has(String(w.term || '').trim().toLowerCase()));
+        }
+
         const cooldownThreshold = workspace.settings?.cooldownThreshold ?? 15;
-        const analyzed = targetWords
+        const sorted = targetWords
           .map((w) => analyzeWordPriority(w, workspace.practiceLogs, cooldownThreshold))
-          .sort((a, b) => a.priorityTier - b.priorityTier)
-          .slice(0, limit);
+          .sort((a, b) => a.priorityTier - b.priorityTier);
+        const analyzed = sorted.slice(offset, offset + limit);
+        const hasMore = offset + analyzed.length < sorted.length;
 
         return NextResponse.json(
           {
@@ -969,7 +1034,15 @@ export async function POST(req: NextRequest) {
               content: [
                 {
                   type: 'text',
-                  text: JSON.stringify(analyzed),
+                  text: JSON.stringify({
+                    setId: scopedSetId,
+                    totalCandidates: sorted.length,
+                    offset,
+                    limit,
+                    hasMore,
+                    nextOffset: hasMore ? offset + analyzed.length : null,
+                    words: analyzed,
+                  }),
                 },
               ],
             },
@@ -1094,14 +1167,11 @@ export async function POST(req: NextRequest) {
       }
 
       if (toolName === 'check_question_hash') {
-        const rawText = String(args.text || '');
         const normalizeStemForHash = (s: string) =>
           s
             .replace(/[\u2018\u2019]/g, "'")
             .replace(/[\u201C\u201D]/g, '"')
             .trim();
-        const hash = computeQuestionHash(rawText);
-        const normalizedHash = computeQuestionHash(normalizeStemForHash(rawText));
         const subQuizzes = await loadMcpQuizzesFromSubcollection();
         const allQuizzes = [...workspace.quizBank, ...subQuizzes];
         const archivedHashes = new Set(
@@ -1109,47 +1179,60 @@ export async function POST(req: NextRequest) {
             .filter(([, score]) => score >= 4)
             .map(([h]) => h)
         );
-        const matchedQuizzes = allQuizzes.filter((q) => {
-          if (q.questionHash === hash || q.questionHash === normalizedHash) return true;
+        const logHashes = new Set(workspace.practiceLogs.map((l) => l.questionHash));
+        const stemHashesByQuiz = allQuizzes.map((q) => {
           const stem = q.type === 'word_bank_cloze' ? q.passage : q.sentence || '';
-          if (!stem) return false;
-          const stemHash = computeQuestionHash(stem);
-          const normalizedStemHash = computeQuestionHash(normalizeStemForHash(stem));
-          return (
-            stemHash === hash ||
-            stemHash === normalizedHash ||
-            normalizedStemHash === hash ||
-            normalizedStemHash === normalizedHash
-          );
+          return {
+            q,
+            hashes: stem
+              ? new Set([computeQuestionHash(stem), computeQuestionHash(normalizeStemForHash(stem))])
+              : new Set<string>(),
+          };
         });
-        const candidateHashes = new Set<string>([hash, normalizedHash]);
-        for (const q of matchedQuizzes) {
-          if (q.questionHash) candidateHashes.add(q.questionHash);
-        }
 
-        const inLogs = workspace.practiceLogs.some((l) => candidateHashes.has(l.questionHash));
-        const inBank = matchedQuizzes.length > 0;
-        const isArchived = Array.from(candidateHashes).some((h) => archivedHashes.has(h));
+        const checkOne = (rawText: string) => {
+          const hash = computeQuestionHash(rawText);
+          const normalizedHash = computeQuestionHash(normalizeStemForHash(rawText));
+          const matchedQuizzes = stemHashesByQuiz
+            .filter(
+              ({ q, hashes }) =>
+                q.questionHash === hash ||
+                q.questionHash === normalizedHash ||
+                hashes.has(hash) ||
+                hashes.has(normalizedHash)
+            )
+            .map(({ q }) => q);
+          const candidateHashes = new Set<string>([hash, normalizedHash]);
+          for (const q of matchedQuizzes) {
+            if (q.questionHash) candidateHashes.add(q.questionHash);
+          }
+          const inLogs = Array.from(candidateHashes).some((h) => logHashes.has(h));
+          const inBank = matchedQuizzes.length > 0;
+          const isArchived = Array.from(candidateHashes).some((h) => archivedHashes.has(h));
+          return {
+            questionHash: hash,
+            alreadyExistsOrAnswered: inLogs || inBank || isArchived,
+            inPracticeLogs: inLogs,
+            inQuizBank: inBank,
+            isArchived,
+            matchedQuizIds: matchedQuizzes.map((q) => q.id),
+          };
+        };
+
+        const payload = Array.isArray(args.texts)
+          ? {
+              results: (args.texts as unknown[]).map((t, index) => ({
+                index,
+                ...checkOne(String(t || '')),
+              })),
+            }
+          : checkOne(String(args.text || ''));
 
         return NextResponse.json(
           {
             jsonrpc: '2.0',
             id,
-            result: {
-              content: [
-                {
-                  type: 'text',
-                  text: JSON.stringify({
-                    questionHash: hash,
-                    alreadyExistsOrAnswered: inLogs || inBank || isArchived,
-                    inPracticeLogs: inLogs,
-                    inQuizBank: inBank,
-                    isArchived,
-                    matchedQuizIds: matchedQuizzes.map((q) => q.id),
-                  }),
-                },
-              ],
-            },
+            result: { content: [{ type: 'text', text: JSON.stringify(payload) }] },
           },
           { headers: CORS_HEADERS }
         );
