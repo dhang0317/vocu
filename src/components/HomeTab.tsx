@@ -24,6 +24,7 @@ import { useVocu } from '@/context/VocuContext';
 import { QuestionType } from '@/types/vocu';
 import { SetIcon } from './SetIcon';
 import { analyzeWordPriority } from '@/lib/quizEngine';
+import { buildTermSet, validateQuizAgainstTerms } from '@/lib/quizValidation';
 import { parseVocabText, extractTextFromPdfFile } from '@/lib/vocabFileParser';
 
 export function HomeTab() {
@@ -239,10 +240,32 @@ export function HomeTab() {
         return baseItem as never;
       });
 
-      addCustomQuizItems(importedItems);
-      const importedCount = importedItems.length;
+      // 寫入前校驗：targetTerm / 文意選填選項必須存在於目標單字集，否則拒絕寫入
+      const targetTerms = buildTermSet(words.filter((w) => w.setId === targetId));
+      const accepted: typeof importedItems = [];
+      const rejected: string[] = [];
+      importedItems.forEach((item, idx) => {
+        const err = validateQuizAgainstTerms(item as unknown as Record<string, unknown>, targetTerms);
+        if (err) rejected.push(`第 ${idx + 1} 題：${err}`);
+        else accepted.push(item);
+      });
 
-      setImportFeedback(`成功匯入 ${importedCount} 題測驗題目！`);
+      if (accepted.length > 0) addCustomQuizItems(accepted);
+
+      if (rejected.length > 0) {
+        setImportFeedback(
+          `匯入 ${accepted.length} 題，攔截 ${rejected.length} 題（單字不在目標單字集）。${rejected
+            .slice(0, 3)
+            .join('；')}${rejected.length > 3 ? '…' : ''}`
+        );
+        if (accepted.length > 0) {
+          setImportText('');
+          setNewSetName('');
+        }
+        return;
+      }
+
+      setImportFeedback(`成功匯入 ${accepted.length} 題測驗題目！`);
       setImportText('');
       setNewSetName('');
       setTimeout(() => {

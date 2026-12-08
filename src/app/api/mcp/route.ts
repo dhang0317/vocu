@@ -17,6 +17,7 @@ import {
 } from '@/lib/seedData';
 import { analyzeWordPriority, getSentenceComplexity } from '@/lib/quizEngine';
 import { computeQuestionHash } from '@/lib/masking';
+import { buildTermSet, validateQuizAgainstTerms } from '@/lib/quizValidation';
 import { QuizItem } from '@/types/vocu';
 
 export const maxDuration = 30;
@@ -1284,6 +1285,28 @@ export async function POST(req: NextRequest) {
           const item = incoming[i];
           const targetSetId = resolveItemSetId(item.setId);
           const allowedTerms = wordsBySetId.get(targetSetId);
+          {
+            const lemmaTerms = buildTermSet(workspace.words.filter((w) => w.setId === targetSetId));
+            const verr = validateQuizAgainstTerms(item as unknown as Record<string, unknown>, lemmaTerms);
+            if (verr) {
+              return NextResponse.json(
+                {
+                  jsonrpc: '2.0',
+                  id,
+                  result: {
+                    isError: true,
+                    content: [
+                      {
+                        type: 'text',
+                        text: `Pre-save validation failed (第 ${i + 1} 題，未寫入任何題目): ${verr}`,
+                      },
+                    ],
+                  },
+                },
+                { headers: CORS_HEADERS }
+              );
+            }
+          }
           if (item.type === 'word_bank_cloze') {
             const blankMatches = item.passage?.match(/\(\d+\)\s*______/g) || [];
             if (blankMatches.length !== 10) {
