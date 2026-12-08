@@ -747,7 +747,9 @@ export async function POST(req: NextRequest) {
                 inputSchema: {
                   type: 'object',
                   properties: {
-                    limit: { type: 'number', description: '選填：回傳筆數上限，預設不限（一次取回全部）' },
+                    limit: { type: 'number', description: '選填：回傳筆數上限，預設不限' },
+                    offset: { type: 'number', description: '選填：分頁起點，預設 0（先列有題幹的，再列僅剩 hash 的）' },
+                    scope: { type: 'string', description: '選填：all（預設）/ withText（僅有題幹）/ hashOnly（僅剩 hash，題幹已不在題庫）' },
                   },
                 },
               },
@@ -3048,15 +3050,22 @@ export async function POST(req: NextRequest) {
         const subQuizzes = await loadMcpQuizzesFromSubcollection();
         const mergedMap = new Map<string, QuizItem>();
         [...workspace.quizBank, ...subQuizzes].forEach((q) => mergedMap.set(q.id, q));
-        const filtered = Array.from(mergedMap.values()).filter((q) =>
+        const withTextQuizzes = Array.from(mergedMap.values()).filter((q) =>
           archivedHashes.has(q.questionHash)
         );
-        const sliced = Number.isFinite(limit) ? filtered.slice(0, limit) : filtered;
+        const textHashes = new Set(withTextQuizzes.map((q) => q.questionHash));
+        const logByHash = new Map<string, (typeof workspace.practiceLogs)[number]>();
+        (workspace.practiceLogs || []).forEach((l) => {
+          if (l.questionHash && !logByHash.has(l.questionHash)) logByHash.set(l.questionHash, l);
+        });
+        const wordById = new Map(workspace.words.map((w) => [w.id, w.term] as const));
         const cleanBlankDisplay = (s: string) =>
           s
             .replace(/[a-zA-Z]*\{\{BLANK\}\}[a-zA-Z]*/g, '{{BLANK}}')
             .replace(/[a-zA-Z]*_{3,}[a-zA-Z]*/g, '{{BLANK}}');
-        const archivedItems = sliced.map((q) => ({
+        const scope = String(args.scope || 'all');
+        const offset = typeof args.offset === 'number' && args.offset > 0 ? Math.floor(args.offset) : 0;
+        const textItems = withTextQuizzes.map((q) => ({
           id: q.id,
           setId: q.setId,
           type: q.type,
@@ -3064,7 +3073,27 @@ export async function POST(req: NextRequest) {
           targetTerm: q.type === 'word_bank_cloze' ? q.title : q.targetTerm,
           sentenceOrPassage:
             q.type === 'word_bank_cloze' ? q.passage : cleanBlankDisplay(q.sentence || ''),
+          textAvailable: true,
         }));
+        const hashOnlyItems = Array.from(archivedHashes)
+          .filter((h) => !textHashes.has(h))
+          .map((h) => {
+            const l = logByHash.get(h);
+            return {
+              questionHash: h,
+              rating: workspace.settings?.questionRatings?.[h],
+              setId: l?.setId,
+              type: l?.questionType,
+              targetTerm: l ? wordById.get(l.wordId) : undefined,
+              sentenceOrPassage: null,
+              textAvailable: false,
+            };
+          });
+        const pool =
+          scope === 'withText' ? textItems : scope === 'hashOnly' ? hashOnlyItems : [...textItems, ...hashOnlyItems];
+        const end = Number.isFinite(limit) ? offset + limit : pool.length;
+        const archivedItems = pool.slice(offset, end);
+        const hasMore = end < pool.length;
 
         return NextResponse.json(
           {
@@ -3076,7 +3105,14 @@ export async function POST(req: NextRequest) {
                   type: 'text',
                   text: JSON.stringify({
                     archivedTotal: archivedHashes.size,
+                    withText: textItems.length,
+                    hashOnly: hashOnlyItems.length,
+                    note: hashOnlyItems.length > 0 ? 'hashOnly 的題幹已不在題庫，僅保留 hash（防重複出題用），無法還原文字。' : undefined,
+                    scope,
+                    offset,
                     returnedCount: archivedItems.length,
+                    hasMore,
+                    nextOffset: hasMore ? end : null,
                     items: archivedItems,
                   }),
                 },
