@@ -59,6 +59,7 @@ export function HomeTab() {
   const [newSetName, setNewSetName] = useState('');
   const [importText, setImportText] = useState('');
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
+  const [importRejections, setImportRejections] = useState<string[]>([]);
 
   const extractJsonQuizItems = (rawText: string): Record<string, unknown>[] => {
     const trimmed = rawText.trim();
@@ -194,6 +195,7 @@ export function HomeTab() {
   const handleHomeImportSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = importText.trim();
+    setImportRejections([]);
 
     let targetId = importTargetSetId || recentSetId || wordSets[0]?.id || '';
     if (importTargetSetId === '__new__') {
@@ -253,10 +255,9 @@ export function HomeTab() {
       if (accepted.length > 0) addCustomQuizItems(accepted);
 
       if (rejected.length > 0) {
+        setImportRejections(rejected);
         setImportFeedback(
-          `匯入 ${accepted.length} 題，攔截 ${rejected.length} 題（單字不在目標單字集）。${rejected
-            .slice(0, 3)
-            .join('；')}${rejected.length > 3 ? '…' : ''}`
+          `匯入 ${accepted.length} 題，攔截 ${rejected.length} 題（單字不在目標單字集）。`
         );
         if (accepted.length > 0) {
           setImportText('');
@@ -265,6 +266,7 @@ export function HomeTab() {
         return;
       }
 
+      setImportRejections([]);
       setImportFeedback(`成功匯入 ${accepted.length} 題測驗題目！`);
       setImportText('');
       setNewSetName('');
@@ -790,6 +792,18 @@ export function HomeTab() {
               />
               {importFeedback && (
                 <p className="text-xs text-zinc-300 font-medium">{importFeedback}</p>
+              )}
+              {importRejections.length > 0 && (
+                <div className="rounded-xl border border-[#F472B6]/40 bg-[#F472B6]/5 p-3 space-y-1.5">
+                  <p className="text-xs font-bold text-[#F472B6]">
+                    拒絕原因（共 {importRejections.length} 題）
+                  </p>
+                  <ul className="max-h-40 overflow-y-auto space-y-1 text-xs text-zinc-300 list-disc pl-4">
+                    {importRejections.map((r, i) => (
+                      <li key={i}>{r}</li>
+                    ))}
+                  </ul>
+                </div>
               )}
               <div className="flex justify-end gap-2">
                 <button
