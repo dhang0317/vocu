@@ -499,6 +499,15 @@ export async function POST(req: NextRequest) {
                       type: 'number',
                       description: '選填：報告中每類異常清單最多回傳筆數，預設 50',
                     },
+                    offset: {
+                      type: 'number',
+                      description: '選填：異常清單分頁起始位置，預設 0（搭配 category 與 limit 使用）',
+                    },
+                    category: {
+                      type: 'string',
+                      enum: ['all', 'exact', 'ambiguous', 'orphan'],
+                      description: '選填：只回傳指定異常類型的清單（exact 可精準歸位／ambiguous 多重候選／orphan 孤兒題），預設 all',
+                    },
                   },
                 },
               },
@@ -779,7 +788,7 @@ export async function POST(req: NextRequest) {
         [...workspace.quizBank, ...subQuizzes].forEach((q) => mergedQuizzes.set(q.id, q));
         const quizStatsBySetId = new Map<
           string,
-          { total: number; multiple_choice_cloze: number; letter_hint_cloze: number; word_bank_cloze: number }
+          { total: number; multiple_choice_cloze: number; letter_hint_cloze: number; word_bank_cloze: number; other: number }
         >();
         for (const q of mergedQuizzes.values()) {
           if (!quizStatsBySetId.has(q.setId)) {
@@ -788,6 +797,7 @@ export async function POST(req: NextRequest) {
               multiple_choice_cloze: 0,
               letter_hint_cloze: 0,
               word_bank_cloze: 0,
+              other: 0,
             });
           }
           const st = quizStatsBySetId.get(q.setId)!;
@@ -795,6 +805,7 @@ export async function POST(req: NextRequest) {
           if (q.type === 'multiple_choice_cloze') st.multiple_choice_cloze++;
           else if (q.type === 'letter_hint_cloze') st.letter_hint_cloze++;
           else if (q.type === 'word_bank_cloze') st.word_bank_cloze++;
+          else st.other++;
         }
 
         const allSetsWithCount = sets.map((s) => {
@@ -803,6 +814,7 @@ export async function POST(req: NextRequest) {
             multiple_choice_cloze: 0,
             letter_hint_cloze: 0,
             word_bank_cloze: 0,
+            other: 0,
           };
           return {
             ...s,
@@ -812,6 +824,7 @@ export async function POST(req: NextRequest) {
               multiple_choice_cloze: qs.multiple_choice_cloze,
               letter_hint_cloze: qs.letter_hint_cloze,
               word_bank_cloze: qs.word_bank_cloze,
+              other: qs.other,
             },
           };
         });
@@ -3555,6 +3568,13 @@ export async function POST(req: NextRequest) {
             )
           : ambiguousList;
         const filteredOrphans = filterCandidateSetId ? [] : orphanList;
+        const auditCategory = typeof args.category === 'string' ? args.category : 'all';
+        const auditOffset =
+          typeof args.offset === 'number' && args.offset > 0 ? Math.floor(args.offset) : 0;
+        const pageOf = <T,>(arr: T[], cat: string) =>
+          auditCategory === 'all' || auditCategory === cat
+            ? arr.slice(auditOffset, auditOffset + limit)
+            : [];
 
         return NextResponse.json(
           {
@@ -3578,9 +3598,12 @@ export async function POST(req: NextRequest) {
                     ambiguousCount: filteredAmbiguous.length,
                     orphanCount: filteredOrphans.length,
                     deletedOrphansCount,
-                    exactMatches: filteredExact.slice(0, limit),
-                    ambiguous: filteredAmbiguous.slice(0, limit),
-                    orphans: filteredOrphans.slice(0, limit),
+                    category: auditCategory,
+                    offset: auditOffset,
+                    limit,
+                    exactMatches: pageOf(filteredExact, 'exact'),
+                    ambiguous: pageOf(filteredAmbiguous, 'ambiguous'),
+                    orphans: pageOf(filteredOrphans, 'orphan'),
                   }),
                 },
               ],
