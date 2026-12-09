@@ -264,6 +264,22 @@ export async function POST(req: NextRequest) {
                       enum: ['word_bank_cloze', 'multiple_choice_cloze', 'letter_hint_cloze'],
                       description: '選填：搭配 prioritizeLowQuizCount / maxQuizCount 使用，只計算指定題型的題數',
                     },
+                    pos: {
+                      type: 'string',
+                      description: '選填：依詞性篩選（如 n. / v. / adj. / adv.，自動相容 vt./vi. 與有無句點）',
+                    },
+                    random: {
+                      type: 'boolean',
+                      description: '選填：是否隨機抽樣候選單字（Fisher-Yates 洗牌後分頁），適合日常出題避免總是抓到最前面幾筆',
+                    },
+                    includeGlobalQuizCount: {
+                      type: 'boolean',
+                      description: '選填：同時回傳每個單字在全站所有單字集的總題數 globalQuizCount（避免總表重複出題）',
+                    },
+                    globalMaxQuizCount: {
+                      type: 'number',
+                      description: '選填：僅回傳「全站總題數 <= globalMaxQuizCount」的單字（例如 0 代表全站任何單字集都還沒出過題）',
+                    },
                   },
                 },
               },
@@ -757,7 +773,7 @@ export async function POST(req: NextRequest) {
                   type: 'object',
                   properties: {
                     setId: { type: 'string', description: '選填：指定單字集 ID 或名稱' },
-                    type: { type: 'string', description: '選填：篩選題型 (word_bank_cloze | multiple_choice_cloze | letter_hint_cloze)' },
+                    type: { type: 'string', description: '選填：篩選題型 (word_bank_cloze | multiple_choice_cloze | letter_hint_cloze | other；other 會撈出所有非標準三題型的異常/舊版題目)' },
                     targetTerm: { type: 'string', description: '選填：依目標單字精確／詞形還原篩選題目' },
                     query: { type: 'string', description: '選填：依關鍵字模糊搜尋 targetTerm、題幹或標題' },
                     fields: {
@@ -1017,8 +1033,20 @@ export async function POST(req: NextRequest) {
             return wCands.some((c) => queryCands.has(c));
           });
 
+          const sameSetTermCount = new Map<string, number>();
+          const validWordIdsBySet = new Map<string, Set<string>>();
+          for (const w of workspace.words) {
+            const k = `${w.setId}::${String(w.term || '').trim().toLowerCase()}`;
+            sameSetTermCount.set(k, (sameSetTermCount.get(k) || 0) + 1);
+            if (!validWordIdsBySet.has(w.setId)) validWordIdsBySet.set(w.setId, new Set());
+            validWordIdsBySet.get(w.setId)!.add(w.id);
+          }
+
           const matches = matchedWords.map((w) => {
             const wCands = new Set(getLemmaCandidates(String(w.term || '')));
+            const setWordIds = validWordIdsBySet.get(w.setId);
+            const hasDuplicateTermInSet =
+              (sameSetTermCount.get(`${w.setId}::${String(w.term || '').trim().toLowerCase()}`) || 0) > 1;
             let mc = 0;
             let lh = 0;
             let wb = 0;
@@ -1031,9 +1059,10 @@ export async function POST(req: NextRequest) {
                 });
                 if (hit) wb++;
               } else {
-                const hit =
-                  q.wordId === w.id ||
-                  getLemmaCandidates(String(q.targetTerm || '')).some((c) => wCands.has(c));
+                const hasExplicitValidWordId = Boolean(q.wordId && setWordIds?.has(q.wordId));
+                const hit = hasExplicitValidWordId
+                  ? q.wordId === w.id
+                  : getLemmaCandidates(String(q.targetTerm || '')).some((c) => wCands.has(c));
                 if (hit) {
                   if (q.type === 'multiple_choice_cloze') mc++;
                   else if (q.type === 'letter_hint_cloze') lh++;
@@ -1047,6 +1076,7 @@ export async function POST(req: NextRequest) {
               term: w.term,
               pos: w.pos,
               definition: w.definition,
+              ...(hasDuplicateTermInSet ? { hasDuplicateTermInSet: true } : {}),
               quizCount: mc + lh + wb,
               quizCountsByType: {
                 multiple_choice_cloze: mc,
@@ -1112,6 +1142,17 @@ export async function POST(req: NextRequest) {
           });
         }
 
+        const rawPos = typeof args.pos === 'string' ? args.pos.trim().toLowerCase().replace(/\.$/, '') : '';
+        if (rawPos) {
+          targetWords = targetWords.filter((w) => {
+            const pNorm = String(w.pos || '').trim().toLowerCase().replace(/\.$/, '');
+            if (!pNorm) return false;
+            if (pNorm === rawPos) return true;
+            if (rawPos === 'v' && (pNorm === 'vt' || pNorm === 'vi' || pNorm.startsWith('v/'))) return true;
+            return pNorm.split(/[\/\s,;]+/).some((tok) => tok.replace(/\.$/, '') === rawPos);
+          });
+        }
+
         const excludeType = typeof args.excludeUsedType === 'string' ? args.excludeUsedType.trim() : '';
         if (excludeType) {
           const usedTerms = new Set<string>();
@@ -1134,41 +1175,68 @@ export async function POST(req: NextRequest) {
         const prioritizeLowQuizCount = args.prioritizeLowQuizCount === true;
         const hasMaxQuizCount = typeof args.maxQuizCount === 'number' && Number.isFinite(args.maxQuizCount);
         const maxQuizCount = hasMaxQuizCount ? Math.floor(args.maxQuizCount as number) : Infinity;
+        const includeGlobalQuizCount = args.includeGlobalQuizCount === true;
+        const hasGlobalMaxQuizCount =
+          typeof args.globalMaxQuizCount === 'number' && Number.isFinite(args.globalMaxQuizCount);
+        const globalMaxQuizCount = hasGlobalMaxQuizCount ? Math.floor(args.globalMaxQuizCount as number) : Infinity;
         const countQuizType = typeof args.quizType === 'string' ? args.quizType.trim() : '';
+        const needLocalCount = prioritizeLowQuizCount || hasMaxQuizCount || includeGlobalQuizCount;
+        const needGlobalCount = includeGlobalQuizCount || hasGlobalMaxQuizCount;
 
         let quizCountByWordKey: Map<string, number> | null = null;
-        if (prioritizeLowQuizCount || hasMaxQuizCount) {
-          quizCountByWordKey = new Map<string, number>();
+        let globalQuizCountByLemma: Map<string, number> | null = null;
+        if (needLocalCount || needGlobalCount) {
+          if (needLocalCount) quizCountByWordKey = new Map<string, number>();
+          if (needGlobalCount) globalQuizCountByLemma = new Map<string, number>();
           const subQ = await loadMcpQuizzesFromSubcollection();
           const mergedQ = new Map<string, QuizItem>();
           [...workspace.quizBank, ...subQ].forEach((q) => mergedQ.set(q.id, q));
           const canonBySetLemma = new Map<string, string>();
+          const canonGlobalLemma = new Map<string, string>();
           for (const w of targetWords) {
             const base = String(w.term || '').trim().toLowerCase();
             if (!base) continue;
             canonBySetLemma.set(`${w.setId}::${base}`, base);
+            canonGlobalLemma.set(base, base);
             for (const c of getLemmaCandidates(base)) {
               const ck = `${w.setId}::${c}`;
               if (!canonBySetLemma.has(ck)) canonBySetLemma.set(ck, base);
+              if (!canonGlobalLemma.has(c)) canonGlobalLemma.set(c, base);
             }
           }
           const bump = (sid: string, term: string) => {
             const rawLower = term.trim().toLowerCase();
-            let resolved = canonBySetLemma.get(`${sid}::${rawLower}`);
-            if (!resolved) {
-              for (const c of getLemmaCandidates(rawLower)) {
-                const hit = canonBySetLemma.get(`${sid}::${c}`);
-                if (hit) {
-                  resolved = hit;
-                  break;
+            if (quizCountByWordKey && (!scopedSetId || sid === scopedSetId)) {
+              let resolved = canonBySetLemma.get(`${sid}::${rawLower}`);
+              if (!resolved) {
+                for (const c of getLemmaCandidates(rawLower)) {
+                  const hit = canonBySetLemma.get(`${sid}::${c}`);
+                  if (hit) {
+                    resolved = hit;
+                    break;
+                  }
                 }
               }
+              const k = `${sid}::${resolved || rawLower}`;
+              quizCountByWordKey.set(k, (quizCountByWordKey.get(k) || 0) + 1);
             }
-            const k = `${sid}::${resolved || rawLower}`;
-            quizCountByWordKey!.set(k, (quizCountByWordKey!.get(k) || 0) + 1);
+            if (globalQuizCountByLemma) {
+              let gResolved = canonGlobalLemma.get(rawLower);
+              if (!gResolved) {
+                for (const c of getLemmaCandidates(rawLower)) {
+                  const hit = canonGlobalLemma.get(c);
+                  if (hit) {
+                    gResolved = hit;
+                    break;
+                  }
+                }
+              }
+              const gk = gResolved || rawLower;
+              globalQuizCountByLemma.set(gk, (globalQuizCountByLemma.get(gk) || 0) + 1);
+            }
           };
           for (const q of mergedQ.values()) {
-            if (scopedSetId && q.setId !== scopedSetId) continue;
+            if (!needGlobalCount && scopedSetId && q.setId !== scopedSetId) continue;
             if (countQuizType && q.type !== countQuizType) continue;
             if (q.type === 'word_bank_cloze') {
               for (const ans of q.answers ?? []) {
@@ -1184,23 +1252,44 @@ export async function POST(req: NextRequest) {
         const cooldownThreshold = workspace.settings?.cooldownThreshold ?? 15;
         let analyzedAll = targetWords.map((w) => {
           const base = analyzeWordPriority(w, workspace.practiceLogs, cooldownThreshold);
-          if (!quizCountByWordKey) return base;
-          const qc = quizCountByWordKey.get(`${w.setId}::${String(w.term || '').trim().toLowerCase()}`) || 0;
-          return { ...base, quizCount: qc };
+          const extra: Record<string, number> = {};
+          const lowerTerm = String(w.term || '').trim().toLowerCase();
+          if (quizCountByWordKey) {
+            extra.quizCount = quizCountByWordKey.get(`${w.setId}::${lowerTerm}`) || 0;
+          }
+          if (globalQuizCountByLemma) {
+            extra.globalQuizCount = globalQuizCountByLemma.get(lowerTerm) || 0;
+          }
+          return Object.keys(extra).length > 0 ? { ...base, ...extra } : base;
         });
 
         if (hasMaxQuizCount) {
           analyzedAll = analyzedAll.filter((item) => ((item as { quizCount?: number }).quizCount ?? 0) <= maxQuizCount);
         }
+        if (hasGlobalMaxQuizCount) {
+          analyzedAll = analyzedAll.filter(
+            (item) => ((item as { globalQuizCount?: number }).globalQuizCount ?? 0) <= globalMaxQuizCount
+          );
+        }
 
-        const sorted = analyzedAll.sort((a, b) => {
-          if (prioritizeLowQuizCount) {
-            const qa = (a as { quizCount?: number }).quizCount ?? 0;
-            const qb = (b as { quizCount?: number }).quizCount ?? 0;
-            if (qa !== qb) return qa - qb;
+        const useRandom = args.random === true;
+        let sorted = analyzedAll;
+        if (useRandom) {
+          sorted = [...analyzedAll];
+          for (let i = sorted.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [sorted[i], sorted[j]] = [sorted[j], sorted[i]];
           }
-          return a.priorityTier - b.priorityTier;
-        });
+        } else {
+          sorted = analyzedAll.sort((a, b) => {
+            if (prioritizeLowQuizCount) {
+              const qa = (a as { quizCount?: number }).quizCount ?? 0;
+              const qb = (b as { quizCount?: number }).quizCount ?? 0;
+              if (qa !== qb) return qa - qb;
+            }
+            return a.priorityTier - b.priorityTier;
+          });
+        }
         const analyzed = sorted.slice(offset, offset + limit);
         const hasMore = offset + analyzed.length < sorted.length;
 
@@ -1484,7 +1573,7 @@ export async function POST(req: NextRequest) {
           const targetSetId = resolveItemSetId(item.setId);
           if (!targetSetId) {
             rejectedByMissingSet++;
-            if (rejectedItems.length < 10) {
+            if (rejectedItems.length < 20) {
               rejectedItems.push({
                 index: i,
                 targetTerm: targetTermLabel,
@@ -1502,7 +1591,7 @@ export async function POST(req: NextRequest) {
           const verr = validateQuizAgainstTerms(item as unknown as Record<string, unknown>, lemmaTerms);
           if (verr) {
             rejectedByMissingWord++;
-            if (rejectedItems.length < 10) {
+            if (rejectedItems.length < 20) {
               rejectedItems.push({
                 index: i,
                 targetTerm: targetTermLabel,
@@ -3002,7 +3091,16 @@ export async function POST(req: NextRequest) {
           allQuizzes = allQuizzes.filter((q) => q.setId === resolvedId);
         }
         if (args.type) {
-          allQuizzes = allQuizzes.filter((q) => q.type === args.type);
+          if (args.type === 'other') {
+            allQuizzes = allQuizzes.filter(
+              (q) =>
+                q.type !== 'word_bank_cloze' &&
+                q.type !== 'multiple_choice_cloze' &&
+                q.type !== 'letter_hint_cloze'
+            );
+          } else {
+            allQuizzes = allQuizzes.filter((q) => q.type === args.type);
+          }
         }
         if (typeof args.targetTerm === 'string' && args.targetTerm.trim()) {
           const targetCands = new Set(getLemmaCandidates(args.targetTerm));
