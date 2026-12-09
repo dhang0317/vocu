@@ -1547,6 +1547,11 @@ export async function POST(req: NextRequest) {
           multiple_choice_cloze: new Map(),
           letter_hint_cloze: new Map(),
         };
+        const rawByType: Record<string, Map<string, number>> = {
+          word_bank_cloze: new Map(),
+          multiple_choice_cloze: new Map(),
+          letter_hint_cloze: new Map(),
+        };
 
         const subQuizzes = await loadMcpQuizzesFromSubcollection();
         const mergedMap = new Map<string, (typeof workspace.quizBank)[number]>();
@@ -1606,6 +1611,9 @@ export async function POST(req: NextRequest) {
               }
               if (t && !/^[A-J]$/i.test(t)) extractedTerms.add(t.toLowerCase());
             }
+            for (const rawKey of extractedTerms) {
+              rawByType[q.type].set(rawKey, (rawByType[q.type].get(rawKey) ?? 0) + 1);
+            }
             const canonExtracted = new Set(Array.from(extractedTerms).map(toCanonicalTerm));
             for (const key of canonExtracted) {
               byType[q.type].set(key, (byType[q.type].get(key) ?? 0) + 1);
@@ -1613,6 +1621,8 @@ export async function POST(req: NextRequest) {
           } else if ('targetTerm' in q && q.targetTerm) {
             const term = String(q.targetTerm).trim();
             if (term) {
+              const rawLower = term.toLowerCase();
+              rawByType[q.type].set(rawLower, (rawByType[q.type].get(rawLower) ?? 0) + 1);
               const key = toCanonicalTerm(term);
               byType[q.type].set(key, (byType[q.type].get(key) ?? 0) + 1);
             }
@@ -1620,24 +1630,25 @@ export async function POST(req: NextRequest) {
         }
 
         const groupByLemma = args.groupByLemma === true;
-        const formatMap = (m: Map<string, number>) => {
+        const formatMap = (m: Map<string, number>, rawM?: Map<string, number>) => {
           let allEntries: Array<{ term: string; count: number; variants?: Array<{ term: string; count: number }> }>;
-          if (groupByLemma) {
+          if (groupByLemma && rawM) {
             const grouped = new Map<string, { total: number; variants: Array<{ term: string; count: number }> }>();
-            for (const [term, count] of m.entries()) {
-              const cands = getLemmaCandidates(term).sort((a, b) => a.length - b.length || a.localeCompare(b));
-              const root = cands[0] || term;
+            for (const [rawTerm, count] of rawM.entries()) {
+              const canon = toCanonicalTerm(rawTerm);
+              const cands = getLemmaCandidates(canon).sort((a, b) => a.length - b.length || a.localeCompare(b));
+              const root = cands[0] || canon;
               if (!grouped.has(root)) grouped.set(root, { total: 0, variants: [] });
               const g = grouped.get(root)!;
               g.total += count;
-              g.variants.push({ term, count });
+              g.variants.push({ term: rawTerm, count });
             }
             allEntries = Array.from(grouped.entries())
               .sort((a, b) => a[0].localeCompare(b[0]))
               .map(([term, info]) => ({
                 term,
                 count: info.total,
-                ...(info.variants.length > 1 ? { variants: info.variants } : {}),
+                variants: info.variants.sort((a, b) => b.count - a.count || a.term.localeCompare(b.term)),
               }));
           } else {
             allEntries = Array.from(m.entries())
@@ -1660,12 +1671,12 @@ export async function POST(req: NextRequest) {
         };
 
         const payload = filterType && byType[filterType]
-          ? { setId: scopedSetId, [filterType]: formatMap(byType[filterType]) }
+          ? { setId: scopedSetId, [filterType]: formatMap(byType[filterType], rawByType[filterType]) }
           : {
               setId: scopedSetId,
-              word_bank_cloze: formatMap(byType.word_bank_cloze),
-              multiple_choice_cloze: formatMap(byType.multiple_choice_cloze),
-              letter_hint_cloze: formatMap(byType.letter_hint_cloze),
+              word_bank_cloze: formatMap(byType.word_bank_cloze, rawByType.word_bank_cloze),
+              multiple_choice_cloze: formatMap(byType.multiple_choice_cloze, rawByType.multiple_choice_cloze),
+              letter_hint_cloze: formatMap(byType.letter_hint_cloze, rawByType.letter_hint_cloze),
             };
 
         return NextResponse.json(
@@ -3752,16 +3763,21 @@ export async function POST(req: NextRequest) {
             .replace(/[a-zA-Z]*_{3,}[a-zA-Z]*/g, '{{BLANK}}');
         const scope = String(args.scope || 'all');
         const offset = typeof args.offset === 'number' && args.offset > 0 ? Math.floor(args.offset) : 0;
-        const textItems = withTextQuizzes.map((q) => ({
-          id: q.id,
-          setId: q.setId,
-          type: q.type,
-          questionHash: q.questionHash,
-          targetTerm: q.type === 'word_bank_cloze' ? q.title : q.targetTerm,
-          sentenceOrPassage:
-            q.type === 'word_bank_cloze' ? q.passage : cleanBlankDisplay(q.sentence || ''),
-          textAvailable: true,
-        }));
+        const textItems = withTextQuizzes.map((q) => {
+          const sentenceOrPassage =
+            q.type === 'word_bank_cloze' ? q.passage : cleanBlankDisplay(q.sentence || '');
+          const normalizedQuestionHash = computeQuestionHash(sentenceOrPassage);
+          return {
+            id: q.id,
+            setId: q.setId,
+            type: q.type,
+            questionHash: q.questionHash,
+            ...(normalizedQuestionHash !== q.questionHash ? { normalizedQuestionHash } : {}),
+            targetTerm: q.type === 'word_bank_cloze' ? q.title : q.targetTerm,
+            sentenceOrPassage,
+            textAvailable: true,
+          };
+        });
         const hashOnlyItems = Array.from(archivedHashes)
           .filter((h) => !textHashes.has(h))
           .map((h) => {
