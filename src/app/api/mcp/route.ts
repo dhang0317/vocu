@@ -341,6 +341,10 @@ export async function POST(req: NextRequest) {
                       type: 'number',
                       description: '選填：各題型已出單字陣列的單頁回傳上限，預設不限',
                     },
+                    groupByLemma: {
+                      type: 'boolean',
+                      description: '選填：設為 true 時依詞形還原合併統計並附上 variants 明細',
+                    },
                   },
                 },
               },
@@ -1402,7 +1406,7 @@ export async function POST(req: NextRequest) {
             const strictSingleLower = args.wordsOnly === true || targetIsSingleLowerWord;
             const noPhrases = args.excludePhrases === true || strictSingleLower;
             const picked: Array<{ term: string; pos: string; definition: string }> = [];
-            for (const g of groups.length > 0 ? groups : ['']) {
+            const tryAddFromGroup = (g: string, maxCount: number) => {
               for (const c of wordsBySetPos.get(`${w.setId}::${g}`) || []) {
                 const ct = c.term.trim();
                 const cl = ct.toLowerCase();
@@ -1412,11 +1416,45 @@ export async function POST(req: NextRequest) {
                 if (strictSingleLower && !/^[a-z][a-z'-]*$/.test(ct)) continue;
                 seenTerms.add(cl);
                 picked.push({ term: c.term, pos: c.pos, definition: c.definition });
-                if (picked.length >= 6) break;
+                if (picked.length >= maxCount) break;
               }
+            };
+            for (const g of groups.length > 0 ? groups : ['']) {
+              tryAddFromGroup(g, 6);
               if (picked.length >= 6) break;
             }
+            let distractorFallback = false;
+            if (picked.length < 3) {
+              const fallbackMap: Record<string, string[]> = {
+                abbr: ['n'],
+                prep: ['adv', 'conj'],
+                conj: ['adv', 'prep'],
+                pron: ['n'],
+                int: ['adv', 'adj'],
+              };
+              const fbGroups = new Set<string>();
+              for (const g of groups) {
+                for (const fg of fallbackMap[g] || []) fbGroups.add(fg);
+              }
+              for (const fg of fbGroups) {
+                if (picked.length >= 3) break;
+                const before = picked.length;
+                tryAddFromGroup(fg, 3);
+                if (picked.length > before) distractorFallback = true;
+              }
+              if (picked.length < 3) {
+                for (const [k] of wordsBySetPos.entries()) {
+                  if (!k.startsWith(`${w.setId}::`)) continue;
+                  const g = k.slice(w.setId.length + 2);
+                  const before = picked.length;
+                  tryAddFromGroup(g, 3);
+                  if (picked.length > before) distractorFallback = true;
+                  if (picked.length >= 3) break;
+                }
+              }
+            }
             extra.sameSetDistractors = picked;
+            if (distractorFallback) extra.distractorFallback = true;
           }
           return { ...base, ...extra };
         });
@@ -1581,10 +1619,31 @@ export async function POST(req: NextRequest) {
           }
         }
 
+        const groupByLemma = args.groupByLemma === true;
         const formatMap = (m: Map<string, number>) => {
-          const allEntries = Array.from(m.entries())
-            .sort((a, b) => a[0].localeCompare(b[0]))
-            .map(([term, count]) => ({ term, count }));
+          let allEntries: Array<{ term: string; count: number; variants?: Array<{ term: string; count: number }> }>;
+          if (groupByLemma) {
+            const grouped = new Map<string, { total: number; variants: Array<{ term: string; count: number }> }>();
+            for (const [term, count] of m.entries()) {
+              const cands = getLemmaCandidates(term).sort((a, b) => a.length - b.length || a.localeCompare(b));
+              const root = cands[0] || term;
+              if (!grouped.has(root)) grouped.set(root, { total: 0, variants: [] });
+              const g = grouped.get(root)!;
+              g.total += count;
+              g.variants.push({ term, count });
+            }
+            allEntries = Array.from(grouped.entries())
+              .sort((a, b) => a[0].localeCompare(b[0]))
+              .map(([term, info]) => ({
+                term,
+                count: info.total,
+                ...(info.variants.length > 1 ? { variants: info.variants } : {}),
+              }));
+          } else {
+            allEntries = Array.from(m.entries())
+              .sort((a, b) => a[0].localeCompare(b[0]))
+              .map(([term, count]) => ({ term, count }));
+          }
           const paged = Number.isFinite(limit)
             ? allEntries.slice(offset, offset + limit)
             : allEntries.slice(offset);

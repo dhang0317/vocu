@@ -19,6 +19,14 @@ export function maskWordToken(token: string): string {
 
   const [, prefix, word, suffix] = match;
 
+  if (word.includes('-')) {
+    const maskedParts = word
+      .split('-')
+      .map((part) => (part ? maskWordToken(part) : ''))
+      .join('-');
+    return `${prefix}${maskedParts}${suffix}`;
+  }
+
   if (word.length === 1) {
     return `${prefix}${word}___${suffix}`;
   }
