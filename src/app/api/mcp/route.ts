@@ -1333,7 +1333,15 @@ export async function POST(req: NextRequest) {
           targetWords = targetWords.filter((w) => !belowDividerSetIds.has(w.setId));
         }
 
-        if (args.wordsOnly === true) {
+        const isLetterHintQuery =
+          (typeof args.type === 'string' && args.type.trim() === 'letter_hint_cloze') ||
+          (typeof args.quizType === 'string' && args.quizType.trim() === 'letter_hint_cloze');
+        const effectiveWordsOnly =
+          typeof args.wordsOnly === 'boolean' ? args.wordsOnly : isLetterHintQuery;
+        const effectiveExcludeParenthetical =
+          typeof args.excludeParenthetical === 'boolean' ? args.excludeParenthetical : isLetterHintQuery;
+
+        if (effectiveWordsOnly) {
           targetWords = targetWords.filter((w) => {
             const t = String(w.term || '').trim();
             return /^[a-z][a-z'-]*$/i.test(t) && t === t.toLowerCase();
@@ -1341,7 +1349,7 @@ export async function POST(req: NextRequest) {
         } else if (args.excludePhrases === true) {
           targetWords = targetWords.filter((w) => !/\s/.test(String(w.term || '').trim()));
         }
-        if (args.excludeParenthetical === true) {
+        if (effectiveExcludeParenthetical) {
           targetWords = targetWords.filter((w) => {
             const t = String(w.term || '').trim();
             return !/[()]/.test(t) && !/\b(?:someone|one|something|sb|sth)(?:'s)?\b/i.test(t);
@@ -3610,6 +3618,7 @@ export async function POST(req: NextRequest) {
         const mergedMap = new Map<string, QuizItem>();
         [...workspace.quizBank, ...subQuizzes].forEach((q) => mergedMap.set(q.id, q));
         let allQuizzes = Array.from(mergedMap.values());
+        const totalAllQuizzes = allQuizzes.length;
         const hasSetId = typeof args.setId === 'string' && args.setId.trim().length > 0;
         if (hasSetId) {
           const rawKey = String(args.setId).trim();
@@ -3619,10 +3628,13 @@ export async function POST(req: NextRequest) {
         }
         const excludeBelowDivider =
           typeof args.excludeBelowDivider === 'boolean' ? args.excludeBelowDivider : !hasSetId;
+        let excludedBelowDividerCount = 0;
         if (excludeBelowDivider) {
           const belowIds = new Set(workspace.wordSets.filter((ws) => ws.belowDivider === true).map((ws) => ws.id));
           if (belowIds.size > 0) {
+            const before = allQuizzes.length;
             allQuizzes = allQuizzes.filter((q) => !belowIds.has(q.setId));
+            excludedBelowDividerCount = before - allQuizzes.length;
           }
         }
         if (args.type) {
@@ -3746,6 +3758,8 @@ export async function POST(req: NextRequest) {
                   text: JSON.stringify(
                     {
                       total: allQuizzes.length,
+                      totalAllQuizzes,
+                      ...(excludedBelowDividerCount > 0 ? { excludedBelowDividerCount } : {}),
                       offset,
                       limit: Number.isFinite(limit) ? limit : null,
                       fields: fieldsMode,
