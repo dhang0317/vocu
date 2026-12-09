@@ -110,6 +110,19 @@ function resolveWordSet<T extends { id: string; title: string }>(
   return wordSets.find((ws) => ws.title.trim().toLowerCase() === lower) || null;
 }
 
+function normalizePosGroups(rawPos: unknown): string[] {
+  const s = String(rawPos || '').trim().toLowerCase();
+  if (!s) return [];
+  const groups = new Set<string>();
+  for (const tok of s.split(/[\/\s,;]+/)) {
+    const clean = tok.replace(/\.$/, '').trim();
+    if (!clean) continue;
+    if (clean === 'vt' || clean === 'vi' || clean === 'v') groups.add('v');
+    else groups.add(clean);
+  }
+  return Array.from(groups);
+}
+
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -286,7 +299,11 @@ export async function POST(req: NextRequest) {
                     },
                     includeSameSetDistractors: {
                       type: 'boolean',
-                      description: '選填：每筆回傳單字順便附帶最多 6 個同單字集、同詞性的可用干擾項候選（sameSetDistractors），省去額外呼叫 get_word_sets',
+                      description: '選填：每筆回傳單字順便附帶最多 6 個同單字集、同詞性的可用干擾項候選（sameSetDistractors，自動相容 v/vt./vi.），省去額外呼叫 get_word_sets',
+                    },
+                    excludeBelowDivider: {
+                      type: 'boolean',
+                      description: '選填：未指定 setId 時是否自動排除首頁分界線之下（已收納）的舊單字集，預設 true',
                     },
                   },
                 },
@@ -663,6 +680,7 @@ export async function POST(req: NextRequest) {
                           pos: { type: 'string', description: '選填：修改後的詞性（如 n., v., adj., phr.）' },
                           definition: { type: 'string', description: '選填：修改後的中文釋義' },
                           newSetId: { type: 'string', description: '選填：將單字移動到另一個單字集（ID 或名稱）' },
+                          resetStats: { type: 'boolean', description: '選填：設為 true 時一併重置該單字的錯誤次數與作答熟練度（wrongCount: 0, consecutiveCorrect: 0, lastSeenAt: null）' },
                         },
                       },
                     },
@@ -1035,12 +1053,22 @@ export async function POST(req: NextRequest) {
                     wordSetsHasMore,
                     wordSetsNextOffset,
                     totalWords: allWords.length,
-                    offset,
-                    limit: Number.isFinite(limit) ? limit : null,
-                    hasMore,
-                    nextOffset,
                     wordSets: pagedSets,
-                    words: pagedWords.map(({ id, setId, term, pos, definition }) => ({ id, setId, term, pos, definition })),
+                    ...(includeWords
+                      ? {
+                          offset,
+                          limit: Number.isFinite(limit) ? limit : null,
+                          hasMore,
+                          nextOffset,
+                          words: pagedWords.map(({ id, setId, term, pos, definition }) => ({
+                            id,
+                            setId,
+                            term,
+                            pos,
+                            definition,
+                          })),
+                        }
+                      : {}),
                   }),
                 },
               ],
@@ -1187,9 +1215,18 @@ export async function POST(req: NextRequest) {
           scopedSetId = matchedSet.id;
         }
 
+        const excludeBelowDivider =
+          typeof args.excludeBelowDivider === 'boolean' ? args.excludeBelowDivider : !scopedSetId;
+        const belowDividerSetIds = excludeBelowDivider
+          ? new Set(workspace.wordSets.filter((ws) => ws.belowDivider === true).map((ws) => ws.id))
+          : null;
+
         let targetWords = scopedSetId
           ? workspace.words.filter((w) => w.setId === scopedSetId)
           : workspace.words;
+        if (belowDividerSetIds && belowDividerSetIds.size > 0) {
+          targetWords = targetWords.filter((w) => !belowDividerSetIds.has(w.setId));
+        }
 
         if (args.wordsOnly === true) {
           targetWords = targetWords.filter((w) => {
@@ -1198,15 +1235,10 @@ export async function POST(req: NextRequest) {
           });
         }
 
-        const rawPos = typeof args.pos === 'string' ? args.pos.trim().toLowerCase().replace(/\.$/, '') : '';
-        if (rawPos) {
-          targetWords = targetWords.filter((w) => {
-            const pNorm = String(w.pos || '').trim().toLowerCase().replace(/\.$/, '');
-            if (!pNorm) return false;
-            if (pNorm === rawPos) return true;
-            if (rawPos === 'v' && (pNorm === 'vt' || pNorm === 'vi' || pNorm.startsWith('v/'))) return true;
-            return pNorm.split(/[\/\s,;]+/).some((tok) => tok.replace(/\.$/, '') === rawPos);
-          });
+        const requestedPosGroups = normalizePosGroups(args.pos);
+        if (requestedPosGroups.length > 0) {
+          const reqSet = new Set(requestedPosGroups);
+          targetWords = targetWords.filter((w) => normalizePosGroups(w.pos).some((g) => reqSet.has(g)));
         }
 
         const excludeType = typeof args.excludeUsedType === 'string' ? args.excludeUsedType.trim() : '';
@@ -1316,10 +1348,12 @@ export async function POST(req: NextRequest) {
         const wordsBySetPos = new Map<string, Array<{ term: string; pos: string; definition: string }>>();
         if (includeSameSetDistractors) {
           for (const w of workspace.words) {
-            const pNorm = String(w.pos || '').trim().toLowerCase().replace(/\.$/, '').split(/[\/\s,;]+/)[0] || '';
-            const key = `${w.setId}::${pNorm}`;
-            if (!wordsBySetPos.has(key)) wordsBySetPos.set(key, []);
-            wordsBySetPos.get(key)!.push({ term: w.term, pos: w.pos, definition: w.definition });
+            const groups = normalizePosGroups(w.pos);
+            for (const g of groups.length > 0 ? groups : ['']) {
+              const key = `${w.setId}::${g}`;
+              if (!wordsBySetPos.has(key)) wordsBySetPos.set(key, []);
+              wordsBySetPos.get(key)!.push({ term: w.term, pos: w.pos, definition: w.definition });
+            }
           }
         }
 
@@ -1337,11 +1371,20 @@ export async function POST(req: NextRequest) {
             extra.globalQuizCount = globalQuizCountByLemma.get(lowerTerm) || 0;
           }
           if (includeSameSetDistractors) {
-            const pNorm = String(w.pos || '').trim().toLowerCase().replace(/\.$/, '').split(/[\/\s,;]+/)[0] || '';
-            const pool = (wordsBySetPos.get(`${w.setId}::${pNorm}`) || []).filter(
-              (c) => c.term.trim().toLowerCase() !== lowerTerm
-            );
-            extra.sameSetDistractors = pool.slice(0, 6);
+            const groups = normalizePosGroups(w.pos);
+            const seenTerms = new Set<string>([lowerTerm]);
+            const picked: Array<{ term: string; pos: string; definition: string }> = [];
+            for (const g of groups.length > 0 ? groups : ['']) {
+              for (const c of wordsBySetPos.get(`${w.setId}::${g}`) || []) {
+                const cl = c.term.trim().toLowerCase();
+                if (seenTerms.has(cl)) continue;
+                seenTerms.add(cl);
+                picked.push(c);
+                if (picked.length >= 6) break;
+              }
+              if (picked.length >= 6) break;
+            }
+            extra.sameSetDistractors = picked;
           }
           return { ...base, ...extra };
         });
@@ -3108,6 +3151,9 @@ export async function POST(req: NextRequest) {
                 ? entry.definition.trim()
                 : current.definition,
             setId: resolvedNewSetId || current.setId,
+            ...(entry.resetStats === true
+              ? { wrongCount: 0, consecutiveCorrect: 0, lastSeenAt: null }
+              : {}),
           };
 
           nextWords[idx] = updatedWord;
