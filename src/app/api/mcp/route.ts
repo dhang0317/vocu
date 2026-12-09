@@ -343,7 +343,7 @@ export async function POST(req: NextRequest) {
                     },
                     groupByLemma: {
                       type: 'boolean',
-                      description: '選填：設為 true 時依詞形還原合併統計並附上 variants 明細',
+                      description: '選填：設為 true 時依詞形還原合併統計（當合併超過 1 種表面形時附上 variants 明細）',
                     },
                   },
                 },
