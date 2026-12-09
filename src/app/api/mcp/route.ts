@@ -208,11 +208,16 @@ export async function POST(req: NextRequest) {
               {
                 name: 'get_word_sets',
                 description:
-                  '讀取 Vocu 中的單字集（含各單字集精確單字數 wordCount、題目總數 quizCount 與各題型分布 quizCountsByType）與單字列表。支援對單字集列表（setOffset / setLimit，未指定 setId 且未傳 setLimit 時會沿用 limit）與單字列表（offset / limit）分別分頁，也可透過 includeWords: false 只取得單字集清單與健康度統計。',
+                  '讀取 Vocu 單字集與健康度統計（預設 excludeBelowDivider: true 排除分界線下舊集）。支援 fields: "compact"（最省 token，僅核心統計）| "summary"（預設，完整統計；當 unansweredQuizCount === quizCount 時會省略重複的 unansweredQuizCountsByType）| "full"（含 words 單字列表，向後相容 includeWords）。',
                 inputSchema: {
                   type: 'object',
                   properties: {
                     setId: { type: 'string', description: '選填：指定單字集 ID 或精確名稱（找不到會回傳錯誤）' },
+                    fields: {
+                      type: 'string',
+                      enum: ['compact', 'summary', 'full'],
+                      description: '選填：回傳欄位精簡度（compact = 僅核心統計；summary = 預設完整統計；full = 含 words 列表）',
+                    },
                     setOffset: { type: 'number', description: '選填：單字集列表分頁起始位置，預設 0' },
                     setLimit: {
                       type: 'number',
@@ -225,11 +230,11 @@ export async function POST(req: NextRequest) {
                     },
                     includeWords: {
                       type: 'boolean',
-                      description: '選填：是否回傳 words 陣列。未指定 setId 時預設 false（避免一次吐出全部單字撐爆上下文）；指定 setId 時預設 true',
+                      description: '選填（向後相容別名）：是否回傳 words 陣列；未傳 fields 時生效',
                     },
                     excludeBelowDivider: {
                       type: 'boolean',
-                      description: '選填：是否排除首頁分界線之下（belowDivider: true）的舊單字集，預設 false（保留全覽）',
+                      description: '選填：未指定 setId 時是否排除首頁分界線之下（belowDivider: true）的舊單字集，預設 true（若需全覽請傳 false）',
                     },
                   },
                 },
@@ -277,10 +282,30 @@ export async function POST(req: NextRequest) {
                       type: 'boolean',
                       description: '選填：排除含括號或不定代名詞佔位符的詞條（如 catch (one\'s) eye、see someone\'s point），保留一般固定片語與縮寫',
                     },
+                    type: {
+                      type: 'string',
+                      enum: ['word_bank_cloze', 'multiple_choice_cloze', 'letter_hint_cloze'],
+                      description: '選填：只計算指定題型的題數（與 quizType 相同，推薦使用）',
+                    },
                     excludeUsedType: {
                       type: 'string',
                       enum: ['word_bank_cloze', 'multiple_choice_cloze', 'letter_hint_cloze'],
-                      description: '選填：排除該題型在題庫中已出過的單字',
+                      description: '選填（向後相容別名）：排除單一題型在題庫中已出過的單字',
+                    },
+                    excludeUsedTypes: {
+                      type: 'array',
+                      items: { type: 'string', enum: ['word_bank_cloze', 'multiple_choice_cloze', 'letter_hint_cloze'] },
+                      description: '選填：一次排除多個已出過的題型（例如 ["multiple_choice_cloze", "letter_hint_cloze"]）',
+                    },
+                    excludeTypes: {
+                      type: 'array',
+                      items: { type: 'string', enum: ['word_bank_cloze', 'multiple_choice_cloze', 'letter_hint_cloze'] },
+                      description: '選填：excludeUsedTypes 的別名',
+                    },
+                    targetTypes: {
+                      type: 'array',
+                      items: { type: 'string', enum: ['word_bank_cloze', 'multiple_choice_cloze', 'letter_hint_cloze'] },
+                      description: '選填：指定目標題型陣列，依各單字缺少的目標題型數量（missingTypes.length）由多到少優先排序',
                     },
                     prioritizeLowQuizCount: {
                       type: 'boolean',
@@ -400,6 +425,10 @@ export async function POST(req: NextRequest) {
                     setId: {
                       type: 'string',
                       description: '選填：目標單字集 ID 或名稱（若單題未指定 setId，將套用此值）',
+                    },
+                    dryRun: {
+                      type: 'boolean',
+                      description: '選填：設為 true 時僅執行完整預檢與去重比對，不寫入 Firestore，回傳 { dryRun: true, wouldInsertCount, skippedDuplicates, rejectedItems }',
                     },
                     promoteToTop: {
                       type: 'boolean',
@@ -929,7 +958,7 @@ export async function POST(req: NextRequest) {
             );
           }
           sets = [matched];
-        } else if (args.excludeBelowDivider === true) {
+        } else if (args.excludeBelowDivider !== false) {
           sets = sets.filter((ws) => ws.belowDivider !== true);
         }
 
@@ -1023,6 +1052,20 @@ export async function POST(req: NextRequest) {
             ? setWords.filter((w) => !getLemmaCandidates(String(w.term || '')).some((c) => covered.has(c))).length
             : wordCount;
           const avgQuizzesPerWord = wordCount > 0 ? Number((qs.total / wordCount).toFixed(2)) : 0;
+          const fieldsMode =
+            args.fields === 'compact' || args.fields === 'summary' || args.fields === 'full'
+              ? args.fields
+              : undefined;
+          if (fieldsMode === 'compact') {
+            return {
+              id: s.id,
+              title: s.title,
+              belowDivider: Boolean(s.belowDivider),
+              wordCount,
+              quizCount: qs.total,
+              zeroQuizWordCount,
+            };
+          }
           return {
             ...s,
             wordCount,
@@ -1030,12 +1073,16 @@ export async function POST(req: NextRequest) {
             zeroQuizWordCount,
             avgQuizzesPerWord,
             unansweredQuizCount: qs.unansweredTotal,
-            unansweredQuizCountsByType: {
-              multiple_choice_cloze: qs.unanswered_mc,
-              letter_hint_cloze: qs.unanswered_lh,
-              word_bank_cloze: qs.unanswered_wb,
-              other: qs.unanswered_other,
-            },
+            ...(qs.unansweredTotal !== qs.total
+              ? {
+                  unansweredQuizCountsByType: {
+                    multiple_choice_cloze: qs.unanswered_mc,
+                    letter_hint_cloze: qs.unanswered_lh,
+                    word_bank_cloze: qs.unanswered_wb,
+                    other: qs.unanswered_other,
+                  },
+                }
+              : {}),
             quizCountsByType: {
               multiple_choice_cloze: qs.multiple_choice_cloze,
               letter_hint_cloze: qs.letter_hint_cloze,
@@ -1074,7 +1121,13 @@ export async function POST(req: NextRequest) {
         const wordSetsNextOffset = wordSetsHasMore ? setOffset + pagedSets.length : null;
 
         const includeWords =
-          typeof args.includeWords === 'boolean' ? args.includeWords : Boolean(args.setId);
+          args.fields === 'full'
+            ? true
+            : args.fields === 'compact' || args.fields === 'summary'
+              ? false
+              : typeof args.includeWords === 'boolean'
+                ? args.includeWords
+                : Boolean(args.setId);
         const pagedWords = includeWords
           ? Number.isFinite(limit)
             ? allWords.slice(offset, offset + limit)
@@ -1303,12 +1356,23 @@ export async function POST(req: NextRequest) {
           targetWords = targetWords.filter((w) => normalizePosGroups(w.pos).some((g) => reqSet.has(g)));
         }
 
-        const excludeType = typeof args.excludeUsedType === 'string' ? args.excludeUsedType.trim() : '';
-        if (excludeType) {
+        const excludedTypesSet = new Set<string>();
+        if (typeof args.excludeUsedType === 'string' && args.excludeUsedType.trim()) {
+          excludedTypesSet.add(args.excludeUsedType.trim());
+        }
+        for (const arr of [args.excludeUsedTypes, args.excludeTypes]) {
+          if (Array.isArray(arr)) {
+            for (const v of arr as unknown[]) {
+              const sv = String(v || '').trim();
+              if (sv) excludedTypesSet.add(sv);
+            }
+          }
+        }
+        if (excludedTypesSet.size > 0) {
           const usedTerms = new Set<string>();
           const subQ = await loadMcpQuizzesFromSubcollection();
           for (const q of [...workspace.quizBank, ...subQ]) {
-            if (q.type !== excludeType) continue;
+            if (!excludedTypesSet.has(q.type)) continue;
             if (hasScope && !scopedSetIds.has(q.setId)) continue;
             if (q.type === 'word_bank_cloze') {
               for (const ans of q.answers ?? []) {
@@ -1341,17 +1405,30 @@ export async function POST(req: NextRequest) {
           : typeof args.globalMaxQuizCount === 'number' && Number.isFinite(args.globalMaxQuizCount)
             ? Math.floor(args.globalMaxQuizCount as number)
             : Infinity;
-        const countQuizType = typeof args.quizType === 'string' ? args.quizType.trim() : '';
+        const countQuizType =
+          typeof args.type === 'string' && args.type.trim()
+            ? args.type.trim()
+            : typeof args.quizType === 'string'
+              ? args.quizType.trim()
+              : '';
+        const targetTypes: string[] = Array.isArray(args.targetTypes)
+          ? (args.targetTypes as unknown[]).map((v) => String(v || '').trim()).filter(Boolean)
+          : [];
+        const allStandardTypes = ['multiple_choice_cloze', 'letter_hint_cloze', 'word_bank_cloze'] as const;
         const prioritizeGlobalLowQuizCount = args.prioritizeGlobalLowQuizCount === true;
         const includeExistingSentences = args.includeExistingSentences === true;
         const needLocalCount = true;
         const needGlobalCount = includeGlobalQuizCount || hasGlobalMaxQuizCount || prioritizeGlobalLowQuizCount;
 
         let quizCountByWordKey: Map<string, number> | null = null;
+        let quizCountsByTypeByWordKey: Map<string, { multiple_choice_cloze: number; letter_hint_cloze: number; word_bank_cloze: number }> | null = null;
         let globalQuizCountByLemma: Map<string, number> | null = null;
         const existingSentencesByLemma = includeExistingSentences ? new Map<string, string[]>() : null;
         if (needLocalCount || needGlobalCount) {
-          if (needLocalCount) quizCountByWordKey = new Map<string, number>();
+          if (needLocalCount) {
+            quizCountByWordKey = new Map<string, number>();
+            quizCountsByTypeByWordKey = new Map();
+          }
           if (needGlobalCount) globalQuizCountByLemma = new Map<string, number>();
           const subQ = await loadMcpQuizzesFromSubcollection();
           const mergedQ = new Map<string, QuizItem>();
@@ -1369,7 +1446,7 @@ export async function POST(req: NextRequest) {
               if (!canonGlobalLemma.has(c)) canonGlobalLemma.set(c, base);
             }
           }
-          const bump = (sid: string, term: string) => {
+          const bump = (sid: string, term: string, qType?: string) => {
             const rawLower = term.trim().toLowerCase();
             if (quizCountByWordKey && (!hasScope || scopedSetIds.has(sid))) {
               let resolved = canonBySetLemma.get(`${sid}::${rawLower}`);
@@ -1383,7 +1460,15 @@ export async function POST(req: NextRequest) {
                 }
               }
               const k = `${sid}::${resolved || rawLower}`;
-              quizCountByWordKey.set(k, (quizCountByWordKey.get(k) || 0) + 1);
+              if (!countQuizType || qType === countQuizType) {
+                quizCountByWordKey.set(k, (quizCountByWordKey.get(k) || 0) + 1);
+              }
+              if (quizCountsByTypeByWordKey && (qType === 'multiple_choice_cloze' || qType === 'letter_hint_cloze' || qType === 'word_bank_cloze')) {
+                if (!quizCountsByTypeByWordKey.has(k)) {
+                  quizCountsByTypeByWordKey.set(k, { multiple_choice_cloze: 0, letter_hint_cloze: 0, word_bank_cloze: 0 });
+                }
+                quizCountsByTypeByWordKey.get(k)![qType]++;
+              }
             }
             if (globalQuizCountByLemma) {
               let gResolved = canonGlobalLemma.get(rawLower);
@@ -1402,14 +1487,14 @@ export async function POST(req: NextRequest) {
           };
           for (const q of mergedQ.values()) {
             if (!needGlobalCount && hasScope && !scopedSetIds.has(q.setId)) continue;
-            if (countQuizType && q.type !== countQuizType) continue;
+            // countQuizType applied in bump so quizCountsByType stays complete
             if (q.type === 'word_bank_cloze') {
               for (const ans of q.answers ?? []) {
                 const t = typeof ans === 'string' ? ans : String((ans as unknown as Record<string, unknown>)?.term || '');
-                if (t.trim()) bump(q.setId, t);
+                if (t.trim()) bump(q.setId, t, q.type);
               }
             } else if ('targetTerm' in q && q.targetTerm) {
-              bump(q.setId, String(q.targetTerm));
+              bump(q.setId, String(q.targetTerm), q.type);
               if (existingSentencesByLemma && q.sentence) {
                 const rawLower = String(q.targetTerm).trim().toLowerCase();
                 let gKey = canonGlobalLemma.get(rawLower);
@@ -1462,7 +1547,16 @@ export async function POST(req: NextRequest) {
           };
           const lowerTerm = String(w.term || '').trim().toLowerCase();
           if (quizCountByWordKey) {
-            extra.quizCount = quizCountByWordKey.get(`${w.setId}::${lowerTerm}`) || 0;
+            const wk = `${w.setId}::${lowerTerm}`;
+            extra.quizCount = quizCountByWordKey.get(wk) || 0;
+            const byT = quizCountsByTypeByWordKey?.get(wk) || {
+              multiple_choice_cloze: 0,
+              letter_hint_cloze: 0,
+              word_bank_cloze: 0,
+            };
+            extra.quizCountsByType = byT;
+            const checkTypes = targetTypes.length > 0 ? targetTypes : Array.from(allStandardTypes);
+            extra.missingTypes = checkTypes.filter((t) => (byT as Record<string, number>)[t] === 0);
           }
           if (globalQuizCountByLemma) {
             extra.globalQuizCount = globalQuizCountByLemma.get(lowerTerm) || 0;
@@ -1564,6 +1658,11 @@ export async function POST(req: NextRequest) {
           sorted = shuffleInPlace([...analyzedAll]);
         } else {
           sorted = analyzedAll.sort((a, b) => {
+            if (targetTypes.length > 0) {
+              const ma = ((a as { missingTypes?: string[] }).missingTypes || []).length;
+              const mb = ((b as { missingTypes?: string[] }).missingTypes || []).length;
+              if (ma !== mb) return mb - ma;
+            }
             const qa = (a as { quizCount?: number }).quizCount ?? 0;
             const qb = (b as { quizCount?: number }).quizCount ?? 0;
             const ga = (a as { globalQuizCount?: number }).globalQuizCount ?? 0;
@@ -1864,6 +1963,7 @@ export async function POST(req: NextRequest) {
 
       if (toolName === 'push_quiz_items') {
         const incoming = (Array.isArray(args.items) ? args.items : []) as QuizItem[];
+        const isDryRun = args.dryRun === true;
 
         if (incoming.length === 0) {
           return NextResponse.json(
@@ -1938,6 +2038,30 @@ export async function POST(req: NextRequest) {
         }
 
         if (rejectedByMissingSet > 0 || rejectedByMissingWord > 0) {
+          if (isDryRun) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                result: {
+                  content: [
+                    {
+                      type: 'text',
+                      text: JSON.stringify({
+                        dryRun: true,
+                        wouldInsertCount: 0,
+                        skippedDuplicates: [],
+                        rejectedItems,
+                        totalIncoming: incoming.length,
+                        rejectedTotal: rejectedByMissingSet + rejectedByMissingWord,
+                      }),
+                    },
+                  ],
+                },
+              },
+              { headers: CORS_HEADERS }
+            );
+          }
           return NextResponse.json(
             {
               jsonrpc: '2.0',
@@ -2449,6 +2573,30 @@ export async function POST(req: NextRequest) {
           if (q.questionHash) existingHashes.add(q.questionHash);
           dedupedIncoming.push(q);
         });
+
+        if (isDryRun) {
+          return NextResponse.json(
+            {
+              jsonrpc: '2.0',
+              id,
+              result: {
+                content: [
+                  {
+                    type: 'text',
+                    text: JSON.stringify({
+                      dryRun: true,
+                      wouldInsertCount: dedupedIncoming.length,
+                      skippedDuplicatesCount,
+                      skippedDuplicates,
+                      rejectedItems: [],
+                    }),
+                  },
+                ],
+              },
+            },
+            { headers: CORS_HEADERS }
+          );
+        }
 
         if (dedupedIncoming.length > 0) {
           const saveRes = await saveMcpQuizzesToSubcollection(dedupedIncoming);
