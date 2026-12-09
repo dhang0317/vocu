@@ -274,7 +274,7 @@ export async function POST(req: NextRequest) {
                     },
                     includeGlobalQuizCount: {
                       type: 'boolean',
-                      description: '選填：同時回傳每個單字在全站所有單字集的總題數 globalQuizCount（避免總表重複出題）',
+                      description: '選填：是否回傳全站總題數 globalQuizCount，預設 true（避免總表重複出題）',
                     },
                     globalMaxQuizCount: {
                       type: 'number',
@@ -793,7 +793,15 @@ export async function POST(req: NextRequest) {
                     limit: { type: 'number', description: '單頁回傳筆數上限，預設不限' },
                     isArchived: {
                       type: 'boolean',
-                      description: '選填：篩選是否已封存（true = 僅已封存，false = 僅未封存）',
+                      description: '選填：篩選是否已封存（預設 false 排除已封存題；設 true 僅查已封存題）',
+                    },
+                    includeArchived: {
+                      type: 'boolean',
+                      description: '選填：設為 true 時同時包含已封存與未封存題目',
+                    },
+                    random: {
+                      type: 'boolean',
+                      description: '選填：設為 true 時隨機洗牌題目後再分頁，適合快速抽樣檢查出題品質',
                     },
                     isAnswered: {
                       type: 'boolean',
@@ -1229,12 +1237,12 @@ export async function POST(req: NextRequest) {
           : typeof args.maxQuizCount === 'number' && Number.isFinite(args.maxQuizCount)
             ? Math.floor(args.maxQuizCount as number)
             : Infinity;
-        const includeGlobalQuizCount = args.includeGlobalQuizCount === true;
+        const includeGlobalQuizCount = args.includeGlobalQuizCount !== false;
         const hasGlobalMaxQuizCount =
           typeof args.globalMaxQuizCount === 'number' && Number.isFinite(args.globalMaxQuizCount);
         const globalMaxQuizCount = hasGlobalMaxQuizCount ? Math.floor(args.globalMaxQuizCount as number) : Infinity;
         const countQuizType = typeof args.quizType === 'string' ? args.quizType.trim() : '';
-        const needLocalCount = prioritizeLowQuizCount || hasMaxQuizCount || includeGlobalQuizCount;
+        const needLocalCount = true;
         const needGlobalCount = includeGlobalQuizCount || hasGlobalMaxQuizCount;
 
         let quizCountByWordKey: Map<string, number> | null = null;
@@ -1357,12 +1365,14 @@ export async function POST(req: NextRequest) {
           }
         } else {
           sorted = analyzedAll.sort((a, b) => {
+            const qa = (a as { quizCount?: number }).quizCount ?? 0;
+            const qb = (b as { quizCount?: number }).quizCount ?? 0;
             if (prioritizeLowQuizCount) {
-              const qa = (a as { quizCount?: number }).quizCount ?? 0;
-              const qb = (b as { quizCount?: number }).quizCount ?? 0;
               if (qa !== qb) return qa - qb;
+              return a.priorityTier - b.priorityTier;
             }
-            return a.priorityTier - b.priorityTier;
+            if (a.priorityTier !== b.priorityTier) return a.priorityTier - b.priorityTier;
+            return qa - qb;
           });
         }
         const analyzed = sorted.slice(offset, offset + limit);
@@ -3220,9 +3230,18 @@ export async function POST(req: NextRequest) {
 
         if (typeof args.isArchived === 'boolean') {
           allQuizzes = allQuizzes.filter((q) => archivedHashes.has(q.questionHash) === args.isArchived);
+        } else if (args.includeArchived !== true) {
+          allQuizzes = allQuizzes.filter((q) => !archivedHashes.has(q.questionHash));
         }
         if (typeof args.isAnswered === 'boolean') {
           allQuizzes = allQuizzes.filter((q) => answeredHashes.has(q.questionHash) === args.isAnswered);
+        }
+
+        if (args.random === true) {
+          for (let i = allQuizzes.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [allQuizzes[i], allQuizzes[j]] = [allQuizzes[j], allQuizzes[i]];
+          }
         }
 
         const pageItems = allQuizzes.slice(offset, offset + limit);
