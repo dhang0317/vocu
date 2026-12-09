@@ -313,7 +313,7 @@ export async function POST(req: NextRequest) {
               {
                 name: 'push_quiz_items',
                 description:
-                  '將 AI 助理生成的全新題目寫入 Vocu Firestore 題庫（不限單次題數）。支援三種 type：1) "word_bank_cloze"（10格文意選填：需 title、passage 含 (1) ______ ~ (10) ______、options 長度必須剛好為 10，每筆為 { letter: "A"~"J", term, pos?, definition? }、answers 長度必須剛好為 10，每筆為 { blankNumber: 1~10, optionLetter: "A"~"J", term, explanation }）；2) "multiple_choice_cloze"（單句四選一：需 sentence 含純 {{BLANK}}、options 長度必須剛好為 4，每筆建議為 { label: "A"|"B"|"C"|"D", term } 亦相容純字串陣列、correctLabel: "A"|"B"|"C"|"D"、targetTerm、explanation）；3) "letter_hint_cloze"（首尾字母填空：需 sentence 含純 {{BLANK}}、targetTerm、pos、chineseHint、explanation，僅限單字不可為片語）。重要：1) letter_hint_cloze 與 multiple_choice_cloze 的 sentence 挖空處請一律只寫純 `{{BLANK}}`，切勿在題幹中手動保留首尾字母（如 `t{{BLANK}}e`），前端會自動依 targetTerm 渲染首尾字母遮罩，後端寫入時亦會自動清除黏在 {{BLANK}} 前後的殘留字母；2) word_bank_cloze 與 multiple_choice_cloze 的所有選項皆必須來自目標單字集（setId）內的單字；3) 由於前端會自動對 multiple_choice_cloze 的選項進行隨機洗牌，explanation 解析中請直接寫出干擾選項的英文單字本身（例如「marvel 驚嘆；upset 擾亂；emphasize 強調」），切勿在 explanation 中寫死 (A)(B)(C)(D) 代號；4) 單句題型（multiple_choice_cloze / letter_hint_cloze）請提供 complexity 欄位（"simple" 或 "complex"）。',
+                  '將 AI 助理生成的全新題目寫入 Vocu Firestore 題庫（不限單次題數）。支援三種 type：1) "word_bank_cloze"（10格文意選填：需 title、passage 含 (1) ______ ~ (10) ______、options 長度必須剛好為 10，每筆為 { letter: "A"~"J", term, pos?, definition? }、answers 長度必須剛好為 10，每筆為 { blankNumber: 1~10, optionLetter: "A"~"J", term, explanation }）；2) "multiple_choice_cloze"（單句四選一：需 sentence 含純 {{BLANK}}、options 長度必須剛好為 4，每筆建議為 { label: "A"|"B"|"C"|"D", term } 亦相容純字串陣列、correctLabel: "A"|"B"|"C"|"D"、targetTerm、explanation）；3) "letter_hint_cloze"（首尾字母填空：需 sentence 含純 {{BLANK}}、targetTerm、pos、chineseHint、explanation，僅限單字不可為片語）。重要：1) letter_hint_cloze 與 multiple_choice_cloze 的 sentence 挖空處請一律只寫純 `{{BLANK}}`，切勿在題幹中手動保留首尾字母（如 `t{{BLANK}}e`），前端會自動依 targetTerm 渲染首尾字母遮罩，後端寫入時亦會自動清除黏在 {{BLANK}} 前後的殘留字母；2) word_bank_cloze 與 multiple_choice_cloze 的所有選項皆必須來自目標單字集（setId）內的單字；3) 由於前端會自動對 multiple_choice_cloze 的選項進行隨機洗牌，explanation 解析中請直接寫出干擾選項的英文單字本身（例如「marvel 驚嘆；upset 擾亂；emphasize 強調」），切勿在 explanation 中寫死 (A)(B)(C)(D) 代號；4) 單句題型（multiple_choice_cloze / letter_hint_cloze）請提供 complexity 欄位（"simple" 或 "complex"）。 【強烈建議】multiple_choice_cloze 預設請省略 options 與 correctLabel，由後端自動從同單字集依詞性抽選 3 個干擾項並洗牌，可大幅降低攔截率；另外後端已內建 questionHash 自動去重（略過重複題並回傳 skippedDuplicates），不需先呼叫 check_question_hash。',
                 inputSchema: {
                   type: 'object',
                   properties: {
@@ -767,6 +767,14 @@ export async function POST(req: NextRequest) {
                     },
                     offset: { type: 'number', description: '分頁起始索引，預設 0' },
                     limit: { type: 'number', description: '單頁回傳筆數上限，預設不限' },
+                    isArchived: {
+                      type: 'boolean',
+                      description: '選填：篩選是否已封存（true = 僅已封存，false = 僅未封存）',
+                    },
+                    isAnswered: {
+                      type: 'boolean',
+                      description: '選填：篩選是否已作答（true = 僅已作答，false = 僅未作答）',
+                    },
                     includeDetails: {
                       type: 'boolean',
                       description: '選填：同 fields: "full"，預設 false',
@@ -855,6 +863,23 @@ export async function POST(req: NextRequest) {
           else st.other++;
         }
 
+        const coveredTermsBySetId = new Map<string, Set<string>>();
+        const addCovered = (sid: string, term: string) => {
+          if (!coveredTermsBySetId.has(sid)) coveredTermsBySetId.set(sid, new Set());
+          const bag = coveredTermsBySetId.get(sid)!;
+          for (const c of getLemmaCandidates(term)) bag.add(c);
+        };
+        for (const q of mergedQuizzes.values()) {
+          if (q.type === 'word_bank_cloze') {
+            for (const ans of q.answers ?? []) {
+              const t = typeof ans === 'string' ? ans : String((ans as unknown as Record<string, unknown>)?.term || '');
+              if (t.trim()) addCovered(q.setId, t);
+            }
+          } else if ('targetTerm' in q && q.targetTerm) {
+            addCovered(q.setId, String(q.targetTerm));
+          }
+        }
+
         const allSetsWithCount = sets.map((s) => {
           const qs = quizStatsBySetId.get(s.id) || {
             total: 0,
@@ -863,10 +888,19 @@ export async function POST(req: NextRequest) {
             word_bank_cloze: 0,
             other: 0,
           };
+          const setWords = workspace.words.filter((w) => w.setId === s.id);
+          const wordCount = setWords.length;
+          const covered = coveredTermsBySetId.get(s.id);
+          const zeroQuizWordCount = covered
+            ? setWords.filter((w) => !getLemmaCandidates(String(w.term || '')).some((c) => covered.has(c))).length
+            : wordCount;
+          const avgQuizzesPerWord = wordCount > 0 ? Number((qs.total / wordCount).toFixed(2)) : 0;
           return {
             ...s,
-            wordCount: workspace.words.filter((w) => w.setId === s.id).length,
+            wordCount,
             quizCount: qs.total,
+            zeroQuizWordCount,
+            avgQuizzesPerWord,
             quizCountsByType: {
               multiple_choice_cloze: qs.multiple_choice_cloze,
               letter_hint_cloze: qs.letter_hint_cloze,
@@ -1087,14 +1121,14 @@ export async function POST(req: NextRequest) {
             if (scopedSetId && q.setId !== scopedSetId) continue;
             if (q.type === 'word_bank_cloze') {
               for (const ans of q.answers ?? []) {
-                const t = String((ans as unknown as Record<string, unknown>)?.term || '').trim().toLowerCase();
-                if (t) usedTerms.add(t);
+                const t = typeof ans === 'string' ? ans : String((ans as unknown as Record<string, unknown>)?.term || '');
+                for (const c of getLemmaCandidates(t)) usedTerms.add(c);
               }
             } else if ('targetTerm' in q && q.targetTerm) {
-              usedTerms.add(String(q.targetTerm).trim().toLowerCase());
+              for (const c of getLemmaCandidates(String(q.targetTerm))) usedTerms.add(c);
             }
           }
-          targetWords = targetWords.filter((w) => !usedTerms.has(String(w.term || '').trim().toLowerCase()));
+          targetWords = targetWords.filter((w) => !getLemmaCandidates(String(w.term || '')).some((c) => usedTerms.has(c)));
         }
 
         const prioritizeLowQuizCount = args.prioritizeLowQuizCount === true;
@@ -1108,8 +1142,29 @@ export async function POST(req: NextRequest) {
           const subQ = await loadMcpQuizzesFromSubcollection();
           const mergedQ = new Map<string, QuizItem>();
           [...workspace.quizBank, ...subQ].forEach((q) => mergedQ.set(q.id, q));
+          const canonBySetLemma = new Map<string, string>();
+          for (const w of targetWords) {
+            const base = String(w.term || '').trim().toLowerCase();
+            if (!base) continue;
+            canonBySetLemma.set(`${w.setId}::${base}`, base);
+            for (const c of getLemmaCandidates(base)) {
+              const ck = `${w.setId}::${c}`;
+              if (!canonBySetLemma.has(ck)) canonBySetLemma.set(ck, base);
+            }
+          }
           const bump = (sid: string, term: string) => {
-            const k = `${sid}::${term.trim().toLowerCase()}`;
+            const rawLower = term.trim().toLowerCase();
+            let resolved = canonBySetLemma.get(`${sid}::${rawLower}`);
+            if (!resolved) {
+              for (const c of getLemmaCandidates(rawLower)) {
+                const hit = canonBySetLemma.get(`${sid}::${c}`);
+                if (hit) {
+                  resolved = hit;
+                  break;
+                }
+              }
+            }
+            const k = `${sid}::${resolved || rawLower}`;
             quizCountByWordKey!.set(k, (quizCountByWordKey!.get(k) || 0) + 1);
           };
           for (const q of mergedQ.values()) {
@@ -1210,6 +1265,33 @@ export async function POST(req: NextRequest) {
         const mergedMap = new Map<string, (typeof workspace.quizBank)[number]>();
         [...workspace.quizBank, ...subQuizzes].forEach((q) => mergedMap.set(q.id, q));
 
+        const canonTermMap = new Map<string, string>();
+        const relevantWords = scopedSetId
+          ? workspace.words.filter((w) => w.setId === scopedSetId)
+          : workspace.words;
+        for (const w of relevantWords) {
+          const base = String(w.term || '').trim().toLowerCase();
+          if (!base) continue;
+          canonTermMap.set(base, base);
+        }
+        for (const w of relevantWords) {
+          const base = String(w.term || '').trim().toLowerCase();
+          if (!base) continue;
+          for (const c of getLemmaCandidates(base)) {
+            if (!canonTermMap.has(c)) canonTermMap.set(c, base);
+          }
+        }
+        const toCanonicalTerm = (raw: string): string => {
+          const lower = raw.trim().toLowerCase();
+          const direct = canonTermMap.get(lower);
+          if (direct) return direct;
+          for (const c of getLemmaCandidates(lower)) {
+            const hit = canonTermMap.get(c);
+            if (hit) return hit;
+          }
+          return lower;
+        };
+
         for (const q of mergedMap.values()) {
           if (scopedSetId && q.setId !== scopedSetId) continue;
           if (!byType[q.type]) continue;
@@ -1237,13 +1319,14 @@ export async function POST(req: NextRequest) {
               }
               if (t && !/^[A-J]$/i.test(t)) extractedTerms.add(t.toLowerCase());
             }
-            for (const key of extractedTerms) {
+            const canonExtracted = new Set(Array.from(extractedTerms).map(toCanonicalTerm));
+            for (const key of canonExtracted) {
               byType[q.type].set(key, (byType[q.type].get(key) ?? 0) + 1);
             }
           } else if ('targetTerm' in q && q.targetTerm) {
             const term = String(q.targetTerm).trim();
             if (term) {
-              const key = term.toLowerCase();
+              const key = toCanonicalTerm(term);
               byType[q.type].set(key, (byType[q.type].get(key) ?? 0) + 1);
             }
           }
@@ -1392,15 +1475,22 @@ export async function POST(req: NextRequest) {
         const lemmaTermsCache = new Map<string, Set<string>>();
         let rejectedByMissingSet = 0;
         let rejectedByMissingWord = 0;
-        const sampleReasons: string[] = [];
+        const rejectedItems: Array<{ index: number; targetTerm: string; code: string; reason: string }> = [];
 
         for (let i = 0; i < incoming.length; i++) {
           const item = incoming[i];
+          const targetTermLabel =
+            item.type === 'word_bank_cloze' ? String(item.title || '') : String(item.targetTerm || '');
           const targetSetId = resolveItemSetId(item.setId);
           if (!targetSetId) {
             rejectedByMissingSet++;
-            if (sampleReasons.length < 5) {
-              sampleReasons.push(`第 ${i + 1} 題：找不到單字集 "${item.setId || args.setId}"`);
+            if (rejectedItems.length < 10) {
+              rejectedItems.push({
+                index: i,
+                targetTerm: targetTermLabel,
+                code: 'missing_set',
+                reason: `找不到單字集 "${item.setId || args.setId}"`,
+              });
             }
             continue;
           }
@@ -1412,8 +1502,13 @@ export async function POST(req: NextRequest) {
           const verr = validateQuizAgainstTerms(item as unknown as Record<string, unknown>, lemmaTerms);
           if (verr) {
             rejectedByMissingWord++;
-            if (sampleReasons.length < 5) {
-              sampleReasons.push(`第 ${i + 1} 題：${verr}`);
+            if (rejectedItems.length < 10) {
+              rejectedItems.push({
+                index: i,
+                targetTerm: targetTermLabel,
+                code: 'not_in_set',
+                reason: verr,
+              });
             }
           }
         }
@@ -1434,7 +1529,7 @@ export async function POST(req: NextRequest) {
                       rejectedTotal: rejectedByMissingSet + rejectedByMissingWord,
                       rejectedByMissingSet,
                       rejectedByMissingWord,
-                      sampleReasons,
+                      rejectedItems,
                     }),
                   },
                 ],
@@ -1856,23 +1951,61 @@ export async function POST(req: NextRequest) {
           };
         });
 
-        const saveRes = await saveMcpQuizzesToSubcollection(normalizedIncoming as QuizItem[]);
+        // Built-in questionHash dedup (same normalization as check_question_hash)
+        const existingSubQuizzes = await loadMcpQuizzesFromSubcollection();
+        const existingHashes = new Set<string>();
+        for (const q of [...workspace.quizBank, ...existingSubQuizzes]) {
+          if (q.questionHash) existingHashes.add(q.questionHash);
+        }
+        for (const l of workspace.practiceLogs || []) {
+          if (l.questionHash) existingHashes.add(l.questionHash);
+        }
+        for (const [h, score] of Object.entries(workspace.settings?.questionRatings || {})) {
+          if (score >= 4) existingHashes.add(h);
+        }
 
-        if (!saveRes.ok) {
-          return NextResponse.json(
-            {
-              jsonrpc: '2.0',
-              id,
-              error: { code: -32603, message: `Firestore 寫入失敗: ${saveRes.error}` },
-            },
-            { headers: CORS_HEADERS }
-          );
+        const dedupedIncoming: QuizItem[] = [];
+        const skippedDuplicates: Array<{ index: number; targetTerm: string; questionHash: string; code: string }> = [];
+        let skippedDuplicatesCount = 0;
+
+        (normalizedIncoming as QuizItem[]).forEach((q, idx) => {
+          if (q.questionHash && existingHashes.has(q.questionHash)) {
+            skippedDuplicatesCount++;
+            if (skippedDuplicates.length < 10) {
+              skippedDuplicates.push({
+                index: idx,
+                targetTerm: q.type === 'word_bank_cloze' ? q.title : q.targetTerm,
+                questionHash: q.questionHash,
+                code: 'duplicate_hash',
+              });
+            }
+            return;
+          }
+          if (q.questionHash) existingHashes.add(q.questionHash);
+          dedupedIncoming.push(q);
+        });
+
+        if (dedupedIncoming.length > 0) {
+          const saveRes = await saveMcpQuizzesToSubcollection(dedupedIncoming);
+          if (!saveRes.ok) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                result: {
+                  isError: true,
+                  content: [{ type: 'text', text: `Firestore 寫入失敗: ${saveRes.error}` }],
+                },
+              },
+              { headers: CORS_HEADERS }
+            );
+          }
         }
 
         // 預設保留單字集原本的分界線收納位置；僅在明確傳入 promoteToTop: true 時才置頂移至分界線之上
         const promoteToTop = args.promoteToTop === true;
-        if (promoteToTop) {
-          const touchedSetIds = new Set(normalizedIncoming.map((q) => q.setId));
+        if (promoteToTop && dedupedIncoming.length > 0) {
+          const touchedSetIds = new Set(dedupedIncoming.map((q) => q.setId));
           const promotedSets = workspace.wordSets.map((s) =>
             touchedSetIds.has(s.id) ? { ...s, belowDivider: false } : s
           );
@@ -1895,9 +2028,12 @@ export async function POST(req: NextRequest) {
               content: [
                 {
                   type: 'text',
-                  text: promoteToTop
-                    ? `成功寫入 ${normalizedIncoming.length} 題至 Vocu Firestore 題庫，並已將單字集置於首頁分界線之上。`
-                    : `成功寫入 ${normalizedIncoming.length} 題至 Vocu Firestore 題庫（已保留單字集原本的分界線位置）。`,
+                  text: JSON.stringify({
+                    savedCount: dedupedIncoming.length,
+                    skippedDuplicatesCount,
+                    ...(skippedDuplicates.length > 0 ? { skippedDuplicates } : {}),
+                    promotedToTop: promoteToTop && dedupedIncoming.length > 0,
+                  }),
                 },
               ],
             },
@@ -2902,6 +3038,13 @@ export async function POST(req: NextRequest) {
             .filter(([, score]) => score >= 4)
             .map(([h]) => h)
         );
+
+        if (typeof args.isArchived === 'boolean') {
+          allQuizzes = allQuizzes.filter((q) => archivedHashes.has(q.questionHash) === args.isArchived);
+        }
+        if (typeof args.isAnswered === 'boolean') {
+          allQuizzes = allQuizzes.filter((q) => answeredHashes.has(q.questionHash) === args.isAnswered);
+        }
 
         const pageItems = allQuizzes.slice(offset, offset + limit);
         const hasMore = offset + pageItems.length < allQuizzes.length;

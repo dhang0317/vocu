@@ -27,7 +27,7 @@ export function analyzeWordPriority(
     word,
     status: 'untested',
     priorityTier: 1,
-    statusLabel: '隨機出題',
+    statusLabel: '尚未測驗',
     reasonText: '',
   };
 }
