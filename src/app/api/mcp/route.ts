@@ -227,6 +227,10 @@ export async function POST(req: NextRequest) {
                       type: 'boolean',
                       description: '選填：是否回傳 words 陣列。未指定 setId 時預設 false（避免一次吐出全部單字撐爆上下文）；指定 setId 時預設 true',
                     },
+                    excludeBelowDivider: {
+                      type: 'boolean',
+                      description: '選填：是否排除首頁分界線之下（belowDivider: true）的舊單字集，預設 false（保留全覽）',
+                    },
                   },
                 },
               },
@@ -313,6 +317,14 @@ export async function POST(req: NextRequest) {
                     excludeBelowDivider: {
                       type: 'boolean',
                       description: '選填：未指定 setId 時是否自動排除首頁分界線之下（已收納）的舊單字集，預設 true',
+                    },
+                    prioritizeGlobalLowQuizCount: {
+                      type: 'boolean',
+                      description: '選填：改以「全站總題數 globalQuizCount 由少到多」優先排序，避免總表對子集已題目爆量的單字重複出題',
+                    },
+                    includeExistingSentences: {
+                      type: 'boolean',
+                      description: '選填：每筆單字順便附帶最多 3 句既有題幹（existingSentences），出題前一眼避開重複語境',
                     },
                   },
                 },
@@ -903,6 +915,8 @@ export async function POST(req: NextRequest) {
             );
           }
           sets = [matched];
+        } else if (args.excludeBelowDivider === true) {
+          sets = sets.filter((ws) => ws.belowDivider !== true);
         }
 
         const subQuizzes = await loadMcpQuizzesFromSubcollection();
@@ -1299,11 +1313,14 @@ export async function POST(req: NextRequest) {
             ? Math.floor(args.globalMaxQuizCount as number)
             : Infinity;
         const countQuizType = typeof args.quizType === 'string' ? args.quizType.trim() : '';
+        const prioritizeGlobalLowQuizCount = args.prioritizeGlobalLowQuizCount === true;
+        const includeExistingSentences = args.includeExistingSentences === true;
         const needLocalCount = true;
-        const needGlobalCount = includeGlobalQuizCount || hasGlobalMaxQuizCount;
+        const needGlobalCount = includeGlobalQuizCount || hasGlobalMaxQuizCount || prioritizeGlobalLowQuizCount;
 
         let quizCountByWordKey: Map<string, number> | null = null;
         let globalQuizCountByLemma: Map<string, number> | null = null;
+        const existingSentencesByLemma = includeExistingSentences ? new Map<string, string[]>() : null;
         if (needLocalCount || needGlobalCount) {
           if (needLocalCount) quizCountByWordKey = new Map<string, number>();
           if (needGlobalCount) globalQuizCountByLemma = new Map<string, number>();
@@ -1364,6 +1381,28 @@ export async function POST(req: NextRequest) {
               }
             } else if ('targetTerm' in q && q.targetTerm) {
               bump(q.setId, String(q.targetTerm));
+              if (existingSentencesByLemma && q.sentence) {
+                const rawLower = String(q.targetTerm).trim().toLowerCase();
+                let gKey = canonGlobalLemma.get(rawLower);
+                if (!gKey) {
+                  for (const c of getLemmaCandidates(rawLower)) {
+                    const hit = canonGlobalLemma.get(c);
+                    if (hit) { gKey = hit; break; }
+                  }
+                }
+                const k = gKey || rawLower;
+                const list = existingSentencesByLemma.get(k) || [];
+                if (list.length < 3) {
+                  const cleanS = String(q.sentence)
+                    .replace(/[a-zA-Z]*\{\{BLANK\}\}[a-zA-Z]*/g, '{{BLANK}}')
+                    .replace(/[a-zA-Z]*_{3,}[a-zA-Z]*/g, '{{BLANK}}')
+                    .trim();
+                  if (cleanS && !list.includes(cleanS)) {
+                    list.push(cleanS);
+                    existingSentencesByLemma.set(k, list);
+                  }
+                }
+              }
             }
           }
         }
@@ -1398,6 +1437,9 @@ export async function POST(req: NextRequest) {
           }
           if (globalQuizCountByLemma) {
             extra.globalQuizCount = globalQuizCountByLemma.get(lowerTerm) || 0;
+          }
+          if (existingSentencesByLemma) {
+            extra.existingSentences = existingSentencesByLemma.get(lowerTerm) || [];
           }
           if (includeSameSetDistractors) {
             const groups = normalizePosGroups(w.pos);
@@ -1480,6 +1522,13 @@ export async function POST(req: NextRequest) {
           sorted = analyzedAll.sort((a, b) => {
             const qa = (a as { quizCount?: number }).quizCount ?? 0;
             const qb = (b as { quizCount?: number }).quizCount ?? 0;
+            const ga = (a as { globalQuizCount?: number }).globalQuizCount ?? 0;
+            const gb = (b as { globalQuizCount?: number }).globalQuizCount ?? 0;
+            if (prioritizeGlobalLowQuizCount) {
+              if (ga !== gb) return ga - gb;
+              if (qa !== qb) return qa - qb;
+              return a.priorityTier - b.priorityTier;
+            }
             if (prioritizeLowQuizCount) {
               if (qa !== qb) return qa - qb;
               return a.priorityTier - b.priorityTier;
@@ -1883,6 +1932,47 @@ export async function POST(req: NextRequest) {
                 },
                 { headers: CORS_HEADERS }
               );
+            }
+            if ((!Array.isArray(item.options) || item.options.length === 0) && Array.isArray(item.answers) && item.answers.length === 10) {
+              const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+              const setWords = workspace.words.filter((w) => w.setId === targetSetId);
+              const findSetWord = (t: string) => {
+                const cands = new Set(getLemmaCandidates(t));
+                return setWords.find((w) => getLemmaCandidates(w.term).some((c) => cands.has(c)));
+              };
+              const shuffledIndices = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+              for (let k = shuffledIndices.length - 1; k > 0; k--) {
+                const r = Math.floor(Math.random() * (k + 1));
+                [shuffledIndices[k], shuffledIndices[r]] = [shuffledIndices[r], shuffledIndices[k]];
+              }
+              const letterByAnsIdx = new Map<number, string>();
+              const builtOptions = shuffledIndices.map((ansIdx, optPos) => {
+                const rawAns = item.answers[ansIdx] as unknown as Record<string, unknown>;
+                const ansTerm = typeof rawAns === 'string' ? rawAns : String(rawAns?.term || '').trim();
+                const matchedW = findSetWord(ansTerm);
+                const letter = letters[optPos];
+                letterByAnsIdx.set(ansIdx, letter);
+                return {
+                  letter,
+                  wordId: matchedW?.id || `w-auto-${ansIdx}`,
+                  term: ansTerm || matchedW?.term || '',
+                  pos: matchedW?.pos || 'n.',
+                  definition: matchedW?.definition || '',
+                };
+              });
+              item.options = builtOptions as typeof item.options;
+              item.answers = item.answers.map((rawAns, ansIdx) => {
+                const obj = typeof rawAns === 'string' ? { term: rawAns } : (rawAns as unknown as Record<string, unknown>);
+                const ansTerm = String(obj.term || '').trim();
+                const matchedW = findSetWord(ansTerm);
+                return {
+                  blankNumber: ansIdx + 1,
+                  optionLetter: letterByAnsIdx.get(ansIdx) || letters[ansIdx],
+                  wordId: matchedW?.id || `w-auto-${ansIdx}`,
+                  term: ansTerm,
+                  explanation: String(obj.explanation || '').trim(),
+                };
+              });
             }
             if (!Array.isArray(item.options) || item.options.length !== 10 || !Array.isArray(item.answers) || item.answers.length !== 10) {
               return NextResponse.json(
