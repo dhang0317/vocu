@@ -257,7 +257,11 @@ export async function POST(req: NextRequest) {
                     offset: { type: 'number', description: '選填：分頁起始位置，預設 0' },
                     wordsOnly: {
                       type: 'boolean',
-                      description: '選填：只回傳單一小寫單字（排除片語與專有名詞），適合出 letter_hint_cloze',
+                      description: '選填：只回傳單一小寫單字（排除片語、專有名詞與縮寫），適合出 letter_hint_cloze',
+                    },
+                    excludePhrases: {
+                      type: 'boolean',
+                      description: '選填：僅排除含空格的多字片語（保留大寫單字與縮寫如 DIY）',
                     },
                     excludeUsedType: {
                       type: 'string',
@@ -354,7 +358,7 @@ export async function POST(req: NextRequest) {
               {
                 name: 'push_quiz_items',
                 description:
-                  '將 AI 助理生成的全新題目寫入 Vocu Firestore 題庫（不限單次題數）。支援三種 type：1) "word_bank_cloze"（10格文意選填：需 title、passage 含 (1) ______ ~ (10) ______、options 長度必須剛好為 10，每筆為 { letter: "A"~"J", term, pos?, definition? }、answers 長度必須剛好為 10，每筆為 { blankNumber: 1~10, optionLetter: "A"~"J", term, explanation }）；2) "multiple_choice_cloze"（單句四選一：需 sentence 含純 {{BLANK}}、options 長度必須剛好為 4，每筆建議為 { label: "A"|"B"|"C"|"D", term } 亦相容純字串陣列、correctLabel: "A"|"B"|"C"|"D"、targetTerm、explanation）；3) "letter_hint_cloze"（首尾字母填空：需 sentence 含純 {{BLANK}}、targetTerm、pos、chineseHint、explanation，僅限單字不可為片語）。重要：1) letter_hint_cloze 與 multiple_choice_cloze 的 sentence 挖空處請一律只寫純 `{{BLANK}}`，切勿在題幹中手動保留首尾字母（如 `t{{BLANK}}e`），前端會自動依 targetTerm 渲染首尾字母遮罩，後端寫入時亦會自動清除黏在 {{BLANK}} 前後的殘留字母；2) word_bank_cloze 與 multiple_choice_cloze 的所有選項皆必須來自目標單字集（setId）內的單字；3) 由於前端會自動對 multiple_choice_cloze 的選項進行隨機洗牌，explanation 解析中請直接寫出干擾選項的英文單字本身（例如「marvel 驚嘆；upset 擾亂；emphasize 強調」），切勿在 explanation 中寫死 (A)(B)(C)(D) 代號；4) 單句題型（multiple_choice_cloze / letter_hint_cloze）請提供 complexity 欄位（"simple" 或 "complex"）。 【強烈建議】multiple_choice_cloze 預設請省略 options 與 correctLabel，由後端自動從同單字集依詞性抽選 3 個干擾項並洗牌，可大幅降低攔截率；另外後端已內建 questionHash 自動去重（略過重複題並回傳 skippedDuplicates），不需先呼叫 check_question_hash。',
+                  '寫入題目至 Vocu 題庫（支援 word_bank_cloze、multiple_choice_cloze、letter_hint_cloze）。內建 questionHash 自動去重（回傳 skippedDuplicates）與目標單字集防呆校驗（回傳 rejectedItems）。multiple_choice_cloze 預設建議省略 options 與 correctLabel，由後端依同單字集同詞性自動抽 3 個干擾項並洗牌；letter_hint_cloze 僅需在 sentence 放純 {{BLANK}}，前端自動算首尾字母提示；word_bank_cloze 短文須含 10 個 (1) ______ ～ (10) ______ 且 10 個選項皆須來自目標單字集。',
                 inputSchema: {
                   type: 'object',
                   properties: {
@@ -821,6 +825,10 @@ export async function POST(req: NextRequest) {
                       type: 'boolean',
                       description: '選填：設為 true 時隨機洗牌題目後再分頁，適合快速抽樣檢查出題品質',
                     },
+                    excludeBelowDivider: {
+                      type: 'boolean',
+                      description: '選填：未指定 setId 時是否自動排除首頁分界線之下（已收納）的舊單字集，預設 true',
+                    },
                     isAnswered: {
                       type: 'boolean',
                       description: '選填：篩選是否已作答（true = 僅已作答，false = 僅未作答）',
@@ -891,7 +899,7 @@ export async function POST(req: NextRequest) {
         const subQuizzes = await loadMcpQuizzesFromSubcollection();
         const mergedQuizzes = new Map<string, QuizItem>();
         [...workspace.quizBank, ...subQuizzes].forEach((q) => mergedQuizzes.set(q.id, q));
-        const answeredHashes = new Set((workspace.practiceLogs || []).map((l) => l.questionHash));
+        const answeredHashes = new Set((workspace.practiceLogs || []).map((l) => l.questionHash).filter((h): h is string => Boolean(h && h.trim())));
         const quizStatsBySetId = new Map<
           string,
           {
@@ -923,7 +931,7 @@ export async function POST(req: NextRequest) {
             });
           }
           const st = quizStatsBySetId.get(q.setId)!;
-          const isUnanswered = !answeredHashes.has(q.questionHash);
+          const isUnanswered = !q.questionHash || !answeredHashes.has(q.questionHash);
           st.total++;
           if (isUnanswered) st.unansweredTotal++;
           if (q.type === 'multiple_choice_cloze') {
@@ -1233,6 +1241,8 @@ export async function POST(req: NextRequest) {
             const t = String(w.term || '').trim();
             return /^[a-z][a-z'-]*$/i.test(t) && t === t.toLowerCase();
           });
+        } else if (args.excludePhrases === true) {
+          targetWords = targetWords.filter((w) => !/\s/.test(String(w.term || '').trim()));
         }
 
         const requestedPosGroups = normalizePosGroups(args.pos);
@@ -3219,13 +3229,20 @@ export async function POST(req: NextRequest) {
         const mergedMap = new Map<string, QuizItem>();
         [...workspace.quizBank, ...subQuizzes].forEach((q) => mergedMap.set(q.id, q));
         let allQuizzes = Array.from(mergedMap.values());
-        if (typeof args.setId === 'string' && args.setId.trim()) {
-          const rawKey = args.setId.trim();
-          const matchedSet = workspace.wordSets.find(
-            (s) => s.id === rawKey || s.title.trim().toLowerCase() === rawKey.toLowerCase()
-          );
+        const hasSetId = typeof args.setId === 'string' && args.setId.trim().length > 0;
+        if (hasSetId) {
+          const rawKey = String(args.setId).trim();
+          const matchedSet = resolveWordSet(workspace.wordSets, rawKey);
           const resolvedId = matchedSet ? matchedSet.id : rawKey;
           allQuizzes = allQuizzes.filter((q) => q.setId === resolvedId);
+        }
+        const excludeBelowDivider =
+          typeof args.excludeBelowDivider === 'boolean' ? args.excludeBelowDivider : !hasSetId;
+        if (excludeBelowDivider) {
+          const belowIds = new Set(workspace.wordSets.filter((ws) => ws.belowDivider === true).map((ws) => ws.id));
+          if (belowIds.size > 0) {
+            allQuizzes = allQuizzes.filter((q) => !belowIds.has(q.setId));
+          }
         }
         if (args.type) {
           if (args.type === 'other') {
@@ -3267,7 +3284,7 @@ export async function POST(req: NextRequest) {
           });
         }
 
-        const answeredHashes = new Set(workspace.practiceLogs.map((l) => l.questionHash));
+        const answeredHashes = new Set((workspace.practiceLogs || []).map((l) => l.questionHash).filter((h): h is string => Boolean(h && h.trim())));
         const archivedHashes = new Set(
           Object.entries(workspace.settings?.questionRatings || {})
             .filter(([, score]) => score >= 4)
@@ -3280,7 +3297,7 @@ export async function POST(req: NextRequest) {
           allQuizzes = allQuizzes.filter((q) => !archivedHashes.has(q.questionHash));
         }
         if (typeof args.isAnswered === 'boolean') {
-          allQuizzes = allQuizzes.filter((q) => answeredHashes.has(q.questionHash) === args.isAnswered);
+          allQuizzes = allQuizzes.filter((q) => Boolean(q.questionHash && answeredHashes.has(q.questionHash)) === args.isAnswered);
         }
 
         if (args.random === true) {
