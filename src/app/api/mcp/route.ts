@@ -118,6 +118,7 @@ function normalizePosGroups(rawPos: unknown): string[] {
     const clean = tok.replace(/\.$/, '').trim();
     if (!clean) continue;
     if (clean === 'vt' || clean === 'vi' || clean === 'v') groups.add('v');
+    else if (clean === 'a' || clean === 'adj') groups.add('adj');
     else groups.add(clean);
   }
   return Array.from(groups);
@@ -300,6 +301,10 @@ export async function POST(req: NextRequest) {
                     onlyZeroQuizWords: {
                       type: 'boolean',
                       description: '選填：快捷篩選，等同 maxQuizCount: 0，直擊該單字集 zeroQuizWordCount 的缺口',
+                    },
+                    onlyGlobalZeroQuizWords: {
+                      type: 'boolean',
+                      description: '選填：快捷篩選，等同 globalMaxQuizCount: 0，只撈全站任何單字集都還沒出過題的單字（避免總表重複出題）',
                     },
                     includeSameSetDistractors: {
                       type: 'boolean',
@@ -1280,9 +1285,15 @@ export async function POST(req: NextRequest) {
             ? Math.floor(args.maxQuizCount as number)
             : Infinity;
         const includeGlobalQuizCount = args.includeGlobalQuizCount !== false;
+        const onlyGlobalZeroQuizWords = args.onlyGlobalZeroQuizWords === true;
         const hasGlobalMaxQuizCount =
-          typeof args.globalMaxQuizCount === 'number' && Number.isFinite(args.globalMaxQuizCount);
-        const globalMaxQuizCount = hasGlobalMaxQuizCount ? Math.floor(args.globalMaxQuizCount as number) : Infinity;
+          onlyGlobalZeroQuizWords ||
+          (typeof args.globalMaxQuizCount === 'number' && Number.isFinite(args.globalMaxQuizCount));
+        const globalMaxQuizCount = onlyGlobalZeroQuizWords
+          ? 0
+          : typeof args.globalMaxQuizCount === 'number' && Number.isFinite(args.globalMaxQuizCount)
+            ? Math.floor(args.globalMaxQuizCount as number)
+            : Infinity;
         const countQuizType = typeof args.quizType === 'string' ? args.quizType.trim() : '';
         const needLocalCount = true;
         const needGlobalCount = includeGlobalQuizCount || hasGlobalMaxQuizCount;
@@ -1355,15 +1366,19 @@ export async function POST(req: NextRequest) {
 
         const setTitleById = new Map(workspace.wordSets.map((ws) => [ws.id, ws.title]));
         const includeSameSetDistractors = args.includeSameSetDistractors === true;
-        const wordsBySetPos = new Map<string, Array<{ term: string; pos: string; definition: string }>>();
+        const wordsBySetPos = new Map<string, Array<{ term: string; pos: string; definition: string; posCount: number }>>();
         if (includeSameSetDistractors) {
           for (const w of workspace.words) {
             const groups = normalizePosGroups(w.pos);
+            const posCount = groups.length || 1;
             for (const g of groups.length > 0 ? groups : ['']) {
               const key = `${w.setId}::${g}`;
               if (!wordsBySetPos.has(key)) wordsBySetPos.set(key, []);
-              wordsBySetPos.get(key)!.push({ term: w.term, pos: w.pos, definition: w.definition });
+              wordsBySetPos.get(key)!.push({ term: w.term, pos: w.pos, definition: w.definition, posCount });
             }
+          }
+          for (const list of wordsBySetPos.values()) {
+            list.sort((a, b) => a.posCount - b.posCount);
           }
         }
 
@@ -1383,13 +1398,20 @@ export async function POST(req: NextRequest) {
           if (includeSameSetDistractors) {
             const groups = normalizePosGroups(w.pos);
             const seenTerms = new Set<string>([lowerTerm]);
+            const targetIsSingleLowerWord = /^[a-z][a-z'-]*$/.test(String(w.term || '').trim());
+            const strictSingleLower = args.wordsOnly === true || targetIsSingleLowerWord;
+            const noPhrases = args.excludePhrases === true || strictSingleLower;
             const picked: Array<{ term: string; pos: string; definition: string }> = [];
             for (const g of groups.length > 0 ? groups : ['']) {
               for (const c of wordsBySetPos.get(`${w.setId}::${g}`) || []) {
-                const cl = c.term.trim().toLowerCase();
+                const ct = c.term.trim();
+                const cl = ct.toLowerCase();
                 if (seenTerms.has(cl)) continue;
+                if (/[()]/.test(ct)) continue;
+                if (noPhrases && /\s/.test(ct)) continue;
+                if (strictSingleLower && !/^[a-z][a-z'-]*$/.test(ct)) continue;
                 seenTerms.add(cl);
-                picked.push(c);
+                picked.push({ term: c.term, pos: c.pos, definition: c.definition });
                 if (picked.length >= 6) break;
               }
               if (picked.length >= 6) break;
