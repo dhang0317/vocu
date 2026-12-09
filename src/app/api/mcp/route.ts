@@ -280,6 +280,14 @@ export async function POST(req: NextRequest) {
                       type: 'number',
                       description: '選填：僅回傳「全站總題數 <= globalMaxQuizCount」的單字（例如 0 代表全站任何單字集都還沒出過題）',
                     },
+                    onlyZeroQuizWords: {
+                      type: 'boolean',
+                      description: '選填：快捷篩選，等同 maxQuizCount: 0，直擊該單字集 zeroQuizWordCount 的缺口',
+                    },
+                    includeSameSetDistractors: {
+                      type: 'boolean',
+                      description: '選填：每筆回傳單字順便附帶最多 6 個同單字集、同詞性的可用干擾項候選（sameSetDistractors），省去額外呼叫 get_word_sets',
+                    },
                   },
                 },
               },
@@ -857,9 +865,21 @@ export async function POST(req: NextRequest) {
         const subQuizzes = await loadMcpQuizzesFromSubcollection();
         const mergedQuizzes = new Map<string, QuizItem>();
         [...workspace.quizBank, ...subQuizzes].forEach((q) => mergedQuizzes.set(q.id, q));
+        const answeredHashes = new Set((workspace.practiceLogs || []).map((l) => l.questionHash));
         const quizStatsBySetId = new Map<
           string,
-          { total: number; multiple_choice_cloze: number; letter_hint_cloze: number; word_bank_cloze: number; other: number }
+          {
+            total: number;
+            multiple_choice_cloze: number;
+            letter_hint_cloze: number;
+            word_bank_cloze: number;
+            other: number;
+            unansweredTotal: number;
+            unanswered_mc: number;
+            unanswered_lh: number;
+            unanswered_wb: number;
+            unanswered_other: number;
+          }
         >();
         for (const q of mergedQuizzes.values()) {
           if (!quizStatsBySetId.has(q.setId)) {
@@ -869,14 +889,30 @@ export async function POST(req: NextRequest) {
               letter_hint_cloze: 0,
               word_bank_cloze: 0,
               other: 0,
+              unansweredTotal: 0,
+              unanswered_mc: 0,
+              unanswered_lh: 0,
+              unanswered_wb: 0,
+              unanswered_other: 0,
             });
           }
           const st = quizStatsBySetId.get(q.setId)!;
+          const isUnanswered = !answeredHashes.has(q.questionHash);
           st.total++;
-          if (q.type === 'multiple_choice_cloze') st.multiple_choice_cloze++;
-          else if (q.type === 'letter_hint_cloze') st.letter_hint_cloze++;
-          else if (q.type === 'word_bank_cloze') st.word_bank_cloze++;
-          else st.other++;
+          if (isUnanswered) st.unansweredTotal++;
+          if (q.type === 'multiple_choice_cloze') {
+            st.multiple_choice_cloze++;
+            if (isUnanswered) st.unanswered_mc++;
+          } else if (q.type === 'letter_hint_cloze') {
+            st.letter_hint_cloze++;
+            if (isUnanswered) st.unanswered_lh++;
+          } else if (q.type === 'word_bank_cloze') {
+            st.word_bank_cloze++;
+            if (isUnanswered) st.unanswered_wb++;
+          } else {
+            st.other++;
+            if (isUnanswered) st.unanswered_other++;
+          }
         }
 
         const coveredTermsBySetId = new Map<string, Set<string>>();
@@ -903,6 +939,11 @@ export async function POST(req: NextRequest) {
             letter_hint_cloze: 0,
             word_bank_cloze: 0,
             other: 0,
+            unansweredTotal: 0,
+            unanswered_mc: 0,
+            unanswered_lh: 0,
+            unanswered_wb: 0,
+            unanswered_other: 0,
           };
           const setWords = workspace.words.filter((w) => w.setId === s.id);
           const wordCount = setWords.length;
@@ -917,6 +958,13 @@ export async function POST(req: NextRequest) {
             quizCount: qs.total,
             zeroQuizWordCount,
             avgQuizzesPerWord,
+            unansweredQuizCount: qs.unansweredTotal,
+            unansweredQuizCountsByType: {
+              multiple_choice_cloze: qs.unanswered_mc,
+              letter_hint_cloze: qs.unanswered_lh,
+              word_bank_cloze: qs.unanswered_wb,
+              other: qs.unanswered_other,
+            },
             quizCountsByType: {
               multiple_choice_cloze: qs.multiple_choice_cloze,
               letter_hint_cloze: qs.letter_hint_cloze,
@@ -1173,8 +1221,14 @@ export async function POST(req: NextRequest) {
         }
 
         const prioritizeLowQuizCount = args.prioritizeLowQuizCount === true;
-        const hasMaxQuizCount = typeof args.maxQuizCount === 'number' && Number.isFinite(args.maxQuizCount);
-        const maxQuizCount = hasMaxQuizCount ? Math.floor(args.maxQuizCount as number) : Infinity;
+        const onlyZeroQuizWords = args.onlyZeroQuizWords === true;
+        const hasMaxQuizCount =
+          onlyZeroQuizWords || (typeof args.maxQuizCount === 'number' && Number.isFinite(args.maxQuizCount));
+        const maxQuizCount = onlyZeroQuizWords
+          ? 0
+          : typeof args.maxQuizCount === 'number' && Number.isFinite(args.maxQuizCount)
+            ? Math.floor(args.maxQuizCount as number)
+            : Infinity;
         const includeGlobalQuizCount = args.includeGlobalQuizCount === true;
         const hasGlobalMaxQuizCount =
           typeof args.globalMaxQuizCount === 'number' && Number.isFinite(args.globalMaxQuizCount);
@@ -1249,10 +1303,24 @@ export async function POST(req: NextRequest) {
           }
         }
 
+        const setTitleById = new Map(workspace.wordSets.map((ws) => [ws.id, ws.title]));
+        const includeSameSetDistractors = args.includeSameSetDistractors === true;
+        const wordsBySetPos = new Map<string, Array<{ term: string; pos: string; definition: string }>>();
+        if (includeSameSetDistractors) {
+          for (const w of workspace.words) {
+            const pNorm = String(w.pos || '').trim().toLowerCase().replace(/\.$/, '').split(/[\/\s,;]+/)[0] || '';
+            const key = `${w.setId}::${pNorm}`;
+            if (!wordsBySetPos.has(key)) wordsBySetPos.set(key, []);
+            wordsBySetPos.get(key)!.push({ term: w.term, pos: w.pos, definition: w.definition });
+          }
+        }
+
         const cooldownThreshold = workspace.settings?.cooldownThreshold ?? 15;
         let analyzedAll = targetWords.map((w) => {
           const base = analyzeWordPriority(w, workspace.practiceLogs, cooldownThreshold);
-          const extra: Record<string, number> = {};
+          const extra: Record<string, unknown> = {
+            setTitle: setTitleById.get(w.setId) || w.setId,
+          };
           const lowerTerm = String(w.term || '').trim().toLowerCase();
           if (quizCountByWordKey) {
             extra.quizCount = quizCountByWordKey.get(`${w.setId}::${lowerTerm}`) || 0;
@@ -1260,7 +1328,14 @@ export async function POST(req: NextRequest) {
           if (globalQuizCountByLemma) {
             extra.globalQuizCount = globalQuizCountByLemma.get(lowerTerm) || 0;
           }
-          return Object.keys(extra).length > 0 ? { ...base, ...extra } : base;
+          if (includeSameSetDistractors) {
+            const pNorm = String(w.pos || '').trim().toLowerCase().replace(/\.$/, '').split(/[\/\s,;]+/)[0] || '';
+            const pool = (wordsBySetPos.get(`${w.setId}::${pNorm}`) || []).filter(
+              (c) => c.term.trim().toLowerCase() !== lowerTerm
+            );
+            extra.sameSetDistractors = pool.slice(0, 6);
+          }
+          return { ...base, ...extra };
         });
 
         if (hasMaxQuizCount) {
@@ -1564,7 +1639,12 @@ export async function POST(req: NextRequest) {
         const lemmaTermsCache = new Map<string, Set<string>>();
         let rejectedByMissingSet = 0;
         let rejectedByMissingWord = 0;
-        const rejectedItems: Array<{ index: number; targetTerm: string; code: string; reason: string }> = [];
+        const rejectedItems: Array<{
+          index: number;
+          targetTerm: string;
+          reasonCode: string;
+          detail: string;
+        }> = [];
 
         for (let i = 0; i < incoming.length; i++) {
           const item = incoming[i];
@@ -1577,8 +1657,8 @@ export async function POST(req: NextRequest) {
               rejectedItems.push({
                 index: i,
                 targetTerm: targetTermLabel,
-                code: 'missing_set',
-                reason: `找不到單字集 "${item.setId || args.setId}"`,
+                reasonCode: 'MISSING_SET',
+                detail: `找不到單字集 "${item.setId || args.setId}"`,
               });
             }
             continue;
@@ -1592,11 +1672,12 @@ export async function POST(req: NextRequest) {
           if (verr) {
             rejectedByMissingWord++;
             if (rejectedItems.length < 20) {
+              const reasonCode = verr.includes('選項') ? 'OPTION_NOT_IN_SET' : 'TARGET_NOT_IN_SET';
               rejectedItems.push({
                 index: i,
                 targetTerm: targetTermLabel,
-                code: 'not_in_set',
-                reason: verr,
+                reasonCode,
+                detail: verr,
               });
             }
           }
@@ -3152,10 +3233,12 @@ export async function POST(req: NextRequest) {
             .replace(/[a-zA-Z]*\{\{BLANK\}\}[a-zA-Z]*/g, '{{BLANK}}')
             .replace(/[a-zA-Z]*_{3,}[a-zA-Z]*/g, '{{BLANK}}');
 
+        const setTitleById = new Map(workspace.wordSets.map((ws) => [ws.id, ws.title]));
         const items = pageItems.map((q) => {
           const compactBase = {
             id: q.id,
             setId: q.setId,
+            setTitle: setTitleById.get(q.setId) || q.setId,
             type: q.type,
             targetTerm: q.type === 'word_bank_cloze' ? q.title : q.targetTerm,
             isAnswered: answeredHashes.has(q.questionHash),
