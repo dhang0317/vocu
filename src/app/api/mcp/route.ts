@@ -1406,14 +1406,14 @@ export async function POST(req: NextRequest) {
             const strictSingleLower = args.wordsOnly === true || targetIsSingleLowerWord;
             const noPhrases = args.excludePhrases === true || strictSingleLower;
             const picked: Array<{ term: string; pos: string; definition: string }> = [];
-            const tryAddFromGroup = (g: string, maxCount: number) => {
+            const tryAddFromGroup = (g: string, maxCount: number, isFallback = false) => {
               for (const c of wordsBySetPos.get(`${w.setId}::${g}`) || []) {
                 const ct = c.term.trim();
                 const cl = ct.toLowerCase();
                 if (seenTerms.has(cl)) continue;
                 if (/[()]/.test(ct)) continue;
-                if (noPhrases && /\s/.test(ct)) continue;
-                if (strictSingleLower && !/^[a-z][a-z'-]*$/.test(ct)) continue;
+                if ((noPhrases || isFallback) && /\s/.test(ct)) continue;
+                if ((strictSingleLower || isFallback) && !/^[a-z][a-z'-]*$/.test(ct)) continue;
                 seenTerms.add(cl);
                 picked.push({ term: c.term, pos: c.pos, definition: c.definition });
                 if (picked.length >= maxCount) break;
@@ -1439,7 +1439,7 @@ export async function POST(req: NextRequest) {
               for (const fg of fbGroups) {
                 if (picked.length >= 3) break;
                 const before = picked.length;
-                tryAddFromGroup(fg, 3);
+                tryAddFromGroup(fg, 3, true);
                 if (picked.length > before) distractorFallback = true;
               }
               if (picked.length < 3) {
@@ -1447,7 +1447,7 @@ export async function POST(req: NextRequest) {
                   if (!k.startsWith(`${w.setId}::`)) continue;
                   const g = k.slice(w.setId.length + 2);
                   const before = picked.length;
-                  tryAddFromGroup(g, 3);
+                  tryAddFromGroup(g, 3, true);
                   if (picked.length > before) distractorFallback = true;
                   if (picked.length >= 3) break;
                 }
