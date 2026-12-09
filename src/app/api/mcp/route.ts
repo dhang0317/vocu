@@ -1092,9 +1092,7 @@ export async function POST(req: NextRequest) {
           };
         });
         const matchedSetIds = new Set(sets.map((s) => s.id));
-        const allWords = args.setId
-          ? workspace.words.filter((w) => matchedSetIds.has(w.setId))
-          : workspace.words;
+        const allWords = workspace.words.filter((w) => matchedSetIds.has(w.setId));
 
         const rawOffset = typeof args.offset === 'number' ? Math.floor(args.offset) : 0;
         const offset = Math.max(0, rawOffset);
