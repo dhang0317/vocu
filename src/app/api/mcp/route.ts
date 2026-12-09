@@ -257,7 +257,12 @@ export async function POST(req: NextRequest) {
                 inputSchema: {
                   type: 'object',
                   properties: {
-                    setId: { type: 'string', description: '選填：指定單字集 ID 或名稱' },
+                    setId: { type: 'string', description: '選填：指定單一單字集 ID 或名稱' },
+                    setIds: {
+                      type: 'array',
+                      items: { type: 'string' },
+                      description: '選填：一次指定多個單字集 ID 或名稱（例如 ["L7", "L8", "L9"]）',
+                    },
                     limit: { type: 'number', description: '回傳筆數上限，預設 10' },
                     offset: { type: 'number', description: '選填：分頁起始位置，預設 0' },
                     wordsOnly: {
@@ -267,6 +272,10 @@ export async function POST(req: NextRequest) {
                     excludePhrases: {
                       type: 'boolean',
                       description: '選填：僅排除含空格的多字片語（保留大寫單字與縮寫如 DIY）',
+                    },
+                    excludeParenthetical: {
+                      type: 'boolean',
+                      description: '選填：排除含括號或不定代名詞佔位符的詞條（如 catch (one\'s) eye、see someone\'s point），保留一般固定片語與縮寫',
                     },
                     excludeUsedType: {
                       type: 'string',
@@ -292,7 +301,7 @@ export async function POST(req: NextRequest) {
                     },
                     random: {
                       type: 'boolean',
-                      description: '選填：是否隨機抽樣候選單字（Fisher-Yates 洗牌後分頁），適合日常出題避免總是抓到最前面幾筆',
+                      description: '選填：隨機抽樣候選單字；搭配 prioritizeLowQuizCount 或 prioritizeGlobalLowQuizCount 時會啟用「分層洗牌」（同題數層級內部洗牌，仍優先補缺口）',
                     },
                     includeGlobalQuizCount: {
                       type: 'boolean',
@@ -355,7 +364,12 @@ export async function POST(req: NextRequest) {
                     },
                     groupByLemma: {
                       type: 'boolean',
-                      description: '選填：設為 true 時依詞形還原合併統計（當合併超過 1 種表面形時附上 variants 明細）',
+                      description: '選填：設為 true 時依詞形還原合併統計並附上 variants 明細',
+                    },
+                    sortBy: {
+                      type: 'string',
+                      enum: ['alphabetical', 'count_desc', 'count_asc'],
+                      description: '選填：排序方式（alphabetical 預設字母序；count_desc 題數由多到少，適合抓過度重複單字；count_asc 題數由少到多）',
                     },
                   },
                 },
@@ -829,8 +843,8 @@ export async function POST(req: NextRequest) {
                     query: { type: 'string', description: '選填：依關鍵字模糊搜尋 targetTerm、題幹或標題' },
                     fields: {
                       type: 'string',
-                      enum: ['compact', 'summary', 'full'],
-                      description: '選填：回傳欄位精簡度（compact = 不含題幹，最省 token；summary = 預設含題幹；full = 完整題目結構）',
+                      enum: ['compact', 'summary', 'review', 'full'],
+                      description: '選填：回傳欄位精簡度（compact = 不含題幹；summary = 預設含題幹；review = 含題幹與 explanation 解析但不含完整 options；full = 完整題目結構）',
                     },
                     offset: { type: 'number', description: '分頁起始索引，預設 0' },
                     limit: { type: 'number', description: '單頁回傳筆數上限，預設不限' },
@@ -1224,12 +1238,19 @@ export async function POST(req: NextRequest) {
       if (toolName === 'get_weak_words') {
         const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 10;
         const offset = typeof args.offset === 'number' && args.offset > 0 ? Math.floor(args.offset) : 0;
-        let scopedSetId: string | null = null;
+        const scopedSetIds = new Set<string>();
+        const rawSetKeys: string[] = [];
+        if (Array.isArray(args.setIds)) {
+          for (const k of args.setIds as unknown[]) {
+            const sKey = String(k || '').trim();
+            if (sKey) rawSetKeys.push(sKey);
+          }
+        }
         if (typeof args.setId === 'string' && args.setId.trim()) {
-          const rawKey = args.setId.trim();
-          const matchedSet = workspace.wordSets.find(
-            (s) => s.id === rawKey || s.title.trim().toLowerCase() === rawKey.toLowerCase()
-          );
+          rawSetKeys.push(args.setId.trim());
+        }
+        for (const rawKey of rawSetKeys) {
+          const matchedSet = resolveWordSet(workspace.wordSets, rawKey);
           if (!matchedSet) {
             return NextResponse.json(
               {
@@ -1243,17 +1264,19 @@ export async function POST(req: NextRequest) {
               { headers: CORS_HEADERS }
             );
           }
-          scopedSetId = matchedSet.id;
+          scopedSetIds.add(matchedSet.id);
         }
+        const scopedSetId: string | null = scopedSetIds.size === 1 ? Array.from(scopedSetIds)[0] : null;
+        const hasScope = scopedSetIds.size > 0;
 
         const excludeBelowDivider =
-          typeof args.excludeBelowDivider === 'boolean' ? args.excludeBelowDivider : !scopedSetId;
+          typeof args.excludeBelowDivider === 'boolean' ? args.excludeBelowDivider : !hasScope;
         const belowDividerSetIds = excludeBelowDivider
           ? new Set(workspace.wordSets.filter((ws) => ws.belowDivider === true).map((ws) => ws.id))
           : null;
 
-        let targetWords = scopedSetId
-          ? workspace.words.filter((w) => w.setId === scopedSetId)
+        let targetWords = hasScope
+          ? workspace.words.filter((w) => scopedSetIds.has(w.setId))
           : workspace.words;
         if (belowDividerSetIds && belowDividerSetIds.size > 0) {
           targetWords = targetWords.filter((w) => !belowDividerSetIds.has(w.setId));
@@ -1266,6 +1289,12 @@ export async function POST(req: NextRequest) {
           });
         } else if (args.excludePhrases === true) {
           targetWords = targetWords.filter((w) => !/\s/.test(String(w.term || '').trim()));
+        }
+        if (args.excludeParenthetical === true) {
+          targetWords = targetWords.filter((w) => {
+            const t = String(w.term || '').trim();
+            return !/[()]/.test(t) && !/\b(?:someone|one|something|sb|sth)(?:'s)?\b/i.test(t);
+          });
         }
 
         const requestedPosGroups = normalizePosGroups(args.pos);
@@ -1280,7 +1309,7 @@ export async function POST(req: NextRequest) {
           const subQ = await loadMcpQuizzesFromSubcollection();
           for (const q of [...workspace.quizBank, ...subQ]) {
             if (q.type !== excludeType) continue;
-            if (scopedSetId && q.setId !== scopedSetId) continue;
+            if (hasScope && !scopedSetIds.has(q.setId)) continue;
             if (q.type === 'word_bank_cloze') {
               for (const ans of q.answers ?? []) {
                 const t = typeof ans === 'string' ? ans : String((ans as unknown as Record<string, unknown>)?.term || '');
@@ -1342,7 +1371,7 @@ export async function POST(req: NextRequest) {
           }
           const bump = (sid: string, term: string) => {
             const rawLower = term.trim().toLowerCase();
-            if (quizCountByWordKey && (!scopedSetId || sid === scopedSetId)) {
+            if (quizCountByWordKey && (!hasScope || scopedSetIds.has(sid))) {
               let resolved = canonBySetLemma.get(`${sid}::${rawLower}`);
               if (!resolved) {
                 for (const c of getLemmaCandidates(rawLower)) {
@@ -1372,7 +1401,7 @@ export async function POST(req: NextRequest) {
             }
           };
           for (const q of mergedQ.values()) {
-            if (!needGlobalCount && scopedSetId && q.setId !== scopedSetId) continue;
+            if (!needGlobalCount && hasScope && !scopedSetIds.has(q.setId)) continue;
             if (countQuizType && q.type !== countQuizType) continue;
             if (q.type === 'word_bank_cloze') {
               for (const ans of q.answers ?? []) {
@@ -1511,13 +1540,28 @@ export async function POST(req: NextRequest) {
         }
 
         const useRandom = args.random === true;
-        let sorted = analyzedAll;
-        if (useRandom) {
-          sorted = [...analyzedAll];
-          for (let i = sorted.length - 1; i > 0; i--) {
+        const shuffleInPlace = <T,>(arr: T[]) => {
+          for (let i = arr.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
-            [sorted[i], sorted[j]] = [sorted[j], sorted[i]];
+            [arr[i], arr[j]] = [arr[j], arr[i]];
           }
+          return arr;
+        };
+        let sorted = analyzedAll;
+        if (useRandom && (prioritizeGlobalLowQuizCount || prioritizeLowQuizCount)) {
+          const buckets = new Map<number, typeof analyzedAll>();
+          for (const item of analyzedAll) {
+            const key = prioritizeGlobalLowQuizCount
+              ? ((item as { globalQuizCount?: number }).globalQuizCount ?? 0)
+              : ((item as { quizCount?: number }).quizCount ?? 0);
+            if (!buckets.has(key)) buckets.set(key, []);
+            buckets.get(key)!.push(item);
+          }
+          sorted = Array.from(buckets.keys())
+            .sort((a, b) => a - b)
+            .flatMap((k) => shuffleInPlace(buckets.get(k)!));
+        } else if (useRandom) {
+          sorted = shuffleInPlace([...analyzedAll]);
         } else {
           sorted = analyzedAll.sort((a, b) => {
             const qa = (a as { quizCount?: number }).quizCount ?? 0;
@@ -1679,6 +1723,12 @@ export async function POST(req: NextRequest) {
         }
 
         const groupByLemma = args.groupByLemma === true;
+        const sortBy = String(args.sortBy || 'alphabetical');
+        const compareEntry = (a: { term: string; count: number }, b: { term: string; count: number }) => {
+          if (sortBy === 'count_desc') return b.count - a.count || a.term.localeCompare(b.term);
+          if (sortBy === 'count_asc') return a.count - b.count || a.term.localeCompare(b.term);
+          return a.term.localeCompare(b.term);
+        };
         const formatMap = (m: Map<string, number>, rawM?: Map<string, number>) => {
           let allEntries: Array<{ term: string; count: number; variants?: Array<{ term: string; count: number }> }>;
           if (groupByLemma && rawM) {
@@ -1693,16 +1743,16 @@ export async function POST(req: NextRequest) {
               g.variants.push({ term: rawTerm, count });
             }
             allEntries = Array.from(grouped.entries())
-              .sort((a, b) => a[0].localeCompare(b[0]))
               .map(([term, info]) => ({
                 term,
                 count: info.total,
                 variants: info.variants.sort((a, b) => b.count - a.count || a.term.localeCompare(b.term)),
-              }));
+              }))
+              .sort(compareEntry);
           } else {
             allEntries = Array.from(m.entries())
-              .sort((a, b) => a[0].localeCompare(b[0]))
-              .map(([term, count]) => ({ term, count }));
+              .map(([term, count]) => ({ term, count }))
+              .sort(compareEntry);
           }
           const paged = Number.isFinite(limit)
             ? allEntries.slice(offset, offset + limit)
@@ -3400,8 +3450,11 @@ export async function POST(req: NextRequest) {
       if (toolName === 'get_quiz_items') {
         const offset = typeof args.offset === 'number' && args.offset >= 0 ? args.offset : 0;
         const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : Infinity;
-        const fieldsMode: 'compact' | 'summary' | 'full' =
-          args.fields === 'compact' || args.fields === 'full' || args.fields === 'summary'
+        const fieldsMode: 'compact' | 'summary' | 'review' | 'full' =
+          args.fields === 'compact' ||
+          args.fields === 'full' ||
+          args.fields === 'summary' ||
+          args.fields === 'review'
             ? args.fields
             : args.includeDetails === true
               ? 'full'
@@ -3511,6 +3564,18 @@ export async function POST(req: NextRequest) {
           if (fieldsMode === 'compact') return compactBase;
           const cleanStem =
             q.type === 'word_bank_cloze' ? q.passage : cleanBlankDisplay(q.sentence || '');
+          if (fieldsMode === 'review') {
+            return {
+              ...compactBase,
+              sentenceOrPassage: cleanStem,
+              ...(q.type !== 'word_bank_cloze' && 'chineseHint' in q && q.chineseHint
+                ? { chineseHint: q.chineseHint }
+                : {}),
+              ...(q.type !== 'word_bank_cloze' && 'explanation' in q && q.explanation
+                ? { explanation: q.explanation }
+                : {}),
+            };
+          }
           const base = {
             ...compactBase,
             questionHash: q.questionHash,
