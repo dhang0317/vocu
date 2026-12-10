@@ -1348,10 +1348,13 @@ export async function POST(req: NextRequest) {
         const isLetterHintQuery =
           (typeof args.type === 'string' && args.type.trim() === 'letter_hint_cloze') ||
           (typeof args.quizType === 'string' && args.quizType.trim() === 'letter_hint_cloze');
+        const isBalancedCloze = args.balancedPosForCloze === true;
         const effectiveWordsOnly =
-          typeof args.wordsOnly === 'boolean' ? args.wordsOnly : isLetterHintQuery;
+          typeof args.wordsOnly === 'boolean' ? args.wordsOnly : isLetterHintQuery || isBalancedCloze;
         const effectiveExcludeParenthetical =
-          typeof args.excludeParenthetical === 'boolean' ? args.excludeParenthetical : isLetterHintQuery;
+          typeof args.excludeParenthetical === 'boolean'
+            ? args.excludeParenthetical
+            : isLetterHintQuery || isBalancedCloze;
 
         if (effectiveWordsOnly) {
           targetWords = targetWords.filter((w) => {
@@ -2623,6 +2626,7 @@ export async function POST(req: NextRequest) {
         }
 
         const dedupedIncoming: QuizItem[] = [];
+        const dedupedOrigIndices: number[] = [];
         const skippedDuplicates: Array<{ index: number; targetTerm: string; questionHash: string; code: string }> = [];
         let skippedDuplicatesCount = 0;
         const skippedOverQuota: Array<{ index: number; targetTerm: string; existingCount: number; limit: number; code: string }> = [];
@@ -2661,6 +2665,7 @@ export async function POST(req: NextRequest) {
           }
           if (q.questionHash) existingHashes.add(q.questionHash);
           dedupedIncoming.push(q);
+          dedupedOrigIndices.push(idx);
         });
 
         // Check same-POS distractor sufficiency for multiple_choice_cloze items omitting options
@@ -2708,17 +2713,25 @@ export async function POST(req: NextRequest) {
                     text: JSON.stringify({
                       dryRun: true,
                       wouldInsertCount: dedupedIncoming.length,
-                      matchedItems: dedupedIncoming.slice(0, 20).map((q, idx) => ({
-                        index: idx,
-                        type: q.type,
-                        targetTerm: q.type === 'word_bank_cloze' ? q.title : q.targetTerm,
-                        ...(q.type !== 'word_bank_cloze'
-                          ? {
-                              matchedBaseTerm: workspace.words.find((w) => w.id === q.wordId)?.term || ('baseTerm' in q && q.baseTerm) || q.targetTerm,
-                              wordId: q.wordId,
-                            }
-                          : {}),
-                      })),
+                      matchedItems: dedupedIncoming.slice(0, 20).map((q, posIdx) => {
+                        const origIndex = dedupedOrigIndices[posIdx] ?? posIdx;
+                        if (q.type === 'word_bank_cloze') {
+                          return { index: origIndex, type: q.type, targetTerm: q.title };
+                        }
+                        const setW = wordsBySetIdList.get(q.setId) || [];
+                        const qCands = new Set(getLemmaCandidates(String(q.targetTerm || '')));
+                        const matchedW =
+                          setW.find((w) => w.id === q.wordId) ||
+                          setW.find((w) => w.term.trim().toLowerCase() === String(q.targetTerm || '').trim().toLowerCase()) ||
+                          setW.find((w) => getLemmaCandidates(w.term).some((c) => qCands.has(c)));
+                        return {
+                          index: origIndex,
+                          type: q.type,
+                          targetTerm: q.targetTerm,
+                          matchedBaseTerm: matchedW?.term || ('baseTerm' in q && q.baseTerm) || q.targetTerm,
+                          wordId: matchedW?.id || q.wordId,
+                        };
+                      }),
                       skippedDuplicatesCount,
                       skippedDuplicates,
                       ...(skippedOverQuotaCount > 0 ? { skippedOverQuotaCount, skippedOverQuota } : {}),
