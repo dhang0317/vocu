@@ -2580,6 +2580,39 @@ export async function POST(req: NextRequest) {
           dedupedIncoming.push(q);
         });
 
+        // Check same-POS distractor sufficiency for multiple_choice_cloze items omitting options
+        const warnings: Array<{ index: number; targetTerm: string; code: string; detail: string }> = [];
+        const wordsBySetIdList = new Map<string, typeof workspace.words>();
+        for (const w of workspace.words) {
+          if (!wordsBySetIdList.has(w.setId)) wordsBySetIdList.set(w.setId, []);
+          wordsBySetIdList.get(w.setId)!.push(w);
+        }
+        dedupedIncoming.forEach((q, idx) => {
+          if (q.type === 'multiple_choice_cloze' && (!Array.isArray(q.options) || q.options.length === 0)) {
+            const setW = wordsBySetIdList.get(q.setId) || [];
+            const tLower = String(q.targetTerm || '').trim().toLowerCase();
+            const matchedW =
+              setW.find((w) => w.id === q.wordId) ||
+              setW.find((w) => w.term.trim().toLowerCase() === tLower);
+            const targetPos = matchedW?.pos || '';
+            const qPosGroups = new Set(normalizePosGroups(targetPos));
+            if (qPosGroups.size > 0) {
+              const samePosCount = setW.filter((w) => {
+                if (w.term.trim().toLowerCase() === tLower) return false;
+                return normalizePosGroups(w.pos).some((g) => qPosGroups.has(g));
+              }).length;
+              if (samePosCount < 3) {
+                warnings.push({
+                  index: idx,
+                  targetTerm: q.targetTerm,
+                  code: 'INSUFFICIENT_SAME_POS_DISTRACTORS',
+                  detail: `目標單字集同詞性（${targetPos}）干擾項僅 ${samePosCount} 個（不足 3 個），前端動態抽選項時會降級混用其他詞性。`,
+                });
+              }
+            }
+          }
+        });
+
         if (isDryRun) {
           return NextResponse.json(
             {
@@ -2595,6 +2628,7 @@ export async function POST(req: NextRequest) {
                       skippedDuplicatesCount,
                       skippedDuplicates,
                       rejectedItems: [],
+                      ...(warnings.length > 0 ? { warnings } : {}),
                     }),
                   },
                 ],
