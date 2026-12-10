@@ -360,6 +360,10 @@ export async function POST(req: NextRequest) {
                       type: 'boolean',
                       description: '選填：每筆單字順便附帶最多 3 句既有題幹（existingSentences），出題前一眼避開重複語境',
                     },
+                    balancedPosForCloze: {
+                      type: 'boolean',
+                      description: '選填：設為 true 時自動依文意選填黃金比例（3 動 / 3 名 / 3 形 / 1 副，不足則由其他候選補齊）挑選 10 個單字，一鍵湊齊 word_bank_cloze',
+                    },
                   },
                 },
               },
@@ -396,6 +400,10 @@ export async function POST(req: NextRequest) {
                       enum: ['alphabetical', 'count_desc', 'count_asc'],
                       description: '選填：排序方式（alphabetical 預設字母序；count_desc 題數由多到少，適合抓過度重複單字；count_asc 題數由少到多）',
                     },
+                    excludeBelowDivider: {
+                      type: 'boolean',
+                      description: '選填：未指定 setId 時是否排除首頁分界線之下（belowDivider: true）的舊單字集，預設 true',
+                    },
                   },
                 },
               },
@@ -428,7 +436,11 @@ export async function POST(req: NextRequest) {
                     },
                     dryRun: {
                       type: 'boolean',
-                      description: '選填：設為 true 時僅執行完整預檢與去重比對，不寫入 Firestore，回傳 { dryRun: true, wouldInsertCount, skippedDuplicates, rejectedItems }',
+                      description: '選填：設為 true 時僅執行完整預檢與去重比對，不寫入 Firestore，回傳 { dryRun: true, wouldInsertCount, matchedItems, skippedDuplicates, skippedOverQuota, warnings, rejectedItems }',
+                    },
+                    maxQuizzesPerTerm: {
+                      type: 'number',
+                      description: '選填：單一單字在目標單字集＋同題型的題數上限（超過時自動略過並回報 skippedOverQuota，避免高頻字過度重複）',
                     },
                     promoteToTop: {
                       type: 'boolean',
@@ -1686,8 +1698,38 @@ export async function POST(req: NextRequest) {
             return qa - qb;
           });
         }
-        const analyzed = sorted.slice(offset, offset + limit);
-        const hasMore = offset + analyzed.length < sorted.length;
+        let analyzed = sorted.slice(offset, offset + limit);
+        if (args.balancedPosForCloze === true) {
+          const quotas: Array<[string, number]> = [
+            ['v', 3],
+            ['n', 3],
+            ['adj', 3],
+            ['adv', 1],
+          ];
+          const pickedIds = new Set<string>();
+          const balanced: typeof sorted = [];
+          for (const [posKey, quota] of quotas) {
+            let count = 0;
+            for (const item of sorted) {
+              if (count >= quota) break;
+              if (pickedIds.has(item.word.id)) continue;
+              if (normalizePosGroups(item.word.pos).includes(posKey)) {
+                pickedIds.add(item.word.id);
+                balanced.push(item);
+                count++;
+              }
+            }
+          }
+          const targetLen = typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 10;
+          for (const item of sorted) {
+            if (balanced.length >= targetLen) break;
+            if (pickedIds.has(item.word.id)) continue;
+            pickedIds.add(item.word.id);
+            balanced.push(item);
+          }
+          analyzed = balanced;
+        }
+        const hasMore = args.balancedPosForCloze === true ? false : offset + analyzed.length < sorted.length;
 
         return NextResponse.json(
           {
@@ -1782,8 +1824,15 @@ export async function POST(req: NextRequest) {
           return lower;
         };
 
+        const excludeBelowDivider =
+          typeof args.excludeBelowDivider === 'boolean' ? args.excludeBelowDivider : !scopedSetId;
+        const belowIds = excludeBelowDivider
+          ? new Set(workspace.wordSets.filter((ws) => ws.belowDivider === true).map((ws) => ws.id))
+          : null;
+
         for (const q of mergedMap.values()) {
           if (scopedSetId && q.setId !== scopedSetId) continue;
+          if (belowIds && belowIds.has(q.setId)) continue;
           if (!byType[q.type]) continue;
           if (q.type === 'word_bank_cloze') {
             const extractedTerms = new Set<string>();
@@ -2559,9 +2608,25 @@ export async function POST(req: NextRequest) {
           if (score >= 4) existingHashes.add(h);
         }
 
+        const maxQuizzesPerTerm =
+          typeof args.maxQuizzesPerTerm === 'number' && args.maxQuizzesPerTerm > 0
+            ? Math.floor(args.maxQuizzesPerTerm)
+            : Infinity;
+        const termTypeCountMap = new Map<string, number>();
+        if (Number.isFinite(maxQuizzesPerTerm)) {
+          for (const q of [...workspace.quizBank, ...existingSubQuizzes]) {
+            if (q.type !== 'word_bank_cloze' && 'targetTerm' in q && q.targetTerm) {
+              const tKey = `${q.setId}::${q.type}::${String(('baseTerm' in q && q.baseTerm) || q.targetTerm).trim().toLowerCase()}`;
+              termTypeCountMap.set(tKey, (termTypeCountMap.get(tKey) || 0) + 1);
+            }
+          }
+        }
+
         const dedupedIncoming: QuizItem[] = [];
         const skippedDuplicates: Array<{ index: number; targetTerm: string; questionHash: string; code: string }> = [];
         let skippedDuplicatesCount = 0;
+        const skippedOverQuota: Array<{ index: number; targetTerm: string; existingCount: number; limit: number; code: string }> = [];
+        let skippedOverQuotaCount = 0;
 
         (normalizedIncoming as QuizItem[]).forEach((q, idx) => {
           if (q.questionHash && existingHashes.has(q.questionHash)) {
@@ -2575,6 +2640,24 @@ export async function POST(req: NextRequest) {
               });
             }
             return;
+          }
+          if (Number.isFinite(maxQuizzesPerTerm) && q.type !== 'word_bank_cloze' && 'targetTerm' in q && q.targetTerm) {
+            const tKey = `${q.setId}::${q.type}::${String(('baseTerm' in q && q.baseTerm) || q.targetTerm).trim().toLowerCase()}`;
+            const curCount = termTypeCountMap.get(tKey) || 0;
+            if (curCount >= maxQuizzesPerTerm) {
+              skippedOverQuotaCount++;
+              if (skippedOverQuota.length < 20) {
+                skippedOverQuota.push({
+                  index: idx,
+                  targetTerm: q.targetTerm,
+                  existingCount: curCount,
+                  limit: maxQuizzesPerTerm,
+                  code: 'OVER_QUOTA',
+                });
+              }
+              return;
+            }
+            termTypeCountMap.set(tKey, curCount + 1);
           }
           if (q.questionHash) existingHashes.add(q.questionHash);
           dedupedIncoming.push(q);
@@ -2625,8 +2708,20 @@ export async function POST(req: NextRequest) {
                     text: JSON.stringify({
                       dryRun: true,
                       wouldInsertCount: dedupedIncoming.length,
+                      matchedItems: dedupedIncoming.slice(0, 20).map((q, idx) => ({
+                        index: idx,
+                        type: q.type,
+                        targetTerm: q.type === 'word_bank_cloze' ? q.title : q.targetTerm,
+                        ...(q.type !== 'word_bank_cloze'
+                          ? {
+                              matchedBaseTerm: workspace.words.find((w) => w.id === q.wordId)?.term || ('baseTerm' in q && q.baseTerm) || q.targetTerm,
+                              wordId: q.wordId,
+                            }
+                          : {}),
+                      })),
                       skippedDuplicatesCount,
                       skippedDuplicates,
+                      ...(skippedOverQuotaCount > 0 ? { skippedOverQuotaCount, skippedOverQuota } : {}),
                       rejectedItems: [],
                       ...(warnings.length > 0 ? { warnings } : {}),
                     }),
@@ -2685,6 +2780,8 @@ export async function POST(req: NextRequest) {
                     savedCount: dedupedIncoming.length,
                     skippedDuplicatesCount,
                     ...(skippedDuplicates.length > 0 ? { skippedDuplicates } : {}),
+                    ...(skippedOverQuotaCount > 0 ? { skippedOverQuotaCount, skippedOverQuota } : {}),
+                    ...(warnings.length > 0 ? { warnings } : {}),
                     promotedToTop: promoteToTop && dedupedIncoming.length > 0,
                   }),
                 },
