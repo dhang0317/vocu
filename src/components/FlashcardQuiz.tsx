@@ -35,24 +35,51 @@ export function FlashcardQuiz({
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
 
-  // 為每個單字從題庫找出對應例句與中文解析
+  // 從題庫解析中只擷取純例句翻譯，移除選擇題的「選項解析」等測驗用內容
+  const cleanFlashcardTranslation = (raw: string): string => {
+    if (!raw) return '';
+    let text = raw.trim();
+    // 截斷選擇題選項解析、考點說明等與單字卡無關的區塊
+    text = text.replace(
+      /[\s\n|｜—－]*((?:各?選項(?:解析|說明)|其他選項|干擾項|本題考點|解題關鍵|考點解析|解析)\s*[：:][\s\S]*)$/u,
+      ''
+    );
+    // 若殘留 (A) ... (B) ... 類型的選項列舉也一併截斷
+    text = text.replace(/[\s\n]*[（(]A[）)][\s\S]*$/u, '');
+    // 移除開頭的「整句翻譯：」「翻譯：」「中譯：」等標籤，讓單字卡畫面更乾淨
+    text = text.replace(/^(?:整句翻譯|句子翻譯|中文翻譯|中譯|翻譯|句意)\s*[：:]\s*/u, '');
+    return text.trim();
+  };
+
+  // 為每個單字從題庫找出對應例句與純中文翻譯（優先使用無選項干擾的 letter_hint_cloze）
   const exampleByWord = useMemo(() => {
-    const map = new Map<string, { sentence: string; explanation: string }>();
+    const map = new Map<string, { sentence: string; translation: string; priority: number }>();
     for (const q of quizBank) {
       if (q.type === 'word_bank_cloze') continue;
       const targetTerm = typeof q.targetTerm === 'string' ? q.targetTerm : '';
-      const key = targetTerm.trim().toLowerCase();
-      if (!key || map.has(key)) continue;
+      const baseTerm =
+        q.type === 'letter_hint_cloze' && typeof q.baseTerm === 'string' ? q.baseTerm : '';
+      const keys = [targetTerm, baseTerm]
+        .map((t) => t.trim().toLowerCase())
+        .filter(Boolean);
+      if (keys.length === 0) continue;
+
       const rawSentenceStr = typeof q.sentence === 'string' ? q.sentence : '';
       const rawSentence = rawSentenceStr
         .replace(/[a-zA-Z]*\{\{BLANK\}\}[a-zA-Z]*/g, targetTerm)
         .replace(/[a-zA-Z]*_{3,}[a-zA-Z]*/g, targetTerm)
         .trim();
-      if (rawSentence) {
-        map.set(key, {
-          sentence: rawSentence,
-          explanation: typeof q.explanation === 'string' ? q.explanation.trim() : '',
-        });
+      if (!rawSentence) continue;
+
+      const translation =
+        typeof q.explanation === 'string' ? cleanFlashcardTranslation(q.explanation) : '';
+      const priority = q.type === 'letter_hint_cloze' ? 2 : 1;
+
+      for (const key of keys) {
+        const existing = map.get(key);
+        if (!existing || priority > existing.priority) {
+          map.set(key, { sentence: rawSentence, translation, priority });
+        }
       }
     }
     return map;
@@ -210,9 +237,9 @@ export function FlashcardQuiz({
                   <p className="text-base sm:text-lg text-zinc-100 leading-relaxed">
                     {example.sentence}
                   </p>
-                  {example.explanation && (
+                  {example.translation && (
                     <p className="text-sm sm:text-base text-zinc-400 leading-relaxed">
-                      {example.explanation}
+                      {example.translation}
                     </p>
                   )}
                 </div>
