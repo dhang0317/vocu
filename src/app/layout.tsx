@@ -20,14 +20,14 @@ export const metadata: Metadata = {
   title: "Vocu",
   description:
     "現代極簡深色模式英文單字學習 Web App：單字集管理、作答記錄驅動的動態防重複出題、文意選填、首尾字母提示填空、單句克漏字與看中選英／看英選中、MCP AI 助理題庫串接。",
-  manifest: "/manifest.json",
+  manifest: "/manifest.json?v=3",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
     title: "Vocu",
   },
   icons: {
-    apple: "/apple-touch-icon.png",
+    apple: "/apple-touch-icon.png?v=3",
   },
 };
 
