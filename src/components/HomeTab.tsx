@@ -452,7 +452,7 @@ export function HomeTab() {
                 onClick={() => {
                   if (!draggingSetId) setRecentSetId(set.id);
                 }}
-                className={`text-left p-4 rounded-2xl border transition-all cursor-pointer relative select-none ${
+                className={`text-left p-3.5 sm:p-4 rounded-2xl border transition-all cursor-pointer relative select-none ${
                   isDragging
                     ? 'opacity-40 scale-[0.98] border-white/40 bg-[#000000]'
                     : isDragOver
@@ -462,20 +462,15 @@ export function HomeTab() {
                         : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
                 }`}
               >
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center justify-between gap-2 mb-3">
                   <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                    className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${
                       isSelected ? 'bg-white text-[#000000]' : 'bg-white/10 text-white'
                     }`}
                   >
-                    <SetIcon icon={set.icon} className="w-5 h-5" />
+                    <SetIcon icon={set.icon} className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    {isSelected && (
-                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-300">
-                        目前選中
-                      </span>
-                    )}
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={(e) => e.stopPropagation()}
@@ -512,8 +507,13 @@ export function HomeTab() {
                   </div>
                 </div>
                 <h3 className="text-sm font-bold text-white line-clamp-1">{set.title}</h3>
-                <div className="flex items-center gap-2 mt-2 text-xs text-zinc-400">
-                  <span>{setWords.length} 個字詞</span>
+                <div className="flex items-center justify-between gap-2 mt-2 text-xs text-zinc-400">
+                  <span className="truncate">{setWords.length} 個字詞</span>
+                  {isSelected && (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/15 text-white whitespace-nowrap shrink-0">
+                      選中
+                    </span>
+                  )}
                 </div>
               </div>
             );
