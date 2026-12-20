@@ -286,17 +286,52 @@ export function buildMultipleChoiceQuizSession(params: {
       return true;
     };
 
+    const normalizePosTags = (rawPos?: string): Set<string> => {
+      const tags = new Set<string>();
+      if (!rawPos) return tags;
+      const parts = rawPos.toLowerCase().split(/[,/;、\s]+/).map((p) => p.replace(/\.+$/g, '').trim()).filter(Boolean);
+      for (const p of parts) {
+        if (p === 'n' || p === 'noun' || p === 'cn' || p === 'un') tags.add('n');
+        else if (p === 'v' || p === 'vt' || p === 'vi' || p === 'verb' || p === 'aux') tags.add('v');
+        else if (p === 'a' || p === 'adj' || p === 'adjective') tags.add('adj');
+        else if (p === 'adv' || p === 'ad' || p === 'adverb') tags.add('adv');
+        else if (p === 'prep' || p === 'preposition') tags.add('prep');
+        else if (p === 'conj' || p === 'conjunction') tags.add('conj');
+        else if (p === 'pron' || p === 'pronoun') tags.add('pron');
+        else if (p === 'phr' || p === 'phrase' || p === 'idiom') tags.add('phr');
+        else tags.add(p);
+      }
+      return tags;
+    };
+    const targetPosTags = normalizePosTags(targetWord?.pos);
+    const hasMatchingPos = (rawPos?: string) => {
+      if (targetPosTags.size === 0) return false;
+      const candidateTags = normalizePosTags(rawPos);
+      for (const tag of candidateTags) {
+        if (targetPosTags.has(tag)) return true;
+      }
+      return false;
+    };
+
     const sameSetPool = words.filter(
       (w) => w.setId === q.setId && isValidClozeDistractor(String(w.term || ''))
     );
-    const samePosPool = targetWord?.pos
-      ? sameSetPool.filter((w) => w.pos === targetWord.pos)
-      : [];
     const fallbackPool = words.filter((w) =>
       isValidClozeDistractor(String(w.term || ''))
     );
+    const sameSetSamePosPool = targetPosTags.size > 0
+      ? sameSetPool.filter((w) => hasMatchingPos(w.pos))
+      : [];
+    const globalSamePosPool = targetPosTags.size > 0
+      ? fallbackPool.filter((w) => w.setId !== q.setId && hasMatchingPos(w.pos))
+      : [];
 
-    const ordered = [...shuffleArr(samePosPool), ...shuffleArr(sameSetPool), ...shuffleArr(fallbackPool)];
+    const ordered = [
+      ...shuffleArr(sameSetSamePosPool),
+      ...shuffleArr(globalSamePosPool),
+      ...shuffleArr(sameSetPool),
+      ...shuffleArr(fallbackPool),
+    ];
     const seen = new Set<string>([answerKey]);
     const distractors: string[] = [];
     for (const w of ordered) {
