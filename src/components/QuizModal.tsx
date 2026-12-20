@@ -826,7 +826,7 @@ export function QuizModal() {
                         if (isCorrectOpt) {
                           optStyle = 'bg-[#000000] border-[#52B788] text-[#52B788] font-bold';
                         } else if (isSelected && !isCorrectOpt) {
-                          optStyle = 'bg-[#000000] border-[#EF4444] text-[#EF4444] font-bold';
+                          optStyle = 'bg-[#000000] border-[#F472B6] text-[#F472B6] font-bold';
                         } else {
                           optStyle = 'bg-[#000000] border-white/10 text-zinc-500';
                         }

@@ -214,7 +214,7 @@ export function TranslationChoiceQuiz({
                 let style = 'border-white/10 text-zinc-200 hover:border-[#52B788]/60 hover:bg-white/[0.03]';
                 if (picked) {
                   if (opt.isCorrect) style = 'border-[#52B788] text-[#52B788] font-bold';
-                  else if (picked === opt.label) style = 'border-[#EF4444] text-[#EF4444] font-bold';
+                  else if (picked === opt.label) style = 'border-[#F472B6] text-[#F472B6] font-bold';
                   else style = 'border-white/10 text-zinc-500';
                 }
                 return (
