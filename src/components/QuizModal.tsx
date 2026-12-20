@@ -24,7 +24,7 @@ import { generateLetterHintMask, checkLetterHintAnswer, isNearMissSpelling } fro
 import { WeightStatusBadge } from './SetIcon';
 import { TranslationChoiceQuiz } from './TranslationChoiceQuiz';
 import { FlashcardQuiz } from './FlashcardQuiz';
-import { cleanSentenceTranslation } from '@/lib/textUtils';
+import { MultipleChoiceExplanation } from './quiz/MultipleChoiceExplanation';
 
 export function QuizModal() {
   const {
@@ -858,79 +858,23 @@ export function QuizModal() {
                   </div>
 
                   {isAnswered && (
-                    <div
-                        onClick={() => {
-                          if (mcViewMode === 'feed') {
-                            const k = String(qIdx);
-                            if (mcFeedTimersRef.current[k]) {
-                              clearTimeout(mcFeedTimersRef.current[k]);
-                              delete mcFeedTimersRef.current[k];
-                            }
-                            setMcFeedDismissed((prev) => ({ ...prev, [k]: true }));
+                    <MultipleChoiceExplanation
+                      question={q}
+                      isCorrect={isCorrect}
+                      words={words}
+                      isFeedMode={mcViewMode === 'feed'}
+                      showFeedDismissHint={mcViewMode === 'feed' && !mcFeedDismissed[String(qIdx)]}
+                      onDismissFeed={() => {
+                        if (mcViewMode === 'feed') {
+                          const k = String(qIdx);
+                          if (mcFeedTimersRef.current[k]) {
+                            clearTimeout(mcFeedTimersRef.current[k]);
+                            delete mcFeedTimersRef.current[k];
                           }
-                        }}
-                        className={`mt-2 p-4 [@media(max-height:800px)]:p-3 rounded-xl bg-[#000000] border border-white/10 space-y-2 ${mcViewMode === 'feed' ? 'cursor-pointer hover:border-white/30' : ''}`}
-                      >
-                      <div className="flex items-center justify-between gap-2 text-sm sm:text-base font-bold">
-                        <div>
-                        {isCorrect ? (
-                          <span className="text-[#52B788]">
-                            ✓ 答對！正確答案：{q.correctLabel}. {q.targetTerm}
-                          </span>
-                        ) : (
-                          <span className="text-[#F472B6]">
-                            ✗ 答錯，正確答案：{q.correctLabel}. {q.targetTerm}
-                          </span>
-                        )}
-                        </div>
-                        {mcViewMode === 'feed' && !mcFeedDismissed[String(qIdx)] && (
-                          <span className="text-xs font-normal text-zinc-400">
-                            5 秒後收起（點擊立即下一題）
-                          </span>
-                        )}
-                      </div>
-                      {(() => {
-                        const cleanedExp = cleanSentenceTranslation(q.explanation || '');
-
-                        const optionGlosses = q.options.map((o) => {
-                          const matched = words.find(
-                            (w) => w.term.trim().toLowerCase() === o.term.trim().toLowerCase()
-                          );
-                          return {
-                            label: o.label,
-                            term: o.term,
-                            pos: matched?.pos || '',
-                            definition: matched?.definition || '',
-                            isCorrectOpt: o.label === q.correctLabel,
-                          };
-                        });
-
-                        return (
-                          <div className="space-y-2">
-                            {cleanedExp && (
-                              <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
-                                {cleanedExp}
-                              </p>
-                            )}
-                            <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                              選項釋義：
-                              {optionGlosses.map((g, idx) => (
-                                <span
-                                  key={g.label}
-                                  className={g.isCorrectOpt ? 'text-[#52B788] font-medium' : ''}
-                                >
-                                  {idx > 0 ? '；' : ''}
-                                  {g.label}. {g.term}
-                                  {g.definition
-                                    ? `（${g.pos ? `${g.pos} ` : ''}${g.definition}）`
-                                    : ''}
-                                </span>
-                              ))}
-                            </p>
-                          </div>
-                        );
-                      })()}
-                    </div>
+                          setMcFeedDismissed((prev) => ({ ...prev, [k]: true }));
+                        }
+                      }}
+                    />
                   )}
                       {mcViewMode === 'double' && (qIdx > 0 || (isAnswered && hasMoreQuestions)) && (
                         <div className="flex items-center gap-2">
