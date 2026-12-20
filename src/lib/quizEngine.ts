@@ -86,7 +86,6 @@ export function buildLetterHintQuizSession(params: {
   quizBank: QuizItem[];
   settings: UserSettings;
   questionCount?: number;
-  onlyWrongWords?: boolean;
   complexity?: 'all' | SentenceComplexity;
 }): {
   questions: LetterHintClozeQuiz[];
@@ -150,7 +149,6 @@ export function buildWordBankQuizSession(params: {
   logs: PracticeLog[];
   quizBank: QuizItem[];
   settings: UserSettings;
-  onlyWrongWords?: boolean;
 }): {
   quiz: WordBankClozeQuiz | null;
   unavailableReason?: string;
@@ -239,7 +237,6 @@ export function buildMultipleChoiceQuizSession(params: {
   quizBank: QuizItem[];
   settings: UserSettings;
   questionCount?: number;
-  onlyWrongWords?: boolean;
   complexity?: 'all' | SentenceComplexity;
 }): {
   questions: MultipleChoiceClozeQuiz[];

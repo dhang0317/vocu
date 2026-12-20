@@ -32,7 +32,6 @@ export type NavTab = 'home' | 'vocab' | 'history' | 'profile';
 export interface ActiveQuizConfig {
   setId: string;
   questionType: QuestionType;
-  onlyWrongWords?: boolean;
   questionCount?: number;
 }
 

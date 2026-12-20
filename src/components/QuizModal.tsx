@@ -114,7 +114,6 @@ export function QuizModal() {
         logs: practiceLogs,
         quizBank,
         settings,
-        onlyWrongWords: activeQuiz.onlyWrongWords,
       });
       return {
         type: 'word_bank_cloze' as const,
@@ -128,7 +127,6 @@ export function QuizModal() {
         quizBank,
         settings,
         questionCount: 9999,
-        onlyWrongWords: activeQuiz.onlyWrongWords,
         complexity: settings.sentenceComplexity ?? 'all',
       });
       return {
@@ -143,7 +141,6 @@ export function QuizModal() {
         quizBank,
         settings,
         questionCount: 9999,
-        onlyWrongWords: activeQuiz.onlyWrongWords,
         complexity: settings.sentenceComplexity ?? 'all',
       });
       return {

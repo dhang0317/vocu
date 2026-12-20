@@ -665,7 +665,6 @@ export function HomeTab() {
               startQuiz({
                 setId: currentSet.id,
                 questionType: selectedQuestionType,
-                onlyWrongWords: false,
                 questionCount: selectedQuestionType === 'word_bank_cloze' ? 10 : 5,
               });
             }}
