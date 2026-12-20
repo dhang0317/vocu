@@ -386,7 +386,7 @@ export function HomeTab() {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#000000] hover:bg-white/5 border border-white/15 text-xs font-medium text-zinc-200 transition cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5 text-zinc-300" />
-            <span>匯入單字庫（PDF / TXT / CSV）</span>
+            <span>匯入單字庫</span>
           </button>
           <button
             type="button"
@@ -400,7 +400,7 @@ export function HomeTab() {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#000000] hover:bg-white/5 border border-white/15 text-xs font-medium text-zinc-200 transition cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5 text-zinc-300" />
-            <span>匯入題目庫（JSON）</span>
+            <span>匯入題目庫</span>
           </button>
         </div>
 
@@ -652,9 +652,6 @@ export function HomeTab() {
                 </button>
               ))}
             </div>
-            <span className="text-[11px] text-zinc-500">
-              簡單句：短句、常用字；複雜句：長句、子句、進階詞彙
-            </span>
           </div>
         )}
 
@@ -679,11 +676,11 @@ export function HomeTab() {
             }`}
           >
             {isCloudReady ? (
-              <Play className="w-5 h-5 fill-current" />
+              <Play className="w-5 h-5 fill-current shrink-0" />
             ) : (
-              <span className="w-4 h-4 rounded-full border-2 border-zinc-400 border-t-transparent animate-spin" />
+              <span className="w-4 h-4 rounded-full border-2 border-zinc-400 border-t-transparent animate-spin shrink-0" />
             )}
-            <span>
+            <span className="truncate">
               {!isCloudReady
                 ? '雲端題庫同步中...'
                 : !currentSet || !selectedQuestionType
@@ -692,19 +689,7 @@ export function HomeTab() {
                     : !currentSet
                       ? '請先選擇單字集'
                       : '請先選擇題型'
-                  : `開始練習：${currentSet.title}（${
-                      selectedQuestionType === 'word_bank_cloze'
-                        ? '文意選填 10 題'
-                        : selectedQuestionType === 'multiple_choice_cloze'
-                          ? '單句克漏字・無止盡'
-                          : selectedQuestionType === 'zh_to_en_choice'
-                            ? '看中選英・無止盡'
-                            : selectedQuestionType === 'en_to_zh_choice'
-                              ? '看英選中・無止盡'
-                              : selectedQuestionType === 'flashcard'
-                                ? '單字閃卡'
-                                : '文意字彙・無止盡'
-                    }）`}
+                  : `開始練習：${currentSet.title}`}
             </span>
           </button>
         </div>
