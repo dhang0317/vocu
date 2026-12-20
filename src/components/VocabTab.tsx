@@ -897,11 +897,6 @@ export function VocabTab() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {filteredSets.map((set) => {
             const setWords = words.filter((w) => w.setId === set.id);
-            const weakCount = setWords.filter(
-              (w) =>
-                analyzeWordPriority(w, practiceLogs, settings.cooldownThreshold).status ===
-                'weakness'
-            ).length;
             const untestedCount = setWords.filter(
               (w) =>
                 analyzeWordPriority(w, practiceLogs, settings.cooldownThreshold).status ===

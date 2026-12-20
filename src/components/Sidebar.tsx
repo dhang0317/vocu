@@ -14,12 +14,7 @@ const NAV_ITEMS: Array<{
 ];
 
 export function Sidebar() {
-  const { activeTab, setActiveTab, words } = useVocu();
-
-  const weaknessCount = React.useMemo(
-    () => words.filter((w) => w.wrongCount > 0 && w.consecutiveCorrect < 2).length,
-    [words]
-  );
+  const { activeTab, setActiveTab } = useVocu();
 
   return (
     <header className="w-full bg-[#000000]/90 backdrop-blur-md border-b border-white/10 px-4 py-3 select-none sticky top-0 z-30">
