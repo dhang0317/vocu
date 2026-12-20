@@ -798,17 +798,17 @@ export function QuizModal() {
                         {part}
                         {pIdx < parts.length - 1 && (
                           <span
-                            className={`inline-block mx-1.5 px-4 py-0.5 rounded-lg bg-[#000000] border font-mono font-bold ${
+                            className={`inline-block align-baseline mx-1.5 px-1.5 min-w-[4.5em] text-center border-b-2 font-bold leading-tight transition-colors ${
                               !isAnswered
-                                ? 'border-white/25 text-zinc-200'
+                                ? 'border-white/50 text-zinc-200'
                                 : isCorrect
                                   ? 'border-[#52B788] text-[#52B788]'
                                   : 'border-[#F472B6] text-[#F472B6]'
                             }`}
                           >
                             {chosenLabel
-                              ? q.options.find((o) => o.label === chosenLabel)?.term || '________'
-                              : '________'}
+                              ? q.options.find((o) => o.label === chosenLabel)?.term || '\u00A0'
+                              : '\u00A0'}
                           </span>
                         )}
                       </React.Fragment>
