@@ -273,14 +273,27 @@ export function buildMultipleChoiceQuizSession(params: {
       setWords.find((w) => String(w.term || '').trim().toLowerCase() === answerKey) ||
       wordByTerm.get(answerKey);
 
+    const isSingleWordAnswer = !/\s/.test(answerTerm);
+    const hasDictPlaceholder = (s: string) =>
+      /\b(?:sb|sth|sb's|one's|someone|something)\b/i.test(s) ||
+      /[~/()\[\]…=]/.test(s) ||
+      /\.{2,}/.test(s);
+    const isValidClozeDistractor = (rawTerm: string) => {
+      const t = rawTerm.trim();
+      if (!t || t.toLowerCase() === answerKey) return false;
+      if (hasDictPlaceholder(t)) return false;
+      if (isSingleWordAnswer && /\s/.test(t)) return false;
+      return true;
+    };
+
     const sameSetPool = words.filter(
-      (w) => w.setId === q.setId && String(w.term || '').trim() && String(w.term).trim().toLowerCase() !== answerKey
+      (w) => w.setId === q.setId && isValidClozeDistractor(String(w.term || ''))
     );
     const samePosPool = targetWord?.pos
       ? sameSetPool.filter((w) => w.pos === targetWord.pos)
       : [];
-    const fallbackPool = words.filter(
-      (w) => String(w.term || '').trim() && String(w.term).trim().toLowerCase() !== answerKey
+    const fallbackPool = words.filter((w) =>
+      isValidClozeDistractor(String(w.term || ''))
     );
 
     const ordered = [...shuffleArr(samePosPool), ...shuffleArr(sameSetPool), ...shuffleArr(fallbackPool)];
