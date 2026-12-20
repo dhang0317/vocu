@@ -938,17 +938,11 @@ export function VocabTab() {
 
                 <div className="mt-5 pt-4 border-t border-white/10 flex items-center justify-between">
                   <div className="flex items-center gap-2 text-xs">
-                    {weakCount > 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#F472B6]/15 text-[#F472B6] font-medium">
-                        {weakCount} 弱點優先
-                      </span>
-                    )}
-                    {untestedCount > 0 && (
+                    {untestedCount > 0 ? (
                       <span className="px-2 py-0.5 rounded-full bg-white/10 text-zinc-300 font-medium">
                         {untestedCount} 未測驗
                       </span>
-                    )}
-                    {weakCount === 0 && untestedCount === 0 && (
+                    ) : (
                       <span className="text-zinc-500">進度良好</span>
                     )}
                   </div>

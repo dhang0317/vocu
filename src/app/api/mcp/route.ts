@@ -815,10 +815,6 @@ export async function POST(req: NextRequest) {
                       type: 'string',
                       description: '選填：標籤顏色 Hex（介面已改為極簡黑白，預設 #FFFFFF）',
                     },
-                    icon: {
-                      type: 'string',
-                      description: '選填：圖示 (book, graduation-cap, briefcase, bookmark, plane, credit-card)',
-                    },
                     allowDuplicate: {
                       type: 'boolean',
                       description: '選填：是否允許建立同名單字集，預設 false（若已有同名單字集會直接回傳既有 setId）',
@@ -830,7 +826,7 @@ export async function POST(req: NextRequest) {
               {
                 name: 'update_word_set',
                 description:
-                  '修改現有 Vocu 單字集的名稱（title）、顏色（color）、圖示（icon）或是否收納至分界線之下（belowDivider），完整保留底下所有單字、題目與作答紀錄。',
+                  '修改現有 Vocu 單字集的名稱（title）、顏色（color）或是否收納至分界線之下（belowDivider），完整保留底下所有單字、題目與作答紀錄。',
                 inputSchema: {
                   type: 'object',
                   properties: {
@@ -840,11 +836,6 @@ export async function POST(req: NextRequest) {
                     },
                     title: { type: 'string', description: '選填：新的單字集名稱' },
                     color: { type: 'string', description: '選填：新的標籤顏色 Hex' },
-                    icon: {
-                      type: 'string',
-                      enum: ['book', 'graduation-cap', 'briefcase', 'bookmark', 'plane', 'credit-card'],
-                      description: '選填：新的圖示',
-                    },
                     belowDivider: {
                       type: 'boolean',
                       description: '選填：true = 移至分界線之下（收納）；false = 移至分界線之上（置頂常用）',

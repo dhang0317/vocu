@@ -49,12 +49,7 @@ export function WeightStatusBadge({
   compact?: boolean;
 }) {
   if (status === 'weakness') {
-    return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#F472B6]/15 text-[#F472B6] border border-[#F472B6]/30">
-        <AlertTriangle className="w-3 h-3 shrink-0" />
-        <span>弱點優先</span>
-      </span>
-    );
+    return null;
   }
   if (status === 'untested') {
     return (
