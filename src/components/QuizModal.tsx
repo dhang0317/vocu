@@ -979,9 +979,9 @@ export function QuizModal() {
                   })}
                 </div>
 
-                {/* 單題模式底部導覽：上一題 / 下一題 */}
+                {/* 單題模式底部導覽：上一題 / 下一題（固定於畫面底部，長題目也看得到） */}
                 {mcViewMode === 'single' && (mcCurrentIndex > 0 || (isAllVisibleAnswered && !isLastQuestion)) && (
-                  <div className="flex items-center gap-3">
+                  <div className="sticky bottom-0 z-20 -mx-4 px-4 pt-3 pb-4 bg-[#000000]/90 backdrop-blur-md border-t border-white/10 flex items-center gap-3">
                     {mcCurrentIndex > 0 && (
                       <button
                         type="button"
