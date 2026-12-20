@@ -891,22 +891,54 @@ export function QuizModal() {
                           </span>
                         )}
                       </div>
-                      {q.explanation ? (
-                        <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">{q.explanation}</p>
-                      ) : (
-                        <p className="text-xs text-zinc-300 leading-relaxed">
-                          {q.options
-                            .map((o) => {
-                              const matched = words.find(
-                                (w) => w.term.trim().toLowerCase() === o.term.trim().toLowerCase()
-                              );
-                              return matched?.definition
-                                ? `${o.term}（${matched.pos ? `${matched.pos} ` : ''}${matched.definition}）`
-                                : o.term;
-                            })
-                            .join('；')}
-                        </p>
-                      )}
+                      {(() => {
+                        const rawExp = (q.explanation || '').trim();
+                        const cleanedExp = rawExp
+                          .replace(
+                            /[\s\n|｜—－]*((?:各?選項(?:解析|釋義|說明)|其他選項|干擾項|本題考點|解題關鍵|考點解析)\s*[：:][\s\S]*)$/u,
+                            ''
+                          )
+                          .replace(/[\s\n]*[（(]A[）)][\s\S]*$/u, '')
+                          .trim();
+
+                        const optionGlosses = q.options.map((o) => {
+                          const matched = words.find(
+                            (w) => w.term.trim().toLowerCase() === o.term.trim().toLowerCase()
+                          );
+                          return {
+                            label: o.label,
+                            term: o.term,
+                            pos: matched?.pos || '',
+                            definition: matched?.definition || '',
+                            isCorrectOpt: o.label === q.correctLabel,
+                          };
+                        });
+
+                        return (
+                          <div className="space-y-2">
+                            {cleanedExp && (
+                              <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
+                                {cleanedExp}
+                              </p>
+                            )}
+                            <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                              選項釋義：
+                              {optionGlosses.map((g, idx) => (
+                                <span
+                                  key={g.label}
+                                  className={g.isCorrectOpt ? 'text-[#52B788] font-medium' : ''}
+                                >
+                                  {idx > 0 ? '；' : ''}
+                                  {g.label}. {g.term}
+                                  {g.definition
+                                    ? `（${g.pos ? `${g.pos} ` : ''}${g.definition}）`
+                                    : ''}
+                                </span>
+                              ))}
+                            </p>
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
                       {mcViewMode === 'double' && (qIdx > 0 || (isAnswered && hasMoreQuestions)) && (
