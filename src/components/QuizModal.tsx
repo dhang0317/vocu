@@ -24,6 +24,7 @@ import { generateLetterHintMask, checkLetterHintAnswer, isNearMissSpelling } fro
 import { WeightStatusBadge } from './SetIcon';
 import { TranslationChoiceQuiz } from './TranslationChoiceQuiz';
 import { FlashcardQuiz } from './FlashcardQuiz';
+import { cleanSentenceTranslation } from '@/lib/textUtils';
 
 export function QuizModal() {
   const {
@@ -892,14 +893,7 @@ export function QuizModal() {
                         )}
                       </div>
                       {(() => {
-                        const rawExp = (q.explanation || '').trim();
-                        const cleanedExp = rawExp
-                          .replace(
-                            /[\s\n|｜—－]*((?:各?選項(?:解析|釋義|說明)|其他選項|干擾項|本題考點|解題關鍵|考點解析)\s*[：:][\s\S]*)$/u,
-                            ''
-                          )
-                          .replace(/[\s\n]*[（(]A[）)][\s\S]*$/u, '')
-                          .trim();
+                        const cleanedExp = cleanSentenceTranslation(q.explanation || '');
 
                         const optionGlosses = q.options.map((o) => {
                           const matched = words.find(

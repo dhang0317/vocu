@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, Shuffle, Volume2 } from 'lucide-react';
 import { QuizItem, WordItem } from '@/types/vocu';
+import { cleanSentenceTranslation } from '@/lib/textUtils';
 
 const shuffle = <T,>(arr: T[]) => [...arr].sort(() => Math.random() - 0.5);
 
@@ -35,21 +36,8 @@ export function FlashcardQuiz({
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
 
-  // 從題庫解析中只擷取純例句翻譯，移除選擇題的「選項解析」等測驗用內容
-  const cleanFlashcardTranslation = (raw: string): string => {
-    if (!raw) return '';
-    let text = raw.trim();
-    // 截斷選擇題選項解析、考點說明等與單字卡無關的區塊
-    text = text.replace(
-      /[\s\n|｜—－]*((?:各?選項(?:解析|說明)|其他選項|干擾項|本題考點|解題關鍵|考點解析|解析)\s*[：:][\s\S]*)$/u,
-      ''
-    );
-    // 若殘留 (A) ... (B) ... 類型的選項列舉也一併截斷
-    text = text.replace(/[\s\n]*[（(]A[）)][\s\S]*$/u, '');
-    // 移除開頭的「整句翻譯：」「翻譯：」「中譯：」等標籤，讓單字卡畫面更乾淨
-    text = text.replace(/^(?:整句翻譯|句子翻譯|中文翻譯|中譯|翻譯|句意)\s*[：:]\s*/u, '');
-    return text.trim();
-  };
+  const cleanFlashcardTranslation = (raw: string): string =>
+    cleanSentenceTranslation(raw, { stripPrefix: true });
 
   // 為每個單字從題庫找出對應例句與純中文翻譯（優先使用無選項干擾的 letter_hint_cloze）
   const exampleByWord = useMemo(() => {
