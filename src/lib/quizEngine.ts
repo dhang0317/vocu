@@ -259,7 +259,124 @@ export function buildMultipleChoiceQuizSession(params: {
   const wordById = new Map(words.map((w) => [w.id, w]));
   const wordByTerm = new Map(words.map((w) => [String(w.term || '').trim().toLowerCase(), w]));
   const LABELS: Array<'A' | 'B' | 'C' | 'D'> = ['A', 'B', 'C', 'D'];
-  const shuffleArr = <T,>(arr: T[]) => [...arr].sort(() => Math.random() - 0.5);
+  const shuffleArr = <T,>(arr: T[]) => {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  };
+
+  const hasDictPlaceholder = (s: string) =>
+    /\b(?:sb|sth|sb's|one's|someone|something)\b/i.test(s) ||
+    /[~/()\[\]…=]/.test(s) ||
+    /\.{2,}/.test(s);
+
+  const normalizePosTags = (rawPos?: string): string[] => {
+    if (!rawPos) return [];
+    const seenTags = new Set<string>();
+    const parts = rawPos
+      .toLowerCase()
+      .split(/[,/;、\s]+/)
+      .map((p) => p.replace(/\.+$/g, '').trim())
+      .filter(Boolean);
+    for (const p of parts) {
+      if (p === 'n' || p === 'noun' || p === 'cn' || p === 'un') seenTags.add('n');
+      else if (p === 'v' || p === 'vt' || p === 'vi' || p === 'verb' || p === 'aux') seenTags.add('v');
+      else if (p === 'a' || p === 'adj' || p === 'adjective') seenTags.add('adj');
+      else if (p === 'adv' || p === 'ad' || p === 'adverb') seenTags.add('adv');
+      else if (p === 'prep' || p === 'preposition') seenTags.add('prep');
+      else if (p === 'conj' || p === 'conjunction') seenTags.add('conj');
+      else if (p === 'pron' || p === 'pronoun') seenTags.add('pron');
+      else if (p === 'phr' || p === 'phrase' || p === 'idiom') seenTags.add('phr');
+      else seenTags.add(p);
+    }
+    return Array.from(seenTags);
+  };
+
+  // Pre-index valid distractor candidates once instead of rescanning & sorting for every question
+  interface DistractorEntry {
+    term: string;
+    key: string;
+    setId: string;
+    isSingle: boolean;
+    posTags: string[];
+  }
+  const allSingle: DistractorEntry[] = [];
+  const allAny: DistractorEntry[] = [];
+  const singleBySet = new Map<string, DistractorEntry[]>();
+  const anyBySet = new Map<string, DistractorEntry[]>();
+  const singleByPos = new Map<string, DistractorEntry[]>();
+  const anyByPos = new Map<string, DistractorEntry[]>();
+  const singleBySetPos = new Map<string, DistractorEntry[]>();
+  const anyBySetPos = new Map<string, DistractorEntry[]>();
+
+  const pushToMap = (map: Map<string, DistractorEntry[]>, key: string, entry: DistractorEntry) => {
+    let arr = map.get(key);
+    if (!arr) {
+      arr = [];
+      map.set(key, arr);
+    }
+    arr.push(entry);
+  };
+
+  for (const w of words) {
+    const term = String(w.term || '').trim();
+    if (!term || hasDictPlaceholder(term)) continue;
+    const isSingle = !/\s/.test(term);
+    const posTags = normalizePosTags(w.pos);
+    const entry: DistractorEntry = { term, key: term.toLowerCase(), setId: w.setId, isSingle, posTags };
+    allAny.push(entry);
+    pushToMap(anyBySet, entry.setId, entry);
+    if (isSingle) {
+      allSingle.push(entry);
+      pushToMap(singleBySet, entry.setId, entry);
+    }
+    for (const tag of posTags) {
+      pushToMap(anyByPos, tag, entry);
+      pushToMap(anyBySetPos, `${entry.setId}|${tag}`, entry);
+      if (isSingle) {
+        pushToMap(singleByPos, tag, entry);
+        pushToMap(singleBySetPos, `${entry.setId}|${tag}`, entry);
+      }
+    }
+  }
+
+  const pickFromPool = (pool: DistractorEntry[] | undefined, seen: Set<string>, out: string[]) => {
+    if (!pool || pool.length === 0 || out.length >= 3) return;
+    const len = pool.length;
+    if (len <= 12) {
+      const start = Math.floor(Math.random() * len);
+      for (let i = 0; i < len && out.length < 3; i++) {
+        const entry = pool[(start + i) % len];
+        if (!seen.has(entry.key)) {
+          seen.add(entry.key);
+          out.push(entry.term);
+        }
+      }
+      return;
+    }
+    // Fast random probing for larger pools
+    const maxTries = 24;
+    for (let i = 0; i < maxTries && out.length < 3; i++) {
+      const entry = pool[Math.floor(Math.random() * len)];
+      if (!seen.has(entry.key)) {
+        seen.add(entry.key);
+        out.push(entry.term);
+      }
+    }
+    if (out.length < 3) {
+      const start = Math.floor(Math.random() * len);
+      for (let i = 0; i < len && out.length < 3; i++) {
+        const entry = pool[(start + i) % len];
+        if (!seen.has(entry.key)) {
+          seen.add(entry.key);
+          out.push(entry.term);
+        }
+      }
+    }
+  };
 
   const buildDynamicOptions = (q: MultipleChoiceClozeQuiz): MultipleChoiceClozeQuiz | null => {
     const answerTerm = String(q.targetTerm || '').trim();
@@ -267,77 +384,37 @@ export function buildMultipleChoiceQuizSession(params: {
     const answerKey = answerTerm.toLowerCase();
     const targetWord =
       (q.wordId ? wordById.get(q.wordId) : undefined) ||
-      setWords.find((w) => String(w.term || '').trim().toLowerCase() === answerKey) ||
       wordByTerm.get(answerKey);
 
-    const isSingleWordAnswer = !/\s/.test(answerTerm);
-    const hasDictPlaceholder = (s: string) =>
-      /\b(?:sb|sth|sb's|one's|someone|something)\b/i.test(s) ||
-      /[~/()\[\]…=]/.test(s) ||
-      /\.{2,}/.test(s);
-    const isValidClozeDistractor = (rawTerm: string) => {
-      const t = rawTerm.trim();
-      if (!t || t.toLowerCase() === answerKey) return false;
-      if (hasDictPlaceholder(t)) return false;
-      if (isSingleWordAnswer && /\s/.test(t)) return false;
-      return true;
-    };
-
-    const normalizePosTags = (rawPos?: string): Set<string> => {
-      const tags = new Set<string>();
-      if (!rawPos) return tags;
-      const parts = rawPos.toLowerCase().split(/[,/;、\s]+/).map((p) => p.replace(/\.+$/g, '').trim()).filter(Boolean);
-      for (const p of parts) {
-        if (p === 'n' || p === 'noun' || p === 'cn' || p === 'un') tags.add('n');
-        else if (p === 'v' || p === 'vt' || p === 'vi' || p === 'verb' || p === 'aux') tags.add('v');
-        else if (p === 'a' || p === 'adj' || p === 'adjective') tags.add('adj');
-        else if (p === 'adv' || p === 'ad' || p === 'adverb') tags.add('adv');
-        else if (p === 'prep' || p === 'preposition') tags.add('prep');
-        else if (p === 'conj' || p === 'conjunction') tags.add('conj');
-        else if (p === 'pron' || p === 'pronoun') tags.add('pron');
-        else if (p === 'phr' || p === 'phrase' || p === 'idiom') tags.add('phr');
-        else tags.add(p);
-      }
-      return tags;
-    };
-    const targetPosTags = normalizePosTags(targetWord?.pos);
-    const hasMatchingPos = (rawPos?: string) => {
-      if (targetPosTags.size === 0) return false;
-      const candidateTags = normalizePosTags(rawPos);
-      for (const tag of candidateTags) {
-        if (targetPosTags.has(tag)) return true;
-      }
-      return false;
-    };
-
-    const sameSetPool = words.filter(
-      (w) => w.setId === q.setId && isValidClozeDistractor(String(w.term || ''))
-    );
-    const fallbackPool = words.filter((w) =>
-      isValidClozeDistractor(String(w.term || ''))
-    );
-    const sameSetSamePosPool = targetPosTags.size > 0
-      ? sameSetPool.filter((w) => hasMatchingPos(w.pos))
-      : [];
-    const globalSamePosPool = targetPosTags.size > 0
-      ? fallbackPool.filter((w) => w.setId !== q.setId && hasMatchingPos(w.pos))
-      : [];
-
-    const ordered = [
-      ...shuffleArr(sameSetSamePosPool),
-      ...shuffleArr(globalSamePosPool),
-      ...shuffleArr(sameSetPool),
-      ...shuffleArr(fallbackPool),
-    ];
+    const isSingle = !/\s/.test(answerTerm);
+    const targetTags = normalizePosTags(targetWord?.pos);
     const seen = new Set<string>([answerKey]);
     const distractors: string[] = [];
-    for (const w of ordered) {
-      const t = String(w.term || '').trim();
-      const k = t.toLowerCase();
-      if (!t || seen.has(k)) continue;
-      seen.add(k);
-      distractors.push(t);
-      if (distractors.length === 3) break;
+
+    const bySetPosMap = isSingle ? singleBySetPos : anyBySetPos;
+    const byPosMap = isSingle ? singleByPos : anyByPos;
+    const bySetMap = isSingle ? singleBySet : anyBySet;
+    const fallbackAll = isSingle ? allSingle : allAny;
+
+    // 1. Same set + same POS
+    for (const tag of targetTags) {
+      pickFromPool(bySetPosMap.get(`${q.setId}|${tag}`), seen, distractors);
+      if (distractors.length >= 3) break;
+    }
+    // 2. Global + same POS
+    if (distractors.length < 3) {
+      for (const tag of targetTags) {
+        pickFromPool(byPosMap.get(tag), seen, distractors);
+        if (distractors.length >= 3) break;
+      }
+    }
+    // 3. Same set fallback
+    if (distractors.length < 3) {
+      pickFromPool(bySetMap.get(q.setId), seen, distractors);
+    }
+    // 4. Global fallback
+    if (distractors.length < 3) {
+      pickFromPool(fallbackAll, seen, distractors);
     }
 
     if (distractors.length < 3) {
