@@ -114,6 +114,47 @@ export function FlashcardQuiz({
     return () => window.clearInterval(timer);
   }, [autoPlay, deck.length]);
 
+  // 自動播放期間請求 Screen Wake Lock，盡可能保持螢幕恆亮
+  useEffect(() => {
+    if (!autoPlay || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
+    let sentinel: WakeLockSentinel | null = null;
+    let cancelled = false;
+
+    const requestLock = async () => {
+      try {
+        const nav = navigator as Navigator & {
+          wakeLock?: { request: (type: 'screen') => Promise<WakeLockSentinel> };
+        };
+        if (!nav.wakeLock) return;
+        const lock = await nav.wakeLock.request('screen');
+        if (cancelled) {
+          lock.release().catch(() => {});
+          return;
+        }
+        sentinel = lock;
+      } catch {
+        // Ignore wake lock errors (e.g., strict OS battery saver or unsupported browser)
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        requestLock();
+      }
+    };
+
+    requestLock();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (sentinel) {
+        sentinel.release().catch(() => {});
+        sentinel = null;
+      }
+    };
+  }, [autoPlay]);
+
   const speak = (text: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
