@@ -239,14 +239,14 @@ export function FlashcardQuiz({
             <button
               type="button"
               onClick={() => setAlwaysShowZh((on) => !on)}
-              title={alwaysShowZh ? '恢復預設翻卡模式' : '所有單字卡直接顯示中文與例句'}
+              title={alwaysShowZh ? '隱藏中文（恢復預設翻卡模式）' : '所有單字卡直接顯示中文與例句'}
               className={`inline-flex items-center px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer transition ${
                 alwaysShowZh
                   ? 'bg-white text-[#1a1a1c] border-white hover:bg-zinc-200 font-bold'
                   : 'hover:bg-white/10 text-zinc-400 hover:text-white border-white/10'
               }`}
             >
-              <span>{alwaysShowZh ? '全顯中文' : '顯示中文'}</span>
+              <span>{alwaysShowZh ? '隱藏中文' : '全顯中文'}</span>
             </button>
             <button
               type="button"
