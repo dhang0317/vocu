@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X, Shuffle, Volume2, Play, Pause } from 'lucide-react';
 import { QuizItem, WordItem } from '@/types/vocu';
 import { cleanSentenceTranslation } from '@/lib/textUtils';
@@ -86,33 +86,67 @@ export function FlashcardQuiz({
     setIndex((i) => (i + 1 >= deck.length ? 0 : i + 1));
   };
 
+  const autoTimerRef = useRef<number | null>(null);
+
+  const scheduleAutoAdvance = useCallback(
+    (delayMs: number) => {
+      if (autoTimerRef.current !== null) {
+        window.clearTimeout(autoTimerRef.current);
+        autoTimerRef.current = null;
+      }
+      if (!autoPlay || deck.length === 0) return;
+      autoTimerRef.current = window.setTimeout(() => {
+        setFlipped(false);
+        setIndex((i) => (i + 1 >= deck.length ? 0 : i + 1));
+        scheduleAutoAdvance(1000);
+      }, delayMs);
+    },
+    [autoPlay, deck.length]
+  );
+
+  const pauseAutoBriefly = useCallback(() => {
+    if (!autoPlay || deck.length === 0) return;
+    scheduleAutoAdvance(2000);
+  }, [autoPlay, deck.length, scheduleAutoAdvance]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
+        pauseAutoBriefly();
         setFlipped((f) => !f);
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
+        pauseAutoBriefly();
         setFlipped(false);
         setIndex((i) => (i > 0 ? i - 1 : i));
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
+        pauseAutoBriefly();
         setFlipped(false);
         setIndex((i) => (deck.length > 0 ? (i + 1 >= deck.length ? 0 : i + 1) : 0));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [deck.length]);
+  }, [deck.length, pauseAutoBriefly]);
 
   useEffect(() => {
-    if (!autoPlay || deck.length === 0) return;
-    const timer = window.setInterval(() => {
-      setFlipped(false);
-      setIndex((i) => (i + 1 >= deck.length ? 0 : i + 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [autoPlay, deck.length]);
+    if (!autoPlay || deck.length === 0) {
+      if (autoTimerRef.current !== null) {
+        window.clearTimeout(autoTimerRef.current);
+        autoTimerRef.current = null;
+      }
+      return;
+    }
+    scheduleAutoAdvance(1000);
+    return () => {
+      if (autoTimerRef.current !== null) {
+        window.clearTimeout(autoTimerRef.current);
+        autoTimerRef.current = null;
+      }
+    };
+  }, [autoPlay, deck.length, scheduleAutoAdvance]);
 
   // 自動播放期間請求 Screen Wake Lock，盡可能保持螢幕恆亮
   useEffect(() => {
@@ -188,7 +222,12 @@ export function FlashcardQuiz({
   const example = exampleByWord.get(word.term.trim().toLowerCase());
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#000000] overflow-y-auto pt-4 sm:pt-6 px-4 pb-10 flex flex-col">
+    <div
+      onPointerDown={pauseAutoBriefly}
+      onTouchStart={pauseAutoBriefly}
+      onWheel={pauseAutoBriefly}
+      className="fixed inset-0 z-50 bg-[#000000] overflow-y-auto pt-4 sm:pt-6 px-4 pb-10 flex flex-col"
+    >
       <div className="w-full max-w-[760px] mx-auto flex-1 flex flex-col justify-between gap-5">
         {/* Top Bar */}
         <div className="flex items-center justify-between gap-3">
