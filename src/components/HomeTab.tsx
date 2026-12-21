@@ -350,7 +350,7 @@ export function HomeTab() {
 
   if (wordSets.length === 0) {
     return (
-      <div className="bg-[#000000] border border-white/10 rounded-2xl p-10 text-center max-w-xl mx-auto my-12">
+      <div className="bg-[#1a1a1c] border border-white/10 rounded-2xl p-10 text-center max-w-xl mx-auto my-12">
         <div className="w-14 h-14 rounded-2xl bg-white/10 text-zinc-300 flex items-center justify-center mx-auto mb-4">
           <Plus className="w-7 h-7" />
         </div>
@@ -360,7 +360,7 @@ export function HomeTab() {
         </p>
         <button
           onClick={() => setActiveTab('vocab')}
-          className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white text-[#000000] font-semibold text-sm hover:brightness-105 transition cursor-pointer"
+          className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white text-[#1a1a1c] font-semibold text-sm hover:brightness-105 transition cursor-pointer"
         >
           <span>前往新增單字集</span>
           <ArrowRight className="w-4 h-4" />
@@ -372,7 +372,7 @@ export function HomeTab() {
   return (
     <div className="h-full min-h-0 flex flex-col">
       {/* 3. 快速開始區 */}
-      <section className="flex-1 min-h-0 flex flex-col justify-between gap-4 bg-[#000000] border border-white/10 rounded-2xl p-4 sm:p-6">
+      <section className="flex-1 min-h-0 flex flex-col justify-between gap-4 bg-[#1a1a1c] border border-white/10 rounded-2xl p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
@@ -383,7 +383,7 @@ export function HomeTab() {
               setImportFeedback(null);
               setIsImportOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#000000] hover:bg-white/5 border border-white/15 text-xs font-medium text-zinc-200 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1a1a1c] hover:bg-white/5 border border-white/15 text-xs font-medium text-zinc-200 transition cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5 text-zinc-300" />
             <span>匯入單字庫</span>
@@ -397,7 +397,7 @@ export function HomeTab() {
               setImportFeedback(null);
               setIsImportOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#000000] hover:bg-white/5 border border-white/15 text-xs font-medium text-zinc-200 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1a1a1c] hover:bg-white/5 border border-white/15 text-xs font-medium text-zinc-200 transition cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5 text-zinc-300" />
             <span>匯入題目庫</span>
@@ -454,18 +454,18 @@ export function HomeTab() {
                 }}
                 className={`text-left p-3.5 sm:p-4 rounded-2xl border transition-all cursor-pointer relative select-none ${
                   isDragging
-                    ? 'opacity-40 scale-[0.98] border-white/40 bg-[#000000]'
+                    ? 'opacity-40 scale-[0.98] border-white/40 bg-[#1a1a1c]'
                     : isDragOver
                       ? 'bg-white/[0.06] border-white border-dashed ring-2 ring-white/40'
                       : isSelected
-                        ? 'bg-[#000000] border-white ring-1 ring-white/30'
-                        : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
+                        ? 'bg-[#1a1a1c] border-white ring-1 ring-white/30'
+                        : 'bg-[#1a1a1c]/60 border-white/10 hover:border-white/25'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <div
                     className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                      isSelected ? 'bg-white text-[#000000]' : 'bg-white/10 text-white'
+                      isSelected ? 'bg-white text-[#1a1a1c]' : 'bg-white/10 text-white'
                     }`}
                   >
                     <SetIcon icon={set.icon} className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
@@ -485,7 +485,7 @@ export function HomeTab() {
                       onPointerCancel={handleDragPointerEnd}
                       title="按住拖曳調整順序"
                       aria-label="按住拖曳調整順序"
-                      className="p-1.5 rounded-lg bg-[#000000] border border-white/10 hover:border-white/40 text-zinc-400 hover:text-white transition cursor-grab active:cursor-grabbing touch-none"
+                      className="p-1.5 rounded-lg bg-[#1a1a1c] border border-white/10 hover:border-white/40 text-zinc-400 hover:text-white transition cursor-grab active:cursor-grabbing touch-none"
                     >
                       <GripVertical className="w-3.5 h-3.5" />
                     </button>
@@ -496,7 +496,7 @@ export function HomeTab() {
                         updateWordSet(set.id, { belowDivider: !isBelow });
                       }}
                       title={isBelow ? '移至分界線之上' : '移至分界線之下'}
-                      className="p-1.5 rounded-lg bg-[#000000] border border-white/10 hover:border-white/40 text-zinc-400 hover:text-white transition cursor-pointer"
+                      className="p-1.5 rounded-lg bg-[#1a1a1c] border border-white/10 hover:border-white/40 text-zinc-400 hover:text-white transition cursor-pointer"
                     >
                       {isBelow ? (
                         <ChevronUp className="w-3.5 h-3.5" />
@@ -605,13 +605,13 @@ export function HomeTab() {
                   onClick={() => setSelectedQuestionType(type)}
                   className={`p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
                     active
-                      ? 'bg-[#000000] border-white ring-1 ring-white/30'
-                      : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
+                      ? 'bg-[#1a1a1c] border-white ring-1 ring-white/30'
+                      : 'bg-[#1a1a1c]/60 border-white/10 hover:border-white/25'
                   }`}
                 >
                   <div
                     className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                      active ? 'bg-white text-[#000000]' : 'bg-white/5 text-zinc-400'
+                      active ? 'bg-white text-[#1a1a1c]' : 'bg-white/5 text-zinc-400'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -631,7 +631,7 @@ export function HomeTab() {
           selectedQuestionType === 'multiple_choice_cloze') && (
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-xs font-semibold text-zinc-400">句子複雜度</span>
-            <div className="inline-flex items-center rounded-full border border-white/15 bg-[#000000] p-0.5 text-xs font-semibold">
+            <div className="inline-flex items-center rounded-full border border-white/15 bg-[#1a1a1c] p-0.5 text-xs font-semibold">
               {([
                 ['all', '全部'],
                 ['simple', '簡單句'],
@@ -644,7 +644,7 @@ export function HomeTab() {
                   onClick={() => updateSettings({ sentenceComplexity: key })}
                   className={`px-4 py-1.5 rounded-full transition cursor-pointer ${
                     (settings.sentenceComplexity ?? 'all') === key
-                      ? 'bg-white text-[#000000]'
+                      ? 'bg-white text-[#1a1a1c]'
                       : 'text-zinc-400 hover:text-white'
                   }`}
                 >
@@ -656,7 +656,7 @@ export function HomeTab() {
         )}
 
         {/* 底部固定主按鈕「▶ 開始練習」 */}
-        <div className="sticky bottom-0 z-20 -mx-5 sm:-mx-8 px-5 sm:px-8 pt-3 pb-4 bg-[#000000]/90 backdrop-blur-md border-t border-white/10">
+        <div className="sticky bottom-0 z-20 -mx-5 sm:-mx-8 px-5 sm:px-8 pt-3 pb-4 bg-[#1a1a1c]/90 backdrop-blur-md border-t border-white/10">
           <button
             id="start-practice-main-btn"
             disabled={!isCloudReady || !currentSet || !selectedQuestionType}
@@ -670,8 +670,8 @@ export function HomeTab() {
             }}
             className={`w-full py-4 px-6 rounded-2xl font-bold text-base shadow-lg shadow-white/5 flex items-center justify-center gap-2.5 transition-all ${
               isCloudReady && currentSet && selectedQuestionType
-                ? 'bg-white hover:bg-zinc-200 active:scale-[0.995] text-[#000000] cursor-pointer'
-                : 'bg-[#000000] border border-white/15 text-zinc-400 cursor-not-allowed'
+                ? 'bg-white hover:bg-zinc-200 active:scale-[0.995] text-[#1a1a1c] cursor-pointer'
+                : 'bg-[#1a1a1c] border border-white/15 text-zinc-400 cursor-not-allowed'
             }`}
           >
             {isCloudReady ? (
@@ -696,7 +696,7 @@ export function HomeTab() {
 
       {isImportOpen && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#000000] border border-white/15 rounded-2xl max-w-lg w-full p-6 space-y-4">
+          <div className="bg-[#1a1a1c] border border-white/15 rounded-2xl max-w-lg w-full p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-white">
                 {importMode === 'words' ? '匯入單字庫' : '匯入題目庫'}
@@ -715,7 +715,7 @@ export function HomeTab() {
               <select
                 value={importTargetSetId}
                 onChange={(e) => setImportTargetSetId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#000000] border border-white/15 text-xs text-white focus:outline-none focus:border-white/50"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#1a1a1c] border border-white/15 text-xs text-white focus:outline-none focus:border-white/50"
               >
                 {wordSets.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -730,7 +730,7 @@ export function HomeTab() {
                   value={newSetName}
                   onChange={(e) => setNewSetName(e.target.value)}
                   placeholder="輸入新單字集名稱（例如：高三模擬考單字）"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#000000] border border-white/15 text-xs text-white focus:outline-none focus:border-white/50"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#1a1a1c] border border-white/15 text-xs text-white focus:outline-none focus:border-white/50"
                 />
               )}
             </div>
@@ -772,14 +772,14 @@ export function HomeTab() {
                 value={importText}
                 onChange={(e) => setImportText(e.target.value)}
                 placeholder={`meticulous | adj. | 一絲不苟的；極為謹慎的\nmake ends meet | phr. | 使收支相抵；勉強維持生計\nbreakthrough | n. | 重大突破`}
-                className="w-full p-3.5 rounded-xl bg-[#000000] border border-white/15 text-xs font-mono text-white focus:outline-none focus:border-white/50"
+                className="w-full p-3.5 rounded-xl bg-[#1a1a1c] border border-white/15 text-xs font-mono text-white focus:outline-none focus:border-white/50"
               />
               {importFeedback && (
                 <p className="text-xs text-zinc-300 font-medium">{importFeedback}</p>
               )}
               {importRejections.length > 0 && (
-                <div className="rounded-xl border border-[#F472B6]/40 bg-[#F472B6]/5 p-3 space-y-1.5">
-                  <p className="text-xs font-bold text-[#F472B6]">
+                <div className="rounded-xl border border-[#C46D5E]/40 bg-[#C46D5E]/5 p-3 space-y-1.5">
+                  <p className="text-xs font-bold text-[#C46D5E]">
                     拒絕原因（共 {importRejections.length} 題）
                   </p>
                   <ul className="max-h-40 overflow-y-auto space-y-1 text-xs text-zinc-300 list-disc pl-4">
@@ -793,13 +793,13 @@ export function HomeTab() {
                 <button
                   type="button"
                   onClick={() => setIsImportOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-[#000000] text-xs text-zinc-400 hover:text-white cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[#1a1a1c] text-xs text-zinc-400 hover:text-white cursor-pointer"
                 >
                   取消
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-white text-[#000000] text-xs font-bold hover:bg-zinc-200 cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-white text-[#1a1a1c] text-xs font-bold hover:bg-zinc-200 cursor-pointer"
                 >
                   確認匯入
                 </button>

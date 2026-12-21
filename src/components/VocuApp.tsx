@@ -30,7 +30,7 @@ function VocuShell() {
   }, []);
 
   return (
-    <div className="h-[100dvh] w-full bg-[#000000] text-zinc-100 flex flex-col overflow-hidden overscroll-none">
+    <div className="h-[100dvh] w-full bg-[#1a1a1c] text-zinc-100 flex flex-col overflow-hidden overscroll-none">
       {/* Top Centered Navigation Bar */}
       <Sidebar />
 
@@ -66,15 +66,15 @@ class VocuErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#000000] text-zinc-100 flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-[#000000] border border-[#F472B6]/40 rounded-2xl p-6 space-y-4">
-            <h2 className="text-lg font-bold text-[#F472B6]">畫面發生錯誤</h2>
-            <p className="text-xs font-mono text-zinc-300 break-all bg-[#000000] p-3 rounded-xl border border-white/10">
+        <div className="min-h-screen bg-[#1a1a1c] text-zinc-100 flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-[#1a1a1c] border border-[#C46D5E]/40 rounded-2xl p-6 space-y-4">
+            <h2 className="text-lg font-bold text-[#C46D5E]">畫面發生錯誤</h2>
+            <p className="text-xs font-mono text-zinc-300 break-all bg-[#1a1a1c] p-3 rounded-xl border border-white/10">
               {this.state.message}
             </p>
             <button
               onClick={() => this.setState({ hasError: false, message: '' })}
-              className="w-full py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-[#000000] text-xs font-bold cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-[#1a1a1c] text-xs font-bold cursor-pointer"
             >
               重新嘗試
             </button>
@@ -95,7 +95,7 @@ export function VocuApp() {
 
   if (!mounted) {
     return (
-      <div className="min-h-screen bg-[#000000] flex items-center justify-center">
+      <div className="min-h-screen bg-[#1a1a1c] flex items-center justify-center">
         <div className="w-8 h-8 rounded-full border-2 border-white border-t-transparent animate-spin" />
       </div>
     );

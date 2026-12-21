@@ -57,8 +57,8 @@ export function QuizModal() {
           }
           className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
             isArchived
-              ? 'bg-[#52B788]/20 border-[#52B788] text-[#52B788]'
-              : 'bg-[#000000] border-white/15 text-zinc-300 hover:border-[#52B788]/60 hover:text-white'
+              ? 'bg-[#5F9E7F]/20 border-[#5F9E7F] text-[#5F9E7F]'
+              : 'bg-[#1a1a1c] border-white/15 text-zinc-300 hover:border-[#5F9E7F]/60 hover:text-white'
           }`}
         >
           {isArchived ? '✓ 已封存（之後不再出現）' : '封存此題（之後不再出現）'}
@@ -304,17 +304,17 @@ export function QuizModal() {
         const isCorrect = isSubmitted && chosenLetter === ansInfo?.optionLetter;
 
         let buttonStyle =
-          'bg-[#000000] border-white/25 text-zinc-400 hover:border-white/50';
+          'bg-[#1a1a1c] border-white/25 text-zinc-400 hover:border-white/50';
         if (isCurrentActive) {
           buttonStyle =
-            'bg-[#52B788]/15 border-[#52B788] text-[#52B788] ring-2 ring-[#52B788]/40';
+            'bg-[#5F9E7F]/15 border-[#5F9E7F] text-[#5F9E7F] ring-2 ring-[#5F9E7F]/40';
         } else if (!isSubmitted && chosenOpt) {
           buttonStyle =
-            'bg-[#52B788] border-[#52B788] text-[#000000] font-bold';
+            'bg-[#5F9E7F] border-[#5F9E7F] text-[#1a1a1c] font-bold';
         } else if (isSubmitted) {
           buttonStyle = isCorrect
-            ? 'bg-[#52B788]/20 border-[#52B788] text-[#52B788] font-bold'
-            : 'bg-[#F472B6]/20 border-[#F472B6] text-[#F472B6] font-bold';
+            ? 'bg-[#5F9E7F]/20 border-[#5F9E7F] text-[#5F9E7F] font-bold'
+            : 'bg-[#C46D5E]/20 border-[#C46D5E] text-[#C46D5E] font-bold';
         }
 
         parts.push(
@@ -339,7 +339,7 @@ export function QuizModal() {
               <span className="tracking-widest font-mono">______</span>
             )}
             {isSubmitted && !isCorrect && ansInfo && (
-              <span className="text-xs text-[#52B788] font-semibold ml-1">
+              <span className="text-xs text-[#5F9E7F] font-semibold ml-1">
                 → ({ansInfo.optionLetter}) {ansInfo.term}
               </span>
             )}
@@ -365,13 +365,13 @@ export function QuizModal() {
       : 0;
 
     return (
-      <div className="fixed inset-0 z-50 bg-[#000000] overflow-y-auto">
+      <div className="fixed inset-0 z-50 bg-[#1a1a1c] overflow-y-auto">
         <div className="max-w-[850px] mx-auto px-4 py-6 sm:py-10 space-y-6">
           {/* Top Bar */}
           <div className="flex items-center justify-end">
             <button
               onClick={closeQuiz}
-              className="p-2 rounded-xl bg-[#000000] hover:bg-white/10 text-zinc-400 hover:text-white border border-white/10 transition cursor-pointer"
+              className="p-2 rounded-xl bg-[#1a1a1c] hover:bg-white/10 text-zinc-400 hover:text-white border border-white/10 transition cursor-pointer"
               title="離開測驗"
             >
               <X className="w-5 h-5" />
@@ -379,14 +379,14 @@ export function QuizModal() {
           </div>
 
           {/* 互動短文區 */}
-          <div className="bg-[#000000] border border-white/10 rounded-2xl p-6">
-            <div className="p-5 rounded-2xl bg-[#000000] border border-white/10 text-lg sm:text-xl text-zinc-100 leading-[2.35] tracking-wide">
+          <div className="bg-[#1a1a1c] border border-white/10 rounded-2xl p-6">
+            <div className="p-5 rounded-2xl bg-[#1a1a1c] border border-white/10 text-lg sm:text-xl text-zinc-100 leading-[2.35] tracking-wide">
               {renderInteractivePassage()}
             </div>
           </div>
 
           {/* (A) ~ (J) 選項池膠囊 (作答中不顯示中文釋義，全部交卷後才公佈) */}
-          <div className="bg-[#000000] border border-white/10 rounded-2xl p-6 space-y-4">
+          <div className="bg-[#1a1a1c] border border-white/10 rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-white">
                 單字選項池 (A) ～ (J)
@@ -412,10 +412,10 @@ export function QuizModal() {
                     onClick={() => handleOptionClick(opt.letter)}
                     className={`p-3 rounded-xl border text-left transition-all relative ${
                       isSubmitted
-                        ? 'bg-[#000000] border-white/10 opacity-90 cursor-default'
+                        ? 'bg-[#1a1a1c] border-white/10 opacity-90 cursor-default'
                         : isUsed
-                          ? 'bg-[#000000]/40 border-white/5 opacity-45 hover:opacity-80 cursor-pointer'
-                          : 'bg-[#000000] border-white/15 hover:border-[#52B788] hover:bg-[#52B788]/10 cursor-pointer'
+                          ? 'bg-[#1a1a1c]/40 border-white/5 opacity-45 hover:opacity-80 cursor-pointer'
+                          : 'bg-[#1a1a1c] border-white/15 hover:border-[#5F9E7F] hover:bg-[#5F9E7F]/10 cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1">
@@ -423,7 +423,7 @@ export function QuizModal() {
                         {opt.letter}
                       </span>
                       {isUsed && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#52B788]/20 text-[#52B788]">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#5F9E7F]/20 text-[#5F9E7F]">
                           第 ({usedInBlank}) 格
                         </span>
                       )}
@@ -448,7 +448,7 @@ export function QuizModal() {
               <button
                 type="button"
                 onClick={closeQuiz}
-                className="px-5 py-3.5 rounded-2xl bg-[#000000] border border-white/10 text-xs font-semibold text-zinc-300 hover:text-white cursor-pointer"
+                className="px-5 py-3.5 rounded-2xl bg-[#1a1a1c] border border-white/10 text-xs font-semibold text-zinc-300 hover:text-white cursor-pointer"
               >
                 暫停離開
               </button>
@@ -456,7 +456,7 @@ export function QuizModal() {
                 id="submit-wordbank-quiz-btn"
                 type="button"
                 onClick={handleSubmitWordBank}
-                className="flex-1 sm:flex-initial px-8 py-3.5 rounded-2xl bg-white hover:bg-zinc-200 text-[#000000] font-bold text-sm shadow-lg shadow-[#52B788]/10 inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                className="flex-1 sm:flex-initial px-8 py-3.5 rounded-2xl bg-white hover:bg-zinc-200 text-[#1a1a1c] font-bold text-sm shadow-lg shadow-[#5F9E7F]/10 inline-flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <Send className="w-4 h-4" />
                 <span>
@@ -465,10 +465,10 @@ export function QuizModal() {
               </button>
             </div>
           ) : (
-            <div className="bg-[#000000] border border-[#52B788]/40 rounded-2xl p-6 space-y-5">
+            <div className="bg-[#1a1a1c] border border-[#5F9E7F]/40 rounded-2xl p-6 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/10">
                 <div>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[#52B788]">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#5F9E7F]">
                     QUIZ RESULTS & EXPLANATIONS
                   </span>
                   <h3 className="text-xl font-bold text-white mt-0.5">
@@ -486,9 +486,9 @@ export function QuizModal() {
                       closeQuiz();
                       setActiveTab('history');
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#000000] hover:bg-white/5 border border-white/15 text-xs font-semibold text-white transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1a1a1c] hover:bg-white/5 border border-white/15 text-xs font-semibold text-white transition cursor-pointer"
                   >
-                    <History className="w-3.5 h-3.5 text-[#52B788]" />
+                    <History className="w-3.5 h-3.5 text-[#5F9E7F]" />
                     <span>查看作答記錄</span>
                   </button>
                   <button
@@ -499,7 +499,7 @@ export function QuizModal() {
                       setActiveBlankNumber(1);
                       setSessionSeed((s) => s + 1);
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-[#000000] text-xs font-bold transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-[#1a1a1c] text-xs font-bold transition cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5 stroke-[2.5]" />
                     <span>根據最新記錄重新出題</span>
@@ -532,8 +532,8 @@ export function QuizModal() {
                       key={ans.blankNumber}
                       className={`p-4 rounded-xl border ${
                         isCorrect
-                          ? 'bg-[#000000] border-[#52B788]/30'
-                          : 'bg-[#000000] border-[#F472B6]/40'
+                          ? 'bg-[#1a1a1c] border-[#5F9E7F]/30'
+                          : 'bg-[#1a1a1c] border-[#C46D5E]/40'
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
@@ -542,12 +542,12 @@ export function QuizModal() {
                             第 ({ans.blankNumber}) 格
                           </span>
                           {isCorrect ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#52B788]">
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#5F9E7F]">
                               <CheckCircle2 className="w-4 h-4" />
                               答對：({ans.optionLetter}) {ans.term}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#F472B6]">
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#C46D5E]">
                               <XCircle className="w-4 h-4" />
                               你的答案：
                               {userOpt
@@ -861,7 +861,7 @@ export function QuizModal() {
                                   prev[0] === qIdx ? [qIdx - 1, prev[1]] : [prev[0], qIdx - 1]
                                 );
                               }}
-                              className="px-4 py-2.5 rounded-xl bg-[#000000] border border-white/15 hover:border-white/40 text-zinc-300 hover:text-white font-semibold text-xs transition cursor-pointer"
+                              className="px-4 py-2.5 rounded-xl bg-[#1a1a1c] border border-white/15 hover:border-white/40 text-zinc-300 hover:text-white font-semibold text-xs transition cursor-pointer"
                             >
                               ← 上一題
                             </button>
@@ -877,7 +877,7 @@ export function QuizModal() {
                                   );
                                 }
                               }}
-                              className="flex-1 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-[#000000] font-bold text-xs transition cursor-pointer"
+                              className="flex-1 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-[#1a1a1c] font-bold text-xs transition cursor-pointer"
                             >
                               下一題（第 {maxVisibleIdx + 2} 題）→
                             </button>
@@ -891,13 +891,13 @@ export function QuizModal() {
 
                 {/* 單題模式底部導覽：上一題 / 下一題（固定於畫面底部，長題目也看得到） */}
                 {mcViewMode === 'single' && (mcCurrentIndex > 0 || (isAllVisibleAnswered && !isLastQuestion)) && (
-                  <div className="sticky bottom-0 z-20 -mx-4 px-4 pt-3 pb-4 bg-[#000000]/90 backdrop-blur-md border-t border-white/10 flex items-center gap-3">
+                  <div className="sticky bottom-0 z-20 -mx-4 px-4 pt-3 pb-4 bg-[#1a1a1c]/90 backdrop-blur-md border-t border-white/10 flex items-center gap-3">
                     {mcCurrentIndex > 0 && (
                       <button
                         type="button"
                         data-no-advance="true"
                         onClick={() => setMcCurrentIndex(Math.max(0, mcCurrentIndex - 1))}
-                        className="px-5 py-3.5 rounded-2xl bg-[#000000] border border-white/15 hover:border-white/40 text-zinc-300 hover:text-white font-semibold text-sm transition cursor-pointer"
+                        className="px-5 py-3.5 rounded-2xl bg-[#1a1a1c] border border-white/15 hover:border-white/40 text-zinc-300 hover:text-white font-semibold text-sm transition cursor-pointer"
                       >
                         ← 上一題
                       </button>
@@ -908,7 +908,7 @@ export function QuizModal() {
                         onClick={() => {
                           setMcCurrentIndex(Math.min(questions.length - 1, mcCurrentIndex + 1));
                         }}
-                        className="flex-1 py-3.5 rounded-2xl bg-white hover:bg-zinc-200 text-[#000000] font-bold text-sm transition cursor-pointer"
+                        className="flex-1 py-3.5 rounded-2xl bg-white hover:bg-zinc-200 text-[#1a1a1c] font-bold text-sm transition cursor-pointer"
                       >
                         下一題（{mcCurrentIndex + 2} / {questions.length}）→
                       </button>
@@ -917,9 +917,9 @@ export function QuizModal() {
                 )}
 
                 {allMcAnswered && isLastQuestion && (
-                  <div className="bg-[#000000] border border-[#52B788]/40 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="bg-[#1a1a1c] border border-[#5F9E7F]/40 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                      <span className="text-xs font-semibold uppercase tracking-wider text-[#52B788]">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-[#5F9E7F]">
                         SESSION COMPLETED
                       </span>
                       <h3 className="text-xl font-bold text-white mt-0.5">
@@ -933,9 +933,9 @@ export function QuizModal() {
                           closeQuiz();
                           setActiveTab('history');
                         }}
-                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#000000] border border-white/15 text-xs font-semibold text-white cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1a1a1c] border border-white/15 text-xs font-semibold text-white cursor-pointer"
                       >
-                        <History className="w-3.5 h-3.5 text-[#52B788]" />
+                        <History className="w-3.5 h-3.5 text-[#5F9E7F]" />
                         <span>查看作答記錄</span>
                       </button>
                       <button
@@ -946,7 +946,7 @@ export function QuizModal() {
                           setMcCurrentIndex(0);
                           setSessionSeed((s) => s + 1);
                         }}
-                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-[#000000] text-xs font-bold cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-[#1a1a1c] text-xs font-bold cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5 stroke-[2.5]" />
                         <span>根據最新記錄重新出題</span>
@@ -976,8 +976,8 @@ export function QuizModal() {
     const lhCount = setQuizzes.filter((q) => q.type === 'letter_hint_cloze').length;
 
     return (
-      <div className="fixed inset-0 z-50 bg-[#000000] flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-[#000000] border border-white/10 rounded-2xl p-8 text-center space-y-4">
+      <div className="fixed inset-0 z-50 bg-[#1a1a1c] flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-[#1a1a1c] border border-white/10 rounded-2xl p-8 text-center space-y-4">
           <div className="w-12 h-12 rounded-2xl bg-[#FBBF24]/15 text-[#FBBF24] flex items-center justify-center mx-auto">
             <AlertTriangle className="w-6 h-6" />
           </div>
@@ -994,14 +994,14 @@ export function QuizModal() {
                     setActiveTab('home');
                   }, 50);
                 }}
-                className="w-full px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-[#000000] text-xs font-bold cursor-pointer"
+                className="w-full px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-[#1a1a1c] text-xs font-bold cursor-pointer"
               >
                 返回首頁切換為「單句克漏字 ({mcCount} 題)」
               </button>
             )}
             <button
               onClick={closeQuiz}
-              className="w-full px-4 py-2.5 rounded-xl bg-[#000000] border border-white/10 text-xs font-semibold text-zinc-300 hover:text-white cursor-pointer"
+              className="w-full px-4 py-2.5 rounded-xl bg-[#1a1a1c] border border-white/10 text-xs font-semibold text-zinc-300 hover:text-white cursor-pointer"
             >
               關閉
             </button>
@@ -1047,26 +1047,26 @@ export function QuizModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#000000] overflow-hidden touch-none pt-10 sm:pt-16 px-4">
+    <div className="fixed inset-0 z-50 bg-[#1a1a1c] overflow-hidden touch-none pt-10 sm:pt-16 px-4">
       <div className="w-full max-w-[760px] mx-auto space-y-4">
         {/* Minimal Top Bar (Unified with Multiple Choice) */}
         <div className="flex items-center justify-end gap-2">
-          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#F472B6]/20 text-[#F472B6]">
+          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#C46D5E]/20 text-[#C46D5E]">
             ✗ {wrongLhCount}
           </span>
-          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#52B788]/20 text-[#52B788]">
+          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#5F9E7F]/20 text-[#5F9E7F]">
             ✓ {correctLhCount}
           </span>
           <button
             onClick={closeQuiz}
-            className="p-2 rounded-xl bg-[#000000] hover:bg-white/10 text-zinc-400 hover:text-white border border-white/10 transition cursor-pointer"
+            className="p-2 rounded-xl bg-[#1a1a1c] hover:bg-white/10 text-zinc-400 hover:text-white border border-white/10 transition cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* 進度條 */}
-        <div className="w-full h-2 rounded-full bg-[#000000] overflow-hidden border border-white/10">
+        <div className="w-full h-2 rounded-full bg-[#1a1a1c] overflow-hidden border border-white/10">
           <div
             className="h-full bg-white transition-all duration-300"
             style={{
@@ -1097,12 +1097,12 @@ export function QuizModal() {
             <div className="space-y-4">
               <div
                 key={q.id}
-                className={`bg-[#000000] border rounded-2xl p-6 space-y-4 [@media(max-height:800px)]:p-4 [@media(max-height:800px)]:space-y-2.5 transition ${
+                className={`bg-[#1a1a1c] border rounded-2xl p-6 space-y-4 [@media(max-height:800px)]:p-4 [@media(max-height:800px)]:space-y-2.5 transition ${
                   !isQuestionSubmitted
                     ? 'border-white/10'
                     : isCorrect
-                      ? 'border-[#52B788]/50'
-                      : 'border-[#F472B6]/50'
+                      ? 'border-[#5F9E7F]/50'
+                      : 'border-[#C46D5E]/50'
                 }`}
               >
                 <div className="flex items-center justify-between text-sm text-zinc-400">
@@ -1116,7 +1116,7 @@ export function QuizModal() {
 
                 <p className="text-xl sm:text-2xl [@media(max-height:800px)]:text-lg [@media(max-height:800px)]:leading-snug text-zinc-100 leading-relaxed">
                   {parts[0]}
-                  <span className="inline-block mx-1.5 px-3 py-0.5 rounded-lg bg-[#000000] border border-[#52B788]/40 text-[#52B788] font-mono font-bold">
+                  <span className="inline-block mx-1.5 px-3 py-0.5 rounded-lg bg-[#1a1a1c] border border-[#5F9E7F]/40 text-[#5F9E7F] font-mono font-bold">
                     {maskedHint}
                   </span>
                   {parts[1]}
@@ -1147,19 +1147,19 @@ export function QuizModal() {
                       }))
                     }
                     placeholder={isMultiWord ? '輸入完整多字片語' : '輸入完整單字拼字'}
-                    className={`flex-1 px-4 py-3 rounded-xl bg-[#000000] border text-base sm:text-lg font-mono text-white focus:outline-none transition ${
+                    className={`flex-1 px-4 py-3 rounded-xl bg-[#1a1a1c] border text-base sm:text-lg font-mono text-white focus:outline-none transition ${
                       !isQuestionSubmitted
-                        ? 'border-white/15 focus:border-[#52B788]'
+                        ? 'border-white/15 focus:border-[#5F9E7F]'
                         : isCorrect
-                          ? 'border-[#52B788] text-[#52B788]'
-                          : 'border-[#F472B6] text-[#F472B6]'
+                          ? 'border-[#5F9E7F] text-[#5F9E7F]'
+                          : 'border-[#C46D5E] text-[#C46D5E]'
                     }`}
                   />
                   {!isQuestionSubmitted && (
                     <button
                       type="button"
                       onClick={() => handleSubmitSingleLh(lhCurrentIndex, q)}
-                      className="px-6 py-3 rounded-xl bg-white hover:bg-zinc-200 text-[#000000] text-base font-bold transition cursor-pointer shrink-0"
+                      className="px-6 py-3 rounded-xl bg-white hover:bg-zinc-200 text-[#1a1a1c] text-base font-bold transition cursor-pointer shrink-0"
                     >
                       確認答案
                     </button>
@@ -1167,10 +1167,10 @@ export function QuizModal() {
                 </div>
 
                 {isQuestionSubmitted && (
-                  <div className="mt-2 p-4 [@media(max-height:800px)]:p-3 rounded-xl bg-[#000000] border border-white/10 space-y-2">
+                  <div className="mt-2 p-4 [@media(max-height:800px)]:p-3 rounded-xl bg-[#1a1a1c] border border-white/10 space-y-2">
                     <div className="flex flex-wrap items-center gap-2.5 text-sm sm:text-base font-bold">
                       {isCorrect ? (
-                        <span className="text-[#52B788]">
+                        <span className="text-[#5F9E7F]">
                           ✓ 拼字正確！正確拼字：{q.targetTerm}
                         </span>
                       ) : isNearMissSpelling(userVal, q.targetTerm || '', q.baseTerm) ? (
@@ -1178,7 +1178,7 @@ export function QuizModal() {
                           ≈ 差一點就對了！正確拼字：{q.targetTerm}
                         </span>
                       ) : (
-                        <span className="text-[#F472B6]">
+                        <span className="text-[#C46D5E]">
                           ✗ 答錯，正確拼字：{q.targetTerm}
                         </span>
                       )}
@@ -1204,7 +1204,7 @@ export function QuizModal() {
                           <div className="flex items-center justify-between text-xs sm:text-sm">
                             <span className="font-semibold text-zinc-300">訂正練習</span>
                             {isCorrected ? (
-                              <span className="font-bold text-[#52B788]">✓ 訂正完成！按 Enter 進入下一題</span>
+                              <span className="font-bold text-[#5F9E7F]">✓ 訂正完成！按 Enter 進入下一題</span>
                             ) : (
                               <span className="text-zinc-500">照著重新輸入一次正確拼字</span>
                             )}
@@ -1230,9 +1230,9 @@ export function QuizModal() {
                               }))
                             }
                             placeholder={`請輸入正確拼字：${q.targetTerm}`}
-                            className={`w-full px-3.5 py-2.5 rounded-xl bg-[#000000] border text-base sm:text-lg font-mono focus:outline-none transition ${
+                            className={`w-full px-3.5 py-2.5 rounded-xl bg-[#1a1a1c] border text-base sm:text-lg font-mono focus:outline-none transition ${
                               isCorrected
-                                ? 'border-[#52B788] text-[#52B788]'
+                                ? 'border-[#5F9E7F] text-[#5F9E7F]'
                                 : 'border-white/20 text-white focus:border-white/50'
                             }`}
                           />
@@ -1247,16 +1247,16 @@ export function QuizModal() {
                 <button
                   type="button"
                   onClick={() => setLhCurrentIndex((i) => i + 1)}
-                  className="w-full py-3.5 rounded-2xl bg-white hover:bg-zinc-200 text-[#000000] font-bold text-sm transition cursor-pointer"
+                  className="w-full py-3.5 rounded-2xl bg-white hover:bg-zinc-200 text-[#1a1a1c] font-bold text-sm transition cursor-pointer"
                 >
                   下一題（{lhCurrentIndex + 2} / {questions.length}）→
                 </button>
               )}
 
               {allLhAnswered && isLastQuestion && (
-                <div className="bg-[#000000] border border-[#52B788]/40 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="bg-[#1a1a1c] border border-[#5F9E7F]/40 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
-                    <span className="text-xs font-semibold uppercase tracking-wider text-[#52B788]">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#5F9E7F]">
                       SESSION COMPLETED
                     </span>
                     <h3 className="text-xl font-bold text-white mt-0.5">
@@ -1270,9 +1270,9 @@ export function QuizModal() {
                         closeQuiz();
                         setActiveTab('history');
                       }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#000000] border border-white/15 text-xs font-semibold text-white cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1a1a1c] border border-white/15 text-xs font-semibold text-white cursor-pointer"
                     >
-                      <History className="w-3.5 h-3.5 text-[#52B788]" />
+                      <History className="w-3.5 h-3.5 text-[#5F9E7F]" />
                       <span>查看作答記錄</span>
                     </button>
                     <button
@@ -1283,7 +1283,7 @@ export function QuizModal() {
                         setLhCurrentIndex(0);
                         setSessionSeed((s) => s + 1);
                       }}
-                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-[#000000] text-xs font-bold cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-[#1a1a1c] text-xs font-bold cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5 stroke-[2.5]" />
                       <span>根據最新記錄重新出題</span>
