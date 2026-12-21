@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Shuffle, Volume2 } from 'lucide-react';
+import { X, Shuffle, Volume2, Play, Pause } from 'lucide-react';
 import { QuizItem, WordItem } from '@/types/vocu';
 import { cleanSentenceTranslation } from '@/lib/textUtils';
 
@@ -35,6 +35,7 @@ export function FlashcardQuiz({
 
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [autoPlay, setAutoPlay] = useState(false);
 
   const cleanFlashcardTranslation = (raw: string): string =>
     cleanSentenceTranslation(raw, { stripPrefix: true });
@@ -104,6 +105,15 @@ export function FlashcardQuiz({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [deck.length]);
 
+  useEffect(() => {
+    if (!autoPlay || deck.length === 0) return;
+    const timer = window.setInterval(() => {
+      setFlipped(false);
+      setIndex((i) => (i + 1 >= deck.length ? 0 : i + 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [autoPlay, deck.length]);
+
   const speak = (text: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
@@ -145,6 +155,19 @@ export function FlashcardQuiz({
             {index + 1} / {deck.length}
           </span>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAutoPlay((on) => !on)}
+              title={autoPlay ? '暫停自動換卡' : '自動換卡（約 1 秒一張）'}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer transition ${
+                autoPlay
+                  ? 'bg-white text-[#000000] border-white hover:bg-zinc-200 font-bold'
+                  : 'hover:bg-white/10 text-zinc-400 hover:text-white border-white/10'
+              }`}
+            >
+              {autoPlay ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+              <span>{autoPlay ? '自動中' : '自動'}</span>
+            </button>
             <button
               type="button"
               onClick={() => {
