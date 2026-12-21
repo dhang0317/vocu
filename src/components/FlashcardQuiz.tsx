@@ -36,7 +36,7 @@ export function FlashcardQuiz({
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [autoPlay, setAutoPlay] = useState(false);
-  const [alwaysShowZh, setAlwaysShowZh] = useState(false);
+  const [displayMode, setDisplayMode] = useState<'en' | 'zh' | 'both'>('en');
 
   const cleanFlashcardTranslation = (raw: string): string =>
     cleanSentenceTranslation(raw, { stripPrefix: true });
@@ -236,18 +236,30 @@ export function FlashcardQuiz({
             {index + 1} / {deck.length}
           </span>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setAlwaysShowZh((on) => !on)}
-              title={alwaysShowZh ? '隱藏中文（恢復預設翻卡模式）' : '所有單字卡直接顯示中文與例句'}
-              className={`inline-flex items-center px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer transition ${
-                alwaysShowZh
-                  ? 'bg-white text-[#1a1a1c] border-white hover:bg-zinc-200 font-bold'
-                  : 'hover:bg-white/10 text-zinc-400 hover:text-white border-white/10'
-              }`}
-            >
-              <span>{alwaysShowZh ? '隱藏中文' : '全顯中文'}</span>
-            </button>
+            <div className="inline-flex items-center rounded-xl border border-white/10 bg-[#222225] p-0.5 text-xs sm:text-sm font-medium">
+              {([
+                ['en', '英', '隱藏中文（點擊翻看）'],
+                ['zh', '中', '隱藏英文（點擊翻看）'],
+                ['both', '全', '同時顯示英文與中文'],
+              ] as const).map(([key, label, title]) => (
+                <button
+                  key={key}
+                  type="button"
+                  title={title}
+                  onClick={() => {
+                    setDisplayMode(key);
+                    setFlipped(false);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-lg transition cursor-pointer ${
+                    displayMode === key
+                      ? 'bg-zinc-100 text-[#1a1a1c] font-semibold'
+                      : 'text-zinc-300 hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               onClick={() => setAutoPlay((on) => !on)}
@@ -311,18 +323,32 @@ export function FlashcardQuiz({
             <Volume2 className="w-5 h-5" />
           </button>
 
-          {!(alwaysShowZh || flipped) ? (
-            <div className="space-y-4 max-w-xl">
-              <div className="text-4xl sm:text-5xl font-bold text-white tracking-tight break-words">
-                {word.term}
+          {displayMode !== 'both' && !flipped ? (
+            displayMode === 'en' ? (
+              <div className="space-y-4 max-w-xl">
+                <div className="text-4xl sm:text-5xl font-bold text-white tracking-tight break-words">
+                  {word.term}
+                </div>
+                {word.pos && (
+                  <div className="text-base sm:text-lg text-zinc-400">{word.pos}</div>
+                )}
+                <div className="pt-6 text-sm sm:text-base text-zinc-500">
+                  點擊卡片顯示中文與例句
+                </div>
               </div>
-              {word.pos && (
-                <div className="text-base sm:text-lg font-mono text-zinc-400">{word.pos}</div>
-              )}
-              <div className="pt-6 text-sm sm:text-base text-zinc-500">
-                點擊卡片顯示中文與例句
+            ) : (
+              <div className="space-y-4 max-w-xl">
+                <div className="text-3xl sm:text-4xl font-bold text-white leading-snug break-words">
+                  {word.definition}
+                </div>
+                {word.pos && (
+                  <div className="text-base sm:text-lg text-zinc-400">{word.pos}</div>
+                )}
+                <div className="pt-6 text-sm sm:text-base text-zinc-500">
+                  點擊卡片顯示英文與例句
+                </div>
               </div>
-            </div>
+            )
           ) : (
             <div className="space-y-5 max-w-2xl w-full">
               <div className="space-y-1">
