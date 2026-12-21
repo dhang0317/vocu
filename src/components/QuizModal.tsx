@@ -385,20 +385,24 @@ export function QuizModal() {
             {renderInteractivePassage()}
           </div>
 
-          {/* (A) ~ (J) 選項池膠囊 (作答中不顯示中文釋義，全部交卷後才公佈) */}
-          <div className="bg-[#222225] border border-white/10 rounded-2xl p-4 sm:p-6 space-y-3 sm:space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-white">
-                單字選項池 (A) ～ (J)
+          {/* (A) ~ (J) 選項池膠囊 (作答中常駐於底部且不顯示中文釋義，全部交卷後才公佈) */}
+          <div
+            className={`${
+              isSubmitted
+                ? 'bg-[#222225] border border-white/10 rounded-2xl p-4 sm:p-6'
+                : 'sticky bottom-0 z-20 -mx-3 sm:mx-0 px-3 sm:px-5 py-3 sm:py-4 bg-[#222225]/95 backdrop-blur-md border-t sm:border border-white/15 sm:rounded-2xl shadow-[0_-8px_24px_rgba(0,0,0,0.35)]'
+            } space-y-2.5 sm:space-y-3`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs sm:text-sm font-semibold text-zinc-100">
+                選項池 (A)～(J)
               </h3>
-              <span className="text-xs text-zinc-400">
-                {isSubmitted
-                  ? '交卷後已解鎖各選項詞性與中文釋義'
-                  : '作答階段隱藏中文釋義，交卷後統一公佈'}
+              <span className="text-[11px] text-zinc-400">
+                {isSubmitted ? '交卷後已解鎖釋義' : `已填 ${filledCount} / 10`}
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 sm:gap-2">
               {quiz.options.map((opt) => {
                 const usedInBlank = optionUsedInBlank[opt.letter];
                 const isUsed = Boolean(usedInBlank);
@@ -410,29 +414,31 @@ export function QuizModal() {
                     type="button"
                     disabled={isSubmitted}
                     onClick={() => handleOptionClick(opt.letter)}
-                    className={`p-3 rounded-xl border text-left transition-all relative ${
+                    className={`px-2.5 py-2 sm:p-2.5 rounded-xl border text-left transition-all relative ${
                       isSubmitted
                         ? 'bg-[#1a1a1c] border-white/10 opacity-90 cursor-default'
                         : isUsed
                           ? 'bg-[#1a1a1c]/40 border-white/5 opacity-45 hover:opacity-80 cursor-pointer'
-                          : 'bg-[#1a1a1c] border-white/15 hover:border-[#5F9E7F] hover:bg-[#5F9E7F]/10 cursor-pointer'
+                          : 'bg-[#1a1a1c] border-white/12 hover:bg-[#5F9E7F]/15 hover:border-[#5F9E7F]/60 cursor-pointer'
                     }`}
                   >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="w-6 h-6 rounded-lg bg-white/10 text-white text-xs font-bold flex items-center justify-center">
-                        {opt.letter}
-                      </span>
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-[11px] font-semibold text-zinc-400 shrink-0">
+                          {opt.letter}.
+                        </span>
+                        <span className="text-sm sm:text-[15px] font-medium text-zinc-100 truncate">
+                          {opt.term}
+                        </span>
+                      </div>
                       {isUsed && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#5F9E7F]/20 text-[#5F9E7F]">
-                          第 ({usedInBlank}) 格
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#5F9E7F]/20 text-[#8CC4A7] shrink-0">
+                          {usedInBlank}
                         </span>
                       )}
                     </div>
-                    <div className="text-base sm:text-lg font-bold text-white truncate">
-                      {opt.term}
-                    </div>
                     {isSubmitted && (
-                      <div className="text-[11px] text-zinc-400 mt-1 truncate">
+                      <div className="text-[11px] text-zinc-300 mt-1 truncate">
                         {opt.pos} {opt.definition}
                       </div>
                     )}
