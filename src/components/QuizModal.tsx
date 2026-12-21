@@ -304,17 +304,17 @@ export function QuizModal() {
         const isCorrect = isSubmitted && chosenLetter === ansInfo?.optionLetter;
 
         let buttonStyle =
-          'bg-[#1a1a1c] border-white/25 text-zinc-400 hover:border-white/50';
+          'border-zinc-500 text-zinc-300 hover:border-zinc-300';
         if (isCurrentActive) {
           buttonStyle =
-            'bg-[#5F9E7F]/15 border-[#5F9E7F] text-[#5F9E7F] ring-2 ring-[#5F9E7F]/40';
+            'border-[#5F9E7F] bg-[#5F9E7F]/15 text-[#8CC4A7] rounded-t-md';
         } else if (!isSubmitted && chosenOpt) {
           buttonStyle =
-            'bg-[#5F9E7F] border-[#5F9E7F] text-[#1a1a1c] font-bold';
+            'border-[#5F9E7F] bg-[#5F9E7F]/20 text-[#8CC4A7] font-semibold rounded-t-md';
         } else if (isSubmitted) {
           buttonStyle = isCorrect
-            ? 'bg-[#5F9E7F]/20 border-[#5F9E7F] text-[#5F9E7F] font-bold'
-            : 'bg-[#C46D5E]/20 border-[#C46D5E] text-[#C46D5E] font-bold';
+            ? 'border-[#5F9E7F] bg-[#5F9E7F]/18 text-[#8CC4A7] font-semibold rounded-t-md'
+            : 'border-[#C46D5E] bg-[#C46D5E]/18 text-[#DF9486] font-semibold rounded-t-md';
         }
 
         parts.push(
@@ -328,19 +328,19 @@ export function QuizModal() {
                 ? '點擊以取消此格並重新選擇'
                 : `第 (${blankNum}) 格`
             }
-            className={`inline-flex items-center gap-1.5 mx-1.5 my-1 px-3 py-1 rounded-xl border text-base sm:text-lg transition-all cursor-pointer align-baseline ${buttonStyle}`}
+            className={`inline-flex items-baseline justify-center gap-1 mx-1 px-1.5 py-0.5 min-w-[3.1em] border-b-2 text-[15px] sm:text-base transition-colors cursor-pointer align-baseline leading-snug ${buttonStyle}`}
           >
-            <span className="text-xs font-mono opacity-80">({blankNum})</span>
+            <span className="text-[11px] opacity-80">({blankNum})</span>
             {chosenOpt ? (
               <span>
-                ({chosenLetter}) {chosenOpt.term}
+                {chosenLetter}. {chosenOpt.term}
               </span>
             ) : (
-              <span className="tracking-widest font-mono">______</span>
+              <span className="w-4 inline-block">&nbsp;</span>
             )}
             {isSubmitted && !isCorrect && ansInfo && (
-              <span className="text-xs text-[#5F9E7F] font-semibold ml-1">
-                → ({ansInfo.optionLetter}) {ansInfo.term}
+              <span className="text-xs text-[#8CC4A7] font-medium ml-0.5">
+                → {ansInfo.optionLetter}. {ansInfo.term}
               </span>
             )}
           </button>
@@ -366,12 +366,12 @@ export function QuizModal() {
 
     return (
       <div className="fixed inset-0 z-50 bg-[#1a1a1c] overflow-y-auto">
-        <div className="max-w-[850px] mx-auto px-4 py-6 sm:py-10 space-y-6">
+        <div className="max-w-[850px] mx-auto px-3 sm:px-4 py-4 sm:py-8 space-y-4 sm:space-y-6">
           {/* Top Bar */}
           <div className="flex items-center justify-end">
             <button
               onClick={closeQuiz}
-              className="p-2 rounded-xl bg-[#1a1a1c] hover:bg-white/10 text-zinc-400 hover:text-white border border-white/10 transition cursor-pointer"
+              className="p-2 rounded-xl bg-[#222225] hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer"
               title="離開測驗"
             >
               <X className="w-5 h-5" />
@@ -379,14 +379,12 @@ export function QuizModal() {
           </div>
 
           {/* 互動短文區 */}
-          <div className="bg-[#1a1a1c] border border-white/10 rounded-2xl p-6">
-            <div className="p-5 rounded-2xl bg-[#1a1a1c] border border-white/10 text-lg sm:text-xl text-zinc-100 leading-[2.35] tracking-wide">
-              {renderInteractivePassage()}
-            </div>
+          <div className="bg-[#222225] border border-white/10 rounded-2xl p-4 sm:p-6 text-[15px] sm:text-lg text-zinc-100 leading-[1.95] sm:leading-[2.1]">
+            {renderInteractivePassage()}
           </div>
 
           {/* (A) ~ (J) 選項池膠囊 (作答中不顯示中文釋義，全部交卷後才公佈) */}
-          <div className="bg-[#1a1a1c] border border-white/10 rounded-2xl p-6 space-y-4">
+          <div className="bg-[#222225] border border-white/10 rounded-2xl p-4 sm:p-6 space-y-3 sm:space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-white">
                 單字選項池 (A) ～ (J)
