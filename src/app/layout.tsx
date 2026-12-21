@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#000000",
+  themeColor: "#1a1a1c",
 };
 
 export const metadata: Metadata = {
@@ -41,7 +41,7 @@ export default function RootLayout({
       lang="zh-Hant"
       className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#000000] text-zinc-100 overscroll-none">
+      <body className="min-h-full flex flex-col bg-[#1a1a1c] text-zinc-100 overscroll-none">
         {children}
       </body>
     </html>

@@ -655,7 +655,7 @@ export function QuizModal() {
           if ((e.target as HTMLElement)?.closest('[data-no-advance="true"]')) return;
           setMcCurrentIndex(Math.min(questions.length - 1, mcCurrentIndex + 1));
         }}
-        className={`fixed inset-0 z-50 bg-[#000000] overflow-y-auto pt-3 sm:pt-5 px-4 pb-10 ${
+        className={`fixed inset-0 z-50 bg-[#1a1a1c] overflow-y-auto pt-3 sm:pt-5 px-4 pb-10 ${
           mcViewMode === 'single' && isCurrentMcAnswered && hasNextMcQuestion ? 'cursor-pointer' : ''
         }`}
       >
@@ -665,12 +665,12 @@ export function QuizModal() {
           }`}
         >
           <div data-no-advance="true" className="flex items-center justify-end gap-2">
-            <div className="inline-flex items-center rounded-full border border-white/15 bg-[#000000] p-0.5 text-xs font-semibold">
+            <div className="inline-flex items-center rounded-full border border-white/15 bg-[#222225] p-0.5 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setMcViewMode('single')}
                 className={`px-2.5 py-1 rounded-full transition cursor-pointer ${
-                  mcViewMode === 'single' ? 'bg-white text-[#000000]' : 'text-zinc-400 hover:text-white'
+                  mcViewMode === 'single' ? 'bg-zinc-100 text-[#1a1a1c]' : 'text-zinc-300 hover:text-white'
                 }`}
               >
                 單題
@@ -679,7 +679,7 @@ export function QuizModal() {
                 type="button"
                 onClick={() => setMcViewMode('double')}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full transition cursor-pointer ${
-                  mcViewMode === 'double' ? 'bg-white text-[#000000]' : 'text-zinc-400 hover:text-white'
+                  mcViewMode === 'double' ? 'bg-zinc-100 text-[#1a1a1c]' : 'text-zinc-300 hover:text-white'
                 }`}
               >
                 <Columns2 className="w-3 h-3" />
@@ -689,28 +689,28 @@ export function QuizModal() {
                 type="button"
                 onClick={() => setMcViewMode('feed')}
                 className={`px-2.5 py-1 rounded-full transition cursor-pointer ${
-                  mcViewMode === 'feed' ? 'bg-white text-[#000000]' : 'text-zinc-400 hover:text-white'
+                  mcViewMode === 'feed' ? 'bg-zinc-100 text-[#1a1a1c]' : 'text-zinc-300 hover:text-white'
                 }`}
               >
                 瀑布流
               </button>
             </div>
-            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#F472B6]/20 text-[#F472B6]">
+            <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#C46D5E]/20 text-[#DF9486]">
               ✗ {wrongMcCount}
             </span>
-            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#52B788]/20 text-[#52B788]">
+            <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#5F9E7F]/20 text-[#8CC4A7]">
               ✓ {correctMcCount}
             </span>
             <button
               onClick={closeQuiz}
-              className="p-2 rounded-xl bg-[#000000] hover:bg-white/10 text-zinc-400 hover:text-white border border-white/10 transition cursor-pointer"
+              className="p-2 rounded-xl bg-[#222225] hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
           {/* 進度條 */}
-          <div className="w-full h-2 rounded-full bg-[#000000] overflow-hidden border border-white/10">
+          <div className="w-full h-2 rounded-full bg-[#222225] overflow-hidden border border-white/10">
             <div
               className="h-full bg-white transition-all duration-300"
               style={{
@@ -756,19 +756,13 @@ export function QuizModal() {
                     return (
                       <div
                         key={q.id}
-                        className={`bg-[#000000] border rounded-2xl p-6 space-y-4 [@media(max-height:800px)]:p-4 [@media(max-height:800px)]:space-y-2.5 transition ${
-                          !isAnswered
-                            ? 'border-white/10'
-                            : isCorrect
-                              ? 'border-[#52B788]/50'
-                              : 'border-[#F472B6]/50'
-                        }`}
+                        className="bg-[#222225] border border-white/10 rounded-2xl p-6 space-y-4 [@media(max-height:800px)]:p-4 [@media(max-height:800px)]:space-y-2.5 transition"
                       >
-                        <div className="flex items-center justify-between text-sm text-zinc-400">
-                          <span className="font-bold text-white">
+                        <div className="flex items-center justify-between text-sm text-zinc-300">
+                          <span className="font-semibold text-zinc-100">
                             第 {qIdx + 1} / {questions.length} 題
                           </span>
-                          <span className="font-mono text-zinc-500">{q.questionHash}</span>
+                          <span className="text-xs text-zinc-400">{q.questionHash}</span>
                         </div>
 
                   <p className="text-xl sm:text-2xl [@media(max-height:800px)]:text-lg [@media(max-height:800px)]:leading-snug text-zinc-100 leading-relaxed">
@@ -777,12 +771,12 @@ export function QuizModal() {
                         {part}
                         {pIdx < parts.length - 1 && (
                           <span
-                            className={`inline-block align-baseline mx-1.5 px-1.5 min-w-[4.5em] text-center border-b-2 font-bold leading-tight transition-colors ${
+                            className={`inline-block align-baseline mx-1.5 px-1.5 min-w-[4.5em] text-center border-b-2 font-semibold leading-tight transition-colors ${
                               !isAnswered
-                                ? 'border-white/50 text-zinc-200'
+                                ? 'border-zinc-400 text-zinc-100'
                                 : isCorrect
-                                  ? 'border-[#52B788] text-[#52B788]'
-                                  : 'border-[#F472B6] text-[#F472B6]'
+                                  ? 'border-[#5F9E7F] text-[#8CC4A7]'
+                                  : 'border-[#C46D5E] text-[#DF9486]'
                             }`}
                           >
                             {chosenLabel
@@ -800,14 +794,14 @@ export function QuizModal() {
                       const isCorrectOpt = q.correctLabel === opt.label;
 
                       let optStyle =
-                        'bg-[#000000] border-white/10 text-zinc-200 hover:border-[#52B788]/60 hover:bg-white/[0.03]';
+                        'bg-[#1a1a1c] border-white/10 text-zinc-100 hover:bg-[#2a2a2e]';
                       if (isAnswered) {
                         if (isCorrectOpt) {
-                          optStyle = 'bg-[#000000] border-[#52B788] text-[#52B788] font-bold';
+                          optStyle = 'bg-[#5F9E7F]/18 border-transparent text-[#8CC4A7] font-semibold';
                         } else if (isSelected && !isCorrectOpt) {
-                          optStyle = 'bg-[#000000] border-[#F472B6] text-[#F472B6] font-bold';
+                          optStyle = 'bg-[#C46D5E]/18 border-transparent text-[#DF9486] font-semibold';
                         } else {
-                          optStyle = 'bg-[#000000] border-white/10 text-zinc-500';
+                          optStyle = 'bg-[#1a1a1c] border-white/10 text-zinc-300';
                         }
                       }
 
@@ -831,7 +825,7 @@ export function QuizModal() {
                             isAnswered && mcViewMode !== 'single' ? 'cursor-default' : 'cursor-pointer'
                           } ${optStyle}`}
                         >
-                          <span className="font-mono font-bold w-6 shrink-0">{opt.label}.</span>
+                          <span className="w-6 shrink-0">{opt.label}.</span>
                           <span className="flex-1">{opt.term}</span>
                         </button>
                       );

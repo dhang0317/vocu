@@ -39,18 +39,18 @@ export function MultipleChoiceExplanation({
   return (
     <div
       onClick={onDismissFeed}
-      className={`mt-2 p-4 [@media(max-height:800px)]:p-3 rounded-xl bg-[#000000] border border-white/10 space-y-2 ${
-        isFeedMode ? 'cursor-pointer hover:border-white/30' : ''
+      className={`mt-2 p-4 [@media(max-height:800px)]:p-3 rounded-xl bg-[#222225] border border-white/10 space-y-2 ${
+        isFeedMode ? 'cursor-pointer hover:border-white/25' : ''
       }`}
     >
-      <div className="flex items-center justify-between gap-2 text-sm sm:text-base font-bold">
+      <div className="flex items-center justify-between gap-2 text-sm sm:text-base font-semibold">
         <div>
           {isCorrect ? (
-            <span className="text-[#52B788]">
+            <span className="text-[#8CC4A7]">
               ✓ 答對！正確答案：{q.correctLabel}. {q.targetTerm}
             </span>
           ) : (
-            <span className="text-[#F472B6]">
+            <span className="text-[#DF9486]">
               ✗ 答錯，正確答案：{q.correctLabel}. {q.targetTerm}
             </span>
           )}
@@ -64,16 +64,16 @@ export function MultipleChoiceExplanation({
 
       <div className="space-y-2">
         {cleanedExp && (
-          <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
+          <p className="text-sm sm:text-base text-zinc-200 leading-relaxed">
             {cleanedExp}
           </p>
         )}
-        <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+        <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
           選項釋義：
           {optionGlosses.map((g, idx) => (
             <span
               key={g.label}
-              className={g.isCorrectOpt ? 'text-[#52B788] font-medium' : ''}
+              className={g.isCorrectOpt ? 'text-[#8CC4A7] font-medium' : ''}
             >
               {idx > 0 ? '；' : ''}
               {g.label}. {g.term}
