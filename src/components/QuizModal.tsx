@@ -26,6 +26,7 @@ import { TranslationChoiceQuiz } from './TranslationChoiceQuiz';
 import { FlashcardQuiz } from './FlashcardQuiz';
 import { MultipleChoiceExplanation } from './quiz/MultipleChoiceExplanation';
 import { WordBankUnavailable } from './quiz/WordBankUnavailable';
+import { WrongItemsModal, WrongReviewItem } from './quiz/WrongItemsModal';
 
 export function QuizModal() {
   const {
@@ -89,6 +90,7 @@ export function QuizModal() {
   // 文意字彙 (Letter Hint Cloze) 單題即時批改狀態
   const [lhCurrentIndex, setLhCurrentIndex] = useState(0);
   const [lhSubmittedMap, setLhSubmittedMap] = useState<Record<string, boolean>>({});
+  const [showWrongModal, setShowWrongModal] = useState(false);
 
   // 每次開啟新的測驗場次時，強制重置所有作答與交卷狀態
   React.useEffect(() => {
@@ -693,9 +695,17 @@ export function QuizModal() {
                 瀑布流
               </button>
             </div>
-            <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#C46D5E]/20 text-[#DF9486]">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowWrongModal(true);
+              }}
+              title="查看本次錯題"
+              className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#C46D5E]/20 text-[#DF9486] hover:bg-[#C46D5E]/30 transition cursor-pointer"
+            >
               ✗ {wrongMcCount}
-            </span>
+            </button>
             <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#5F9E7F]/20 text-[#8CC4A7]">
               ✓ {correctMcCount}
             </span>
@@ -956,6 +966,24 @@ export function QuizModal() {
             );
           })()}
         </div>
+        {showWrongModal && (
+          <WrongItemsModal
+            items={questions
+              .map((q, idx): WrongReviewItem | null => {
+                const chosen = mcSelections[String(idx)];
+                if (!chosen || chosen === q.correctLabel) return null;
+                const chosenOpt = q.options.find((o) => o.label === chosen);
+                return {
+                  id: q.id,
+                  prompt: (q.sentence || '').replace('{{BLANK}}', '____'),
+                  userAnswer: chosenOpt ? `${chosen}. ${chosenOpt.term}` : chosen,
+                  correctAnswer: `${q.correctLabel}. ${q.targetTerm}`,
+                };
+              })
+              .filter((x): x is WrongReviewItem => x !== null)}
+            onClose={() => setShowWrongModal(false)}
+          />
+        )}
       </div>
     );
   }
@@ -1049,9 +1077,14 @@ export function QuizModal() {
       <div className="w-full max-w-[760px] mx-auto space-y-4">
         {/* Minimal Top Bar (Unified with Multiple Choice) */}
         <div className="flex items-center justify-end gap-2">
-          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#C46D5E]/20 text-[#C46D5E]">
+          <button
+            type="button"
+            onClick={() => setShowWrongModal(true)}
+            title="查看本次錯題"
+            className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#C46D5E]/20 text-[#DF9486] hover:bg-[#C46D5E]/30 transition cursor-pointer"
+          >
             ✗ {wrongLhCount}
-          </span>
+          </button>
           <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#5F9E7F]/20 text-[#5F9E7F]">
             ✓ {correctLhCount}
           </span>
@@ -1293,6 +1326,26 @@ export function QuizModal() {
           );
         })()}
       </div>
+      {showWrongModal && (
+        <WrongItemsModal
+          items={questions
+            .map((q, idx): WrongReviewItem | null => {
+              if (!lhSubmittedMap[String(idx)]) return null;
+              const typed = (letterHintInputs[String(idx)] || '').trim();
+              const isOk = typed.toLowerCase() === String(q.targetTerm || '').trim().toLowerCase();
+              if (isOk) return null;
+              return {
+                id: q.id,
+                prompt: (q.sentence || '').replace(/\{\{BLANK\}\}/g, '____'),
+                userAnswer: typed || '(未填寫)',
+                correctAnswer: q.targetTerm,
+                detail: q.chineseHint ? `中文提示：${q.chineseHint}` : undefined,
+              };
+            })
+            .filter((x): x is WrongReviewItem => x !== null)}
+          onClose={() => setShowWrongModal(false)}
+        />
+      )}
     </div>
   );
 }

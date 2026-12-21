@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { QuestionType, WordItem } from '@/types/vocu';
+import { WrongItemsModal, WrongReviewItem } from './quiz/WrongItemsModal';
 
 type Mode = 'zh_to_en_choice' | 'en_to_zh_choice';
 type Entry = {
@@ -105,6 +106,8 @@ export function TranslationChoiceQuiz({
   const [chosen, setChosen] = useState<Record<number, string>>({});
   const [totalCorrect, setTotalCorrect] = useState(0);
   const [totalWrong, setTotalWrong] = useState(0);
+  const [wrongItems, setWrongItems] = useState<WrongReviewItem[]>([]);
+  const [showWrongModal, setShowWrongModal] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -156,8 +159,21 @@ export function TranslationChoiceQuiz({
     const opt = q.options.find((o) => o.label === label)!;
     const currentIndex = index;
     setChosen((p) => ({ ...p, [currentIndex]: label }));
-    if (opt.isCorrect) setTotalCorrect((c) => c + 1);
-    else setTotalWrong((w) => w + 1);
+    if (opt.isCorrect) {
+      setTotalCorrect((c) => c + 1);
+    } else {
+      setTotalWrong((w) => w + 1);
+      const correctOpt = q.options.find((o) => o.isCorrect);
+      setWrongItems((prev) => [
+        {
+          id: `${mode}-${q.word.id}-${Date.now()}`,
+          prompt: q.promptSub ? `${q.prompt} (${q.promptSub})` : q.prompt,
+          userAnswer: `${label}. ${opt.text}`,
+          correctAnswer: correctOpt ? `${correctOpt.label}. ${correctOpt.text}` : q.word.term,
+        },
+        ...prev,
+      ]);
+    }
     onRecord([
       {
         wordId: q.word.id,
@@ -186,8 +202,19 @@ export function TranslationChoiceQuiz({
     >
       <div className="w-full max-w-[760px] mx-auto space-y-4">
         <div className="flex items-center justify-end gap-2">
-          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#C46D5E]/20 text-[#C46D5E]">✗ {totalWrong}</span>
-          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#5F9E7F]/20 text-[#5F9E7F]">✓ {totalCorrect}</span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              clearPendingTimer();
+              setShowWrongModal(true);
+            }}
+            title="查看本次錯題"
+            className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#C46D5E]/20 text-[#DF9486] hover:bg-[#C46D5E]/30 transition cursor-pointer"
+          >
+            ✗ {totalWrong}
+          </button>
+          <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#5F9E7F]/20 text-[#8CC4A7]">✓ {totalCorrect}</span>
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -247,6 +274,9 @@ export function TranslationChoiceQuiz({
           </div>
         ) : null}
       </div>
+      {showWrongModal && (
+        <WrongItemsModal items={wrongItems} onClose={() => setShowWrongModal(false)} />
+      )}
     </div>
   );
 }
