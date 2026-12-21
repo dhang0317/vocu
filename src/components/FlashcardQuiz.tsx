@@ -36,6 +36,7 @@ export function FlashcardQuiz({
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [autoPlay, setAutoPlay] = useState(false);
+  const [alwaysShowZh, setAlwaysShowZh] = useState(false);
 
   const cleanFlashcardTranslation = (raw: string): string =>
     cleanSentenceTranslation(raw, { stripPrefix: true });
@@ -237,6 +238,18 @@ export function FlashcardQuiz({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={() => setAlwaysShowZh((on) => !on)}
+              title={alwaysShowZh ? '恢復預設翻卡模式' : '所有單字卡直接顯示中文與例句'}
+              className={`inline-flex items-center px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer transition ${
+                alwaysShowZh
+                  ? 'bg-white text-[#1a1a1c] border-white hover:bg-zinc-200 font-bold'
+                  : 'hover:bg-white/10 text-zinc-400 hover:text-white border-white/10'
+              }`}
+            >
+              <span>{alwaysShowZh ? '全顯中文' : '顯示中文'}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setAutoPlay((on) => !on)}
               title={autoPlay ? '暫停自動換卡' : '自動換卡（約 1 秒一張）'}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer transition ${
@@ -298,7 +311,7 @@ export function FlashcardQuiz({
             <Volume2 className="w-5 h-5" />
           </button>
 
-          {!flipped ? (
+          {!(alwaysShowZh || flipped) ? (
             <div className="space-y-4 max-w-xl">
               <div className="text-4xl sm:text-5xl font-bold text-white tracking-tight break-words">
                 {word.term}
