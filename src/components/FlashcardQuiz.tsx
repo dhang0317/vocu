@@ -313,7 +313,7 @@ export function FlashcardQuiz({
           role="button"
           tabIndex={0}
           onClick={() => setFlipped((f) => !f)}
-          className="flex-1 min-h-[340px] sm:min-h-[400px] border border-white/15 hover:border-white/30 rounded-3xl p-6 sm:p-10 bg-[#1a1a1c] flex flex-col items-center justify-center text-center cursor-pointer transition select-none relative"
+          className="flex-1 min-h-[340px] sm:min-h-[400px] border border-white/15 hover:border-white/30 rounded-3xl p-6 sm:p-10 pt-16 sm:pt-24 bg-[#1a1a1c] flex flex-col items-center justify-start text-center cursor-pointer transition select-none relative"
         >
           <button
             type="button"
@@ -348,57 +348,48 @@ export function FlashcardQuiz({
                 }
               : null;
             const displayExample = example || inlineExample;
-
-            if (displayMode !== 'both' && !flipped) {
-              return displayMode === 'en' ? (
-                <div className="space-y-4 max-w-xl">
-                  <div className="text-4xl sm:text-5xl font-bold text-white tracking-tight break-words">
-                    {cleanTerm}
-                  </div>
-                  {word.pos && (
-                    <div className="text-base sm:text-lg text-zinc-400">{word.pos}</div>
-                  )}
-                  <div className="pt-6 text-sm sm:text-base text-zinc-500">
-                    點擊卡片顯示中文與例句
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-4 max-w-xl">
-                  <div className="text-3xl sm:text-4xl font-bold text-white leading-snug break-words">
-                    {cleanDef}
-                  </div>
-                  {word.pos && (
-                    <div className="text-base sm:text-lg text-zinc-400">{word.pos}</div>
-                  )}
-                  <div className="pt-6 text-sm sm:text-base text-zinc-500">
-                    點擊卡片顯示英文與例句
-                  </div>
-                </div>
-              );
-            }
+            const showAnswer = displayMode === 'both' || flipped;
 
             return (
               <div className="space-y-5 max-w-2xl w-full">
-                <div className="space-y-1">
-                  <div className="text-xl sm:text-2xl font-bold text-zinc-300">{cleanTerm}</div>
+                {/* 固定位置與大小的上方主詞 */}
+                <div className="space-y-2">
+                  {displayMode === 'zh' ? (
+                    <div className="text-3xl sm:text-4xl font-bold text-white leading-snug break-words">
+                      {cleanDef}
+                    </div>
+                  ) : (
+                    <div className="text-4xl sm:text-5xl font-bold text-white tracking-tight break-words">
+                      {cleanTerm}
+                    </div>
+                  )}
                   {word.pos && (
-                    <div className="text-sm text-zinc-400">{word.pos}</div>
+                    <div className="text-base sm:text-lg text-zinc-400">{word.pos}</div>
                   )}
                 </div>
 
-                <div className="text-2xl sm:text-3xl font-bold text-white leading-snug">
-                  {cleanDef}
-                </div>
+                {/* 下方答案與例句區（顯示與否不影響上方主詞位置） */}
+                {!showAnswer ? (
+                  <div className="pt-6 text-sm sm:text-base text-zinc-500">
+                    {displayMode === 'en' ? '點擊卡片顯示中文與例句' : '點擊卡片顯示英文與例句'}
+                  </div>
+                ) : (
+                  <div className="space-y-4 pt-2">
+                    <div className="text-2xl sm:text-3xl font-bold text-zinc-200 leading-snug break-words">
+                      {displayMode === 'zh' ? cleanTerm : cleanDef}
+                    </div>
 
-                {displayExample && (
-                  <div className="mt-4 pt-5 border-t border-white/10 text-left space-y-2.5">
-                    <p className="text-base sm:text-lg text-zinc-100 leading-relaxed">
-                      {displayExample.sentence}
-                    </p>
-                    {displayExample.translation && (
-                      <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
-                        {displayExample.translation}
-                      </p>
+                    {displayExample && (
+                      <div className="mt-4 pt-5 border-t border-white/10 text-left space-y-2.5">
+                        <p className="text-base sm:text-lg text-zinc-100 leading-relaxed">
+                          {displayExample.sentence}
+                        </p>
+                        {displayExample.translation && (
+                          <p className="text-sm sm:text-base text-zinc-300 leading-relaxed">
+                            {displayExample.translation}
+                          </p>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
