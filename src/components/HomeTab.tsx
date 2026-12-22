@@ -41,6 +41,7 @@ export function HomeTab() {
     setActiveTab,
     addWordSet,
     updateWordSet,
+    splitWordSet,
     reorderWordSet,
     batchImportWords,
     addCustomQuizItems,
@@ -509,15 +510,63 @@ export function HomeTab() {
                     </button>
                   </div>
                 </div>
-                <h3 className="text-sm font-bold text-white line-clamp-1">{set.title}</h3>
+                <h3 className="text-sm font-bold text-white line-clamp-1">
+                  {set.parentId ? `↳ ${set.title}` : set.title}
+                </h3>
                 <div className="flex items-center justify-between gap-2 mt-2 text-xs text-zinc-400">
-                  <span className="truncate">{setWords.length} 個字詞</span>
+                  <span className="truncate">
+                    {setWords.length} 個字詞
+                    {(() => {
+                      const childCount = wordSets.filter((c) => c.parentId === set.id).length;
+                      return childCount > 0 ? `・${childCount} 個子集` : '';
+                    })()}
+                  </span>
                   {isSelected && (
                     <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/15 text-white whitespace-nowrap shrink-0">
                       選中
                     </span>
                   )}
                 </div>
+                {isSelected && !set.parentId && (
+                  <div className="flex items-center gap-1.5 mt-2.5 pt-2.5 border-t border-white/10">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const name = window.prompt(`在「${set.title}」底下新增子單字集名稱：`);
+                        if (!name || !name.trim()) return;
+                        addWordSet({
+                          title: name.trim(),
+                          color: set.color,
+                          icon: set.icon,
+                          parentId: set.id,
+                        });
+                      }}
+                      className="px-2 py-1 rounded-lg bg-[#1a1a1c] border border-white/15 hover:border-white/40 text-[11px] text-zinc-200 cursor-pointer whitespace-nowrap"
+                    >
+                      + 子集
+                    </button>
+                    {setWords.length > 20 && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const raw = window.prompt(
+                            `將「${set.title}」(${setWords.length} 字) 拆成多個子單字集，每個子集幾個字？`,
+                            '200'
+                          );
+                          if (!raw) return;
+                          const size = parseInt(raw, 10);
+                          if (!Number.isFinite(size) || size < 10) return;
+                          splitWordSet(set.id, size);
+                        }}
+                        className="px-2 py-1 rounded-lg bg-[#1a1a1c] border border-white/15 hover:border-white/40 text-[11px] text-zinc-200 cursor-pointer whitespace-nowrap"
+                      >
+                        自動拆分
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             );
           };

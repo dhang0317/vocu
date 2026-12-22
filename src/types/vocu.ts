@@ -9,6 +9,7 @@ export interface WordSet {
   icon: SetIconKey;
   createdAt: string; // ISO string
   belowDivider?: boolean; // true = 移至分界線之下（舊/較少用單字集）；false/undefined = 分界線之上（最新/常用）
+  parentId?: string; // 若有值，表示此單字集為某個單字集的子單字集
 }
 
 export interface WordItem {

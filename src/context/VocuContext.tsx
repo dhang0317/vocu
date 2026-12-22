@@ -55,12 +55,13 @@ interface VocuContextType {
   closeQuiz: () => void;
 
   // WordSet CRUD
-  addWordSet: (data: { title: string; color: string; icon: SetIconKey }) => WordSet;
+  addWordSet: (data: { title: string; color: string; icon: SetIconKey; parentId?: string }) => WordSet;
   updateWordSet: (
     id: string,
-    data: { title?: string; color?: string; icon?: SetIconKey; belowDivider?: boolean }
+    data: { title?: string; color?: string; icon?: SetIconKey; belowDivider?: boolean; parentId?: string }
   ) => void;
   deleteWordSet: (id: string) => void;
+  splitWordSet: (setId: string, chunkSize?: number) => number;
   reorderWordSet: (draggedId: string, targetId: string | null, targetBelowDivider: boolean) => void;
 
   // WordItem CRUD & Batch Import
@@ -632,13 +633,14 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const addWordSet = useCallback(
-    (data: { title: string; color: string; icon: SetIconKey }): WordSet => {
+    (data: { title: string; color: string; icon: SetIconKey; parentId?: string }): WordSet => {
       const newSet: WordSet = {
-        id: `set-${Date.now()}`,
+        id: `set-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         title: data.title.trim(),
         color: data.color,
         icon: data.icon,
         createdAt: new Date().toISOString(),
+        ...(data.parentId ? { parentId: data.parentId } : {}),
       };
       setWordSets((prev) => [newSet, ...prev]);
       setRecentSetId(newSet.id);
@@ -650,7 +652,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   const updateWordSet = useCallback(
     (
       id: string,
-      data: { title?: string; color?: string; icon?: SetIconKey; belowDivider?: boolean }
+      data: { title?: string; color?: string; icon?: SetIconKey; belowDivider?: boolean; parentId?: string }
     ) => {
       if (!workspaceReadyRef.current) {
         const patch: Partial<WordSet> = {};
@@ -658,6 +660,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         if (data.color !== undefined) patch.color = data.color;
         if (data.icon !== undefined) patch.icon = data.icon;
         if (data.belowDivider !== undefined) patch.belowDivider = data.belowDivider;
+        if (data.parentId !== undefined) patch.parentId = data.parentId;
         pendingSetEditsRef.current[id] = { ...pendingSetEditsRef.current[id], ...patch };
       }
       setWordSets((prev) =>
@@ -669,6 +672,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
                 ...(data.color !== undefined ? { color: data.color } : {}),
                 ...(data.icon !== undefined ? { icon: data.icon } : {}),
                 ...(data.belowDivider !== undefined ? { belowDivider: data.belowDivider } : {}),
+                ...(data.parentId !== undefined ? { parentId: data.parentId || undefined } : {}),
               }
             : s
         )
@@ -679,7 +683,9 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
 
   const deleteWordSet = useCallback((id: string) => {
     setWordSets((prev) => {
-      const remaining = prev.filter((s) => s.id !== id);
+      const remaining = prev
+        .filter((s) => s.id !== id)
+        .map((s) => (s.parentId === id ? { ...s, parentId: undefined } : s));
       setRecentSetId((curr) => (curr === id ? remaining[0]?.id || '' : curr));
       return remaining;
     });
@@ -688,6 +694,46 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     setQuizBank((prev) => prev.filter((q) => q.setId !== id));
     deleteQuizzesBySetId(id);
   }, []);
+
+  const splitWordSet = useCallback(
+    (setId: string, chunkSize = 200): number => {
+      const parent = wordSets.find((s) => s.id === setId);
+      if (!parent) return 0;
+      const setWordsList = words.filter((w) => w.setId === setId);
+      const size = Math.max(10, Math.floor(chunkSize));
+      if (setWordsList.length <= size) return 0;
+
+      const existingChildren = wordSets.filter((s) => s.parentId === setId).length;
+      const now = Date.now();
+      const newSets: WordSet[] = [];
+      const wordToNewSet = new Map<string, string>();
+
+      for (let i = 0; i < setWordsList.length; i += size) {
+        const partIdx = existingChildren + Math.floor(i / size) + 1;
+        const chunk = setWordsList.slice(i, i + size);
+        const childId = `set-${now}-${partIdx}`;
+        newSets.push({
+          id: childId,
+          title: `${parent.title} ${partIdx}`,
+          color: parent.color,
+          icon: parent.icon,
+          createdAt: new Date(now + partIdx).toISOString(),
+          parentId: setId,
+        });
+        for (const w of chunk) wordToNewSet.set(w.id, childId);
+      }
+
+      setWordSets((prev) => [...prev, ...newSets]);
+      setWords((prev) =>
+        prev.map((w) => {
+          const target = wordToNewSet.get(w.id);
+          return target ? { ...w, setId: target } : w;
+        })
+      );
+      return newSets.length;
+    },
+    [wordSets, words]
+  );
 
   const reorderWordSet = useCallback(
     (draggedId: string, targetId: string | null, targetBelowDivider: boolean) => {
@@ -967,6 +1013,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         addWordSet,
         updateWordSet,
         deleteWordSet,
+        splitWordSet,
         reorderWordSet,
         addWord,
         updateWord,
