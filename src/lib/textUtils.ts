@@ -18,7 +18,9 @@ export function cleanSentenceTranslation(
   text = text.replace(/[\s\n]*[（(]A[）)][\s\S]*$/u, '');
 
   if (options?.stripPrefix) {
-    text = text.replace(/^(?:整句翻譯|句子翻譯|中文翻譯|中譯|翻譯|句意|原句中譯)\s*[：:]\s*/u, '');
+    text = text
+      .replace(/^(?:[\[【]\s*第?\s*\d+\s*題?\s*[\]】]\s*)+/u, '')
+      .replace(/^(?:整句翻譯|句子翻譯|中文翻譯|中譯|翻譯|句意|原句中譯)\s*[：:]\s*/u, '');
   }
 
   return text.trim();

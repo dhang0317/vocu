@@ -56,8 +56,11 @@ export function FlashcardQuiz({
 
       const rawSentenceStr = typeof q.sentence === 'string' ? q.sentence : '';
       const rawSentence = rawSentenceStr
+        .replace(/^\s*[\[【][^\]】]*文意選填[^\]】]*[\]】]\s*/u, '')
         .replace(/[a-zA-Z]*\{\{BLANK\}\}[a-zA-Z]*/g, targetTerm)
         .replace(/[a-zA-Z]*_{3,}[a-zA-Z]*/g, targetTerm)
+        .replace(/\s*\(\d+\)\s*/g, ' ')
+        .replace(/\s{2,}/g, ' ')
         .trim();
       if (!rawSentence) continue;
 
