@@ -433,7 +433,7 @@ export async function POST(req: NextRequest) {
               {
                 name: 'push_quiz_items',
                 description:
-                  '寫入題目至 Vocu 題庫（支援 word_bank_cloze、multiple_choice_cloze、letter_hint_cloze）。內建 questionHash 自動去重（回傳 skippedDuplicates）與目標單字集防呆校驗（回傳 rejectedItems）。multiple_choice_cloze 預設建議省略 options 與 correctLabel，由後端依同單字集同詞性自動抽 3 個干擾項並洗牌；letter_hint_cloze 僅需在 sentence 放純 {{BLANK}}，前端自動算首尾字母提示；word_bank_cloze 短文須含 10 個 (1) ______ ～ (10) ______ 且 10 個選項皆須來自目標單字集。',
+                  '寫入題目至 Vocu 題庫（支援 word_bank_cloze、multiple_choice_cloze、letter_hint_cloze）。內建 questionHash 自動去重（回傳 skippedDuplicates）與目標單字集防呆校驗（回傳 rejectedItems）。multiple_choice_cloze 預設建議省略 options 與 correctLabel，由後端依同單字集同詞性自動抽 3 個干擾項並洗牌；letter_hint_cloze 僅需在 sentence 放純 {{BLANK}}，前端自動算首尾字母提示；word_bank_cloze 強烈建議直接在 passage 內用 10 個 {{單字}} 內嵌正解（例如 Driven by {{curiosity}} ...，並省略 options/answers），由後端自動編號 (1) ______ ～ (10) ______、洗牌產生 A~J 選項與完全對齊的 answers，徹底杜絕答案順序錯位（亦相容傳統 (1) ______ + options/answers 格式）。',
                 inputSchema: {
                   type: 'object',
                   properties: {
@@ -2216,6 +2216,33 @@ export async function POST(req: NextRequest) {
           const targetSetId = resolveItemSetId(item.setId)!;
           const allowedTerms = wordsBySetId.get(targetSetId);
           if (item.type === 'word_bank_cloze') {
+            // 支援內嵌標記語法：在 passage 直接寫 10 個 {{word}}（或 {{1:word}}），由後端自動轉成 (1) ______ ～ (10) ______ 並對齊 answers，徹底杜絕空格與答案錯位
+            if (typeof item.passage === 'string' && /\{\{[^}]+\}\}/.test(item.passage)) {
+              const inlineMatches = [...item.passage.matchAll(/\{\{\s*(?:\d+\s*[:：]\s*)?([^}]+?)\s*\}\}/g)];
+              if (inlineMatches.length === 10) {
+                const extractedTerms = inlineMatches.map((m) => m[1].trim());
+                let blankIdx = 0;
+                item.passage = item.passage.replace(/\{\{\s*(?:\d+\s*[:：]\s*)?[^}]+?\s*\}\}/g, () => {
+                  blankIdx += 1;
+                  return `(${blankIdx}) ______`;
+                });
+                const existingAnswers = Array.isArray(item.answers) ? item.answers : [];
+                item.answers = extractedTerms.map((term, idx) => {
+                  const raw = existingAnswers[idx] as unknown as Record<string, unknown> | string | undefined;
+                  const explanation =
+                    raw && typeof raw === 'object' ? String(raw.explanation || '').trim() : '';
+                  return {
+                    blankNumber: idx + 1,
+                    optionLetter: '',
+                    wordId: '',
+                    term,
+                    explanation,
+                  };
+                });
+                item.options = [];
+              }
+            }
+
             const blankMatches = item.passage?.match(/\(\d+\)\s*______/g) || [];
             if (blankMatches.length !== 10) {
               return NextResponse.json(
@@ -2224,7 +2251,7 @@ export async function POST(req: NextRequest) {
                   id,
                   error: {
                     code: -32602,
-                    message: `Pre-save validation failed: 文意選填短文必須嚴格包含 10 個空格佔位符 (1) ______ ～ (10) ______，目前偵測到 ${blankMatches.length} 個。`,
+                    message: `Pre-save validation failed: 文意選填短文必須嚴格包含 10 個空格佔位符 (1) ______ ～ (10) ______（或 10 個內嵌 {{單字}} 標記），目前偵測到 ${blankMatches.length} 個。`,
                   },
                 },
                 { headers: CORS_HEADERS }
