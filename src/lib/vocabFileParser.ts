@@ -41,6 +41,37 @@ function isHeaderOrNoise(line: string): boolean {
 }
 
 export function parseVocabText(rawText: string): ParsedVocabEntry[] {
+  const trimmed = rawText.trim();
+  if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      const arr = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.words)
+          ? parsed.words
+          : null;
+      if (arr) {
+        const jsonEntries: ParsedVocabEntry[] = [];
+        const jsonSeen = new Set<string>();
+        for (const item of arr) {
+          if (!item || typeof item !== 'object') continue;
+          const obj = item as Record<string, unknown>;
+          const term = String(obj.term || obj.word || '').trim();
+          const definition = String(obj.definition || obj.meaning || obj.zh || '').trim();
+          const pos = String(obj.pos || 'n.').trim() || 'n.';
+          if (!term || !definition) continue;
+          const key = term.toLowerCase();
+          if (jsonSeen.has(key)) continue;
+          jsonSeen.add(key);
+          jsonEntries.push({ term, pos, definition });
+        }
+        if (jsonEntries.length > 0) return jsonEntries;
+      }
+    } catch {
+      // Fallback to line-based text/CSV parsing
+    }
+  }
+
   const lines = rawText.split(/\r?\n/);
   const entries: ParsedVocabEntry[] = [];
   const seen = new Set<string>();
