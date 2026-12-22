@@ -71,6 +71,7 @@ interface VocuContextType {
     setId: string,
     items: Array<{ term: string; pos: string; definition: string }>
   ) => number;
+  deduplicateWords: (setId?: string) => number;
 
   // Submit Quiz Results (writes PracticeLog & updates WordItem stats)
   recordQuizSubmission: (
@@ -802,6 +803,32 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const deduplicateWords = useCallback(
+    (setId?: string): number => {
+      const seenBySet = new Map<string, Set<string>>();
+      const removeIds = new Set<string>();
+      for (const w of words) {
+        if (setId && w.setId !== setId) continue;
+        let seen = seenBySet.get(w.setId);
+        if (!seen) {
+          seen = new Set<string>();
+          seenBySet.set(w.setId, seen);
+        }
+        const keys = getCanonicalPhraseKeys(w.term);
+        if (keys.length > 0 && keys.some((k) => seen!.has(k))) {
+          removeIds.add(w.id);
+          continue;
+        }
+        for (const k of keys) seen.add(k);
+      }
+      if (removeIds.size > 0) {
+        setWords((prev) => prev.filter((w) => !removeIds.has(w.id)));
+      }
+      return removeIds.size;
+    },
+    [words]
+  );
+
   const recordQuizSubmission = useCallback(
     (
       entries: Array<{
@@ -945,6 +972,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         updateWord,
         deleteWord,
         batchImportWords,
+        deduplicateWords,
         recordQuizSubmission,
         addCustomQuizItem,
         addCustomQuizItems,

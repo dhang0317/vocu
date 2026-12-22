@@ -21,7 +21,7 @@ import { WeightStatusBadge } from './SetIcon';
 import { WordWeightStatus } from '@/types/vocu';
 
 export function HistoryTab() {
-  const { wordSets, words, practiceLogs, settings, startQuiz } = useVocu();
+  const { wordSets, words, practiceLogs, settings, startQuiz, deduplicateWords } = useVocu();
 
   const [viewMode, setViewMode] = useState<'timeline' | 'word_weights'>('word_weights');
   const [logFilter, setLogFilter] = useState<'all' | 'wrong_only' | 'high_error'>('all');
@@ -30,6 +30,7 @@ export function HistoryTab() {
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(60);
   const [copiedMcp, setCopiedMcp] = useState(false);
+  const [dedupMessage, setDedupMessage] = useState<string | null>(null);
 
   const liveMcpUrl =
     typeof window !== 'undefined'
@@ -126,7 +127,27 @@ export function HistoryTab() {
             {filteredAnalyzedWords.length !== words.length && `・符合 ${filteredAnalyzedWords.length} 個`}
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            const targetSet = selectedSetFilter === 'all' ? undefined : selectedSetFilter;
+            const label = targetSet ? setMap.get(targetSet)?.title || '此單字集' : '所有單字集';
+            if (!window.confirm(`確定要去除「${label}」內的重複單字嗎？`)) return;
+            const removed = deduplicateWords(targetSet);
+            setDedupMessage(removed > 0 ? `已移除 ${removed} 個重複單字` : '沒有找到重複單字');
+            setTimeout(() => setDedupMessage(null), 3500);
+          }}
+          className="px-3 py-1.5 rounded-xl bg-[#222225] border border-white/10 hover:border-white/30 text-xs font-medium text-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
+        >
+          去除重複
+        </button>
       </div>
+
+      {dedupMessage && (
+        <div className="rounded-xl bg-[#222225] border border-white/15 px-3.5 py-2 text-xs text-zinc-200">
+          {dedupMessage}
+        </div>
+      )}
 
       <div className="relative">
         <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
