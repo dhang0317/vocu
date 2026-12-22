@@ -258,7 +258,7 @@ export function QuizModal() {
       if (isSubmitted) return;
       setIsSubmitted(true);
 
-      // 將 10 個單字的作答結果分別寫入「記錄」
+      // 將 10 個單字的作答結果分別寫入作答紀錄
       const optionByLetter = new Map(quiz.options.map((o) => [o.letter, o]));
       const entries = quiz.answers.map((ans) => {
         const chosenLetter = wordBankSelections[ans.blankNumber] || '';
@@ -482,7 +482,7 @@ export function QuizModal() {
                     {Math.round((correctCount / 10) * 100)}%）
                   </h3>
                   <p className="text-xs text-zinc-400 mt-0.5">
-                    這 10 個單字的對錯結果與題幹雜湊 ({quiz.questionHash}) 已寫入「記錄」，系統已即時更新各單字權重
+                    這 10 個單字的對錯結果與題幹雜湊 ({quiz.questionHash}) 已寫入作答紀錄，系統已即時更新各單字權重
                   </p>
                 </div>
 
@@ -495,7 +495,7 @@ export function QuizModal() {
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1a1a1c] hover:bg-white/5 border border-white/15 text-xs font-semibold text-white transition cursor-pointer"
                   >
                     <History className="w-3.5 h-3.5 text-[#5F9E7F]" />
-                    <span>查看作答記錄</span>
+                    <span>前往單字庫</span>
                   </button>
                   <button
                     id="retest-after-submit-btn"
@@ -508,7 +508,7 @@ export function QuizModal() {
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-[#1a1a1c] text-xs font-bold transition cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5 stroke-[2.5]" />
-                    <span>根據最新記錄重新出題</span>
+                    <span>依最新結果重新出題</span>
                   </button>
                 </div>
               </div>
@@ -950,7 +950,7 @@ export function QuizModal() {
                         className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1a1a1c] border border-white/15 text-xs font-semibold text-white cursor-pointer"
                       >
                         <History className="w-3.5 h-3.5 text-[#5F9E7F]" />
-                        <span>查看作答記錄</span>
+                        <span>前往單字庫</span>
                       </button>
                       <button
                         type="button"
@@ -963,7 +963,7 @@ export function QuizModal() {
                         className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-[#1a1a1c] text-xs font-bold cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5 stroke-[2.5]" />
-                        <span>根據最新記錄重新出題</span>
+                        <span>依最新結果重新出題</span>
                       </button>
                     </div>
                   </div>
@@ -1310,7 +1310,7 @@ export function QuizModal() {
                       className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1a1a1c] border border-white/15 text-xs font-semibold text-white cursor-pointer"
                     >
                       <History className="w-3.5 h-3.5 text-[#5F9E7F]" />
-                      <span>查看作答記錄</span>
+                      <span>前往單字庫</span>
                     </button>
                     <button
                       type="button"
@@ -1323,7 +1323,7 @@ export function QuizModal() {
                       className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-[#1a1a1c] text-xs font-bold cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5 stroke-[2.5]" />
-                      <span>根據最新記錄重新出題</span>
+                      <span>依最新結果重新出題</span>
                     </button>
                   </div>
                 </div>

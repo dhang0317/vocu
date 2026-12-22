@@ -10,7 +10,7 @@ const NAV_ITEMS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'home', label: '今天', icon: Calendar },
-  { id: 'history', label: '記錄', icon: History },
+  { id: 'history', label: '單字庫', icon: History },
 ];
 
 export function Sidebar() {
