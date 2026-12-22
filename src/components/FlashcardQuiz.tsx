@@ -324,6 +324,13 @@ export function FlashcardQuiz({
           </button>
 
           {(() => {
+            const rawTerm = (word.term || '').trim();
+            // 若舊資料的 term 混入詞性或中文（如「contrast n. 對比 In contrast」），自動擷取前面純英文單字
+            const cleanTerm = rawTerm
+              .replace(/\s+(?:n\.|v\.|vt\.|vi\.|adj\.|adv\.|prep\.|conj\.|pron\.|phr\.|aux\.|interj\.)(?:\s|$)[\s\S]*$/i, '')
+              .replace(/\s*[\u4e00-\u9fff][\s\S]*$/, '')
+              .trim() || rawTerm;
+
             const rawDef = (word.definition || '').trim();
             // 若釋義內嵌英文例句（如「不貴的 The hotel is clean... 這家飯店...」），自動拆出純釋義與例句
             const splitMatch = rawDef.match(
@@ -342,7 +349,7 @@ export function FlashcardQuiz({
               return displayMode === 'en' ? (
                 <div className="space-y-4 max-w-xl">
                   <div className="text-4xl sm:text-5xl font-bold text-white tracking-tight break-words">
-                    {word.term}
+                    {cleanTerm}
                   </div>
                   {word.pos && (
                     <div className="text-base sm:text-lg text-zinc-400">{word.pos}</div>
@@ -369,7 +376,7 @@ export function FlashcardQuiz({
             return (
               <div className="space-y-5 max-w-2xl w-full">
                 <div className="space-y-1">
-                  <div className="text-xl sm:text-2xl font-bold text-zinc-300">{word.term}</div>
+                  <div className="text-xl sm:text-2xl font-bold text-zinc-300">{cleanTerm}</div>
                   {word.pos && (
                     <div className="text-sm text-zinc-400">{word.pos}</div>
                   )}
