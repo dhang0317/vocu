@@ -376,8 +376,8 @@ export function HomeTab() {
   return (
     <div className="h-full min-h-0 flex flex-col">
       {/* 3. 快速開始區 */}
-      <section className="flex-1 min-h-0 flex flex-col justify-between gap-4 bg-[#1a1a1c] border border-white/10 rounded-2xl p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-end gap-2">
+      <section className="flex-1 min-h-0 flex flex-col justify-between gap-2.5 sm:gap-4 bg-[#1a1a1c] sm:border border-white/10 sm:rounded-2xl p-1 sm:p-6">
+        <div className="flex items-center justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -387,7 +387,7 @@ export function HomeTab() {
               setImportFeedback(null);
               setIsImportOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1a1a1c] hover:bg-white/5 border border-white/15 text-xs font-medium text-zinc-200 transition cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1a1a1c] hover:bg-white/5 border border-white/15 text-xs font-medium text-zinc-200 transition cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5 text-zinc-300" />
             <span>匯入單字庫</span>
@@ -401,7 +401,7 @@ export function HomeTab() {
               setImportFeedback(null);
               setIsImportOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1a1a1c] hover:bg-white/5 border border-white/15 text-xs font-medium text-zinc-200 transition cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1a1a1c] hover:bg-white/5 border border-white/15 text-xs font-medium text-zinc-200 transition cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5 text-zinc-300" />
             <span>匯入題目庫</span>
@@ -459,7 +459,7 @@ export function HomeTab() {
                 onClick={() => {
                   if (!draggingSetId) setRecentSetId(set.id);
                 }}
-                className={`text-left p-3.5 sm:p-4 rounded-2xl border transition-all cursor-pointer relative select-none ${
+                className={`text-left p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border transition-all cursor-pointer relative select-none ${
                   isDragging
                     ? 'opacity-40 scale-[0.98] border-white/40 bg-[#1a1a1c]'
                     : isDragOver
@@ -471,9 +471,9 @@ export function HomeTab() {
                           : 'bg-[#1a1a1c]/60 border-white/10 hover:border-white/25'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-3">
                   <div
-                    className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                    className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 ${
                       isSelected ? 'bg-white text-[#1a1a1c]' : 'bg-white/10 text-white'
                     }`}
                   >
@@ -494,7 +494,7 @@ export function HomeTab() {
                       onPointerCancel={handleDragPointerEnd}
                       title="按住拖曳調整順序"
                       aria-label="按住拖曳調整順序"
-                      className="p-1.5 rounded-lg bg-[#1a1a1c] border border-white/10 hover:border-white/40 text-zinc-400 hover:text-white transition cursor-grab active:cursor-grabbing touch-none"
+                      className="p-1 sm:p-1.5 rounded-lg bg-[#1a1a1c] border border-white/10 hover:border-white/40 text-zinc-400 hover:text-white transition cursor-grab active:cursor-grabbing touch-none"
                     >
                       <GripVertical className="w-3.5 h-3.5" />
                     </button>
@@ -505,7 +505,7 @@ export function HomeTab() {
                         updateWordSet(set.id, { belowDivider: !isBelow });
                       }}
                       title={isBelow ? '移至分界線之上' : '移至分界線之下'}
-                      className="p-1.5 rounded-lg bg-[#1a1a1c] border border-white/10 hover:border-white/40 text-zinc-400 hover:text-white transition cursor-pointer"
+                      className="p-1 sm:p-1.5 rounded-lg bg-[#1a1a1c] border border-white/10 hover:border-white/40 text-zinc-400 hover:text-white transition cursor-pointer"
                     >
                       {isBelow ? (
                         <ChevronUp className="w-3.5 h-3.5" />
@@ -669,7 +669,7 @@ export function HomeTab() {
 
         {/* 題型選擇器（全裝置精簡版） */}
         <div className="shrink-0">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          <div className="grid grid-cols-3 lg:grid-cols-6 gap-1.5 sm:gap-2">
             {([
               ['word_bank_cloze', '文意選填', FileText],
               ['letter_hint_cloze', '文意字彙', Type],
@@ -685,20 +685,20 @@ export function HomeTab() {
                   id={`select-type-${type}`}
                   type="button"
                   onClick={() => setSelectedQuestionType(type)}
-                  className={`p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                  className={`p-2 sm:p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col sm:flex-row items-center gap-1 sm:gap-2.5 ${
                     active
                       ? 'bg-[#1a1a1c] border-white ring-1 ring-white/30'
                       : 'bg-[#1a1a1c]/60 border-white/10 hover:border-white/25'
                   }`}
                 >
                   <div
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                    className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center shrink-0 ${
                       active ? 'bg-white text-[#1a1a1c]' : 'bg-white/5 text-zinc-400'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
                   </div>
-                  <div className="flex-1 min-w-0 flex items-center justify-between gap-1">
+                  <div className="flex-1 min-w-0 flex items-center justify-center sm:justify-between gap-1">
                     <span className="text-xs sm:text-sm font-bold text-white truncate">{label}</span>
                     {active && <CheckCircle2 className="w-3.5 h-3.5 text-zinc-300 shrink-0" />}
                   </div>
@@ -738,7 +738,7 @@ export function HomeTab() {
         )}
 
         {/* 底部固定主按鈕「▶ 開始練習」 */}
-        <div className="sticky bottom-0 z-20 -mx-5 sm:-mx-8 px-5 sm:px-8 pt-3 pb-4 bg-[#1a1a1c]/90 backdrop-blur-md border-t border-white/10">
+        <div className="sticky bottom-0 z-20 -mx-1 sm:-mx-8 px-1 sm:px-8 pt-2 pb-2 sm:pt-3 sm:pb-4 bg-[#1a1a1c]/90 backdrop-blur-md border-t border-white/10">
           <button
             id="start-practice-main-btn"
             disabled={!isCloudReady || !currentSet || !selectedQuestionType}
@@ -750,7 +750,7 @@ export function HomeTab() {
                 questionCount: selectedQuestionType === 'word_bank_cloze' ? 10 : 5,
               });
             }}
-            className={`w-full py-4 px-6 rounded-2xl font-bold text-base shadow-lg shadow-white/5 flex items-center justify-center gap-2.5 transition-all ${
+            className={`w-full py-3 sm:py-4 px-6 rounded-2xl font-bold text-base shadow-lg shadow-white/5 flex items-center justify-center gap-2.5 transition-all ${
               isCloudReady && currentSet && selectedQuestionType
                 ? 'bg-white hover:bg-zinc-200 active:scale-[0.995] text-[#1a1a1c] cursor-pointer'
                 : 'bg-[#1a1a1c] border border-white/15 text-zinc-400 cursor-not-allowed'
