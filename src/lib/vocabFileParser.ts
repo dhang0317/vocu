@@ -72,9 +72,43 @@ export function parseVocabText(rawText: string): ParsedVocabEntry[] {
     }
   }
 
-  const lines = rawText.split(/\r?\n/);
+  const cleanText = rawText.replace(/^\uFEFF/, '');
+  const lines = cleanText.split(/\r?\n/);
   const entries: ParsedVocabEntry[] = [];
   const seen = new Set<string>();
+
+  // Header-aware multi-column CSV detection (e.g. "level","set","word","pos","zh",...)
+  const firstNonEmptyIdx = lines.findIndex((l) => l.trim().length > 0);
+  if (firstNonEmptyIdx >= 0 && lines[firstNonEmptyIdx].includes(',')) {
+    const headerCols = splitCsvLine(lines[firstNonEmptyIdx]).map((c) =>
+      c.replace(/^["']|["']$/g, '').trim().toLowerCase()
+    );
+    const termIdx = headerCols.findIndex((c) =>
+      ['word', 'term', 'vocabulary', 'vocab', 'english', 'en', '單字', '字詞'].includes(c)
+    );
+    const defIdx = headerCols.findIndex((c) =>
+      ['zh', 'definition', 'meaning', 'chinese', 'translation', '中文', '釋義', '解釋'].includes(c)
+    );
+    const posIdx = headerCols.findIndex((c) =>
+      ['pos', 'part_of_speech', 'partofspeech', '詞性'].includes(c)
+    );
+    if (termIdx >= 0 && defIdx >= 0) {
+      for (let i = firstNonEmptyIdx + 1; i < lines.length; i++) {
+        const raw = lines[i].trim();
+        if (!raw) continue;
+        const cols = splitCsvLine(raw).map((c) => c.replace(/^["']|["']$/g, '').trim());
+        const term = cols[termIdx] || '';
+        const definition = cols[defIdx] || '';
+        const pos = (posIdx >= 0 ? cols[posIdx] : '') || 'n.';
+        if (!term || !definition || !/[a-zA-Z]/.test(term)) continue;
+        const key = term.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        entries.push({ term, pos, definition });
+      }
+      if (entries.length > 0) return entries;
+    }
+  }
 
   for (let idx = 0; idx < lines.length; idx++) {
     let line = lines[idx].trim();
