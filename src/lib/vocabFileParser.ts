@@ -76,8 +76,8 @@ export function parseVocabText(rawText: string): ParsedVocabEntry[] {
   const entries: ParsedVocabEntry[] = [];
   const seen = new Set<string>();
 
-  for (let rawLine of lines) {
-    let line = rawLine.trim();
+  for (let idx = 0; idx < lines.length; idx++) {
+    let line = lines[idx].trim();
     if (!line || isHeaderOrNoise(line)) continue;
 
     // Strip leading markdown table pipes
@@ -90,6 +90,27 @@ export function parseVocabText(rawText: string): ParsedVocabEntry[] {
       .replace(/^(?:\(\d+\)|\d+[\.\):、]|[•●▪▸\-*])\s+/, '')
       .trim();
     if (!line || isHeaderOrNoise(line)) continue;
+
+    // Multi-line PDF format: Line 1 = "agenda (n.)", Line 2 = "議程"
+    const multiLineHeader = line.match(
+      /^([a-zA-Z][a-zA-Z0-9\s\-'/]+?)\s*[（(]\s*([a-zA-Z./\s]+)\s*[）)]\s*$/
+    );
+    if (multiLineHeader && POS_REGEX.test(multiLineHeader[2])) {
+      let nextIdx = idx + 1;
+      while (nextIdx < lines.length && !lines[nextIdx].trim()) nextIdx++;
+      const nextLine = nextIdx < lines.length ? lines[nextIdx].trim() : '';
+      if (nextLine && /[\u4e00-\u9fff]/.test(nextLine) && !/^[a-zA-Z]/.test(nextLine)) {
+        const term = multiLineHeader[1].trim();
+        const pos = multiLineHeader[2].trim();
+        const key = term.toLowerCase();
+        if (term && !seen.has(key)) {
+          seen.add(key);
+          entries.push({ term, pos, definition: nextLine });
+        }
+        idx = nextIdx;
+        continue;
+      }
+    }
 
     let term = '';
     let pos = '';
