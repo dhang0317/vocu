@@ -141,7 +141,10 @@ export function HomeTab() {
         const isJson = file.name.toLowerCase().endsWith('.json') || file.type === 'application/json';
         const extractedText = isPdf ? await extractTextFromPdfFile(file) : await file.text();
 
-        if (isJson || extractedText.trim().startsWith('[') || extractedText.trim().startsWith('{')) {
+        if (
+          importMode !== 'words' &&
+          (isJson || extractedText.trim().startsWith('[') || extractedText.trim().startsWith('{'))
+        ) {
           const items = extractJsonQuizItems(extractedText);
           if (items.length > 0) {
             mergedQuizzes.push(...items);
@@ -749,7 +752,7 @@ export function HomeTab() {
                 <Upload className="w-3.5 h-3.5" />
                 <span>
                   {importMode === 'words'
-                    ? '選擇檔案（可多選 PDF / TXT / CSV）'
+                    ? '選擇檔案（PDF / TXT / CSV / JSON）'
                     : '選擇檔案（可多選 JSON）'}
                 </span>
                 <input
@@ -757,7 +760,7 @@ export function HomeTab() {
                   multiple
                   accept={
                     importMode === 'words'
-                      ? '.pdf,.txt,.csv,.tsv,.md,application/pdf,text/plain,text/csv'
+                      ? '.pdf,.txt,.csv,.tsv,.md,.json,application/pdf,text/plain,text/csv,application/json'
                       : '.json,application/json'
                   }
                   onChange={handleHomeFileUpload}
