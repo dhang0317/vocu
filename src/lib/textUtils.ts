@@ -23,3 +23,42 @@ export function cleanSentenceTranslation(
 
   return text.trim();
 }
+
+/**
+ * 將單字／片語正規化為「核心比對鍵」，忽略大小寫、開頭冠詞、文法佔位符
+ * （sb / sth / ... / + / -子句）與連字號／標點差異。
+ */
+export function normalizePhraseKey(raw: string): string {
+  if (!raw) return '';
+  let s = raw.toLowerCase();
+  // 移除常見中文文法標註（例如「-子句」「子句」）
+  s = s.replace(/[-－]?\s*子句/g, ' ');
+  // 將連字號直接接合（V-ing -> ving），避免被拆成兩個 token
+  s = s.replace(/([a-z])-([a-z])/g, '$1$2');
+  // 縮寫去點（p.p. -> pp, e.g. -> eg）
+  s = s.replace(/([a-z])\.(?=[a-z]|\b)/g, '$1');
+  // 移除文法佔位符
+  s = s.replace(/\b(?:sb's|one's|sb|sth|someone|something)\b/g, ' ');
+  // 移除省略號、加號、斜線與其他非字母數字字元
+  s = s.replace(/[+~/\\.,;:!?'"`…—–\-()\[\]{}]/g, ' ');
+  s = s.replace(/\s+/g, ' ').trim();
+  // 移除開頭冠詞（a / an / the）
+  s = s.replace(/^(?:a|an|the)\s+/g, '').trim();
+  return s;
+}
+
+/**
+ * 回傳單字／片語的所有等價核心比對鍵：
+ * 同時包含「移除括號內容」與「保留括號內文字」兩種版本，
+ * 讓 "from the cradle to the grave" 與 "from (the) cradle to the grave" 都能互相命中。
+ */
+export function getCanonicalPhraseKeys(raw: string): string[] {
+  if (!raw) return [];
+  const keys = new Set<string>();
+  const withoutParens = normalizePhraseKey(raw.replace(/\([^)]*\)/g, ' '));
+  const withParens = normalizePhraseKey(raw);
+  if (withoutParens) keys.add(withoutParens);
+  if (withParens) keys.add(withParens);
+  return Array.from(keys);
+}
+

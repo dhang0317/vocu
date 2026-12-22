@@ -18,6 +18,7 @@ import {
 import { analyzeWordPriority, getSentenceComplexity } from '@/lib/quizEngine';
 import { computeQuestionHash } from '@/lib/masking';
 import { buildTermSet, validateQuizAgainstTerms } from '@/lib/quizValidation';
+import { getCanonicalPhraseKeys } from '@/lib/textUtils';
 import { QuizItem } from '@/types/vocu';
 
 export const maxDuration = 30;
@@ -3198,23 +3199,46 @@ export async function POST(req: NextRequest) {
           }
           const targetSetId = matchedSet.id;
 
-          const created = incomingWords
+          const existingKeys = new Set<string>();
+          for (const ew of baseWorkspace.words) {
+            if (ew.setId !== targetSetId) continue;
+            for (const k of getCanonicalPhraseKeys(ew.term)) existingKeys.add(k);
+          }
+
+          const skippedDuplicates: Array<{ term: string; matchedKey: string }> = [];
+          const created: Array<{
+            id: string;
+            setId: string;
+            term: string;
+            pos: string;
+            definition: string;
+            wrongCount: number;
+            consecutiveCorrect: number;
+            lastSeenAt: null;
+          }> = [];
+
+          incomingWords
             .filter((w: { term?: string; definition?: string }) => w?.term && w?.definition)
-            .map(
-              (
-                w: { term: string; pos?: string; definition: string },
-                idx: number
-              ) => ({
+            .forEach((w: { term: string; pos?: string; definition: string }, idx: number) => {
+              const cleanTerm = String(w.term).trim();
+              const keys = getCanonicalPhraseKeys(cleanTerm);
+              const dupKey = keys.find((k) => existingKeys.has(k));
+              if (dupKey) {
+                skippedDuplicates.push({ term: cleanTerm, matchedKey: dupKey });
+                return;
+              }
+              for (const k of keys) existingKeys.add(k);
+              created.push({
                 id: `w-mcp-${nowTs}-${randSuffix}-${idx}`,
                 setId: targetSetId,
-                term: String(w.term).trim(),
+                term: cleanTerm,
                 pos: String(w.pos || 'n.').trim(),
                 definition: String(w.definition).trim(),
                 wrongCount: 0,
                 consecutiveCorrect: 0,
                 lastSeenAt: null,
-              })
-            );
+              });
+            });
 
           const updatedWords = [...created, ...baseWorkspace.words];
           let nextWordSets = baseWorkspace.wordSets;
@@ -3238,6 +3262,8 @@ export async function POST(req: NextRequest) {
             result: {
               targetSetId,
               addedCount: created.length,
+              skippedDuplicateCount: skippedDuplicates.length,
+              skippedDuplicates,
               totalWordsInSet,
             },
           };
@@ -4174,9 +4200,11 @@ export async function POST(req: NextRequest) {
             { headers: CORS_HEADERS }
           );
         }
-        const targetTerms = new Set(
-          workspace.words.filter((w) => w.setId === targetSet.id).map((w) => w.term.trim().toLowerCase())
-        );
+        const targetTerms = new Set<string>();
+        for (const w of workspace.words) {
+          if (w.setId !== targetSet.id) continue;
+          for (const k of getCanonicalPhraseKeys(w.term)) targetTerms.add(k);
+        }
         const seenMissing = new Set<string>();
         const missingWords: Array<{ term: string; pos: string; definition: string; fromSetTitle: string }> = [];
         const notFoundSources: string[] = [];
@@ -4187,9 +4215,11 @@ export async function POST(req: NextRequest) {
             continue;
           }
           for (const w of workspace.words.filter((x) => x.setId === srcSet.id)) {
-            const lower = w.term.trim().toLowerCase();
-            if (!targetTerms.has(lower) && !seenMissing.has(lower)) {
-              seenMissing.add(lower);
+            const keys = getCanonicalPhraseKeys(w.term);
+            const alreadyInTarget = keys.some((k) => targetTerms.has(k));
+            const alreadyMissing = keys.some((k) => seenMissing.has(k));
+            if (!alreadyInTarget && !alreadyMissing) {
+              for (const k of keys) seenMissing.add(k);
               missingWords.push({ term: w.term, pos: w.pos, definition: w.definition, fromSetTitle: srcSet.title });
             }
           }
