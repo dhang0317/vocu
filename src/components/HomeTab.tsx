@@ -410,8 +410,8 @@ export function HomeTab() {
 
         {/* 單字集選擇卡片：分界線之上（最新 / 置頂）與分界線之下 */}
         {(() => {
-          const aboveSets = wordSets.filter((s) => !s.belowDivider);
-          const belowSets = wordSets.filter((s) => Boolean(s.belowDivider));
+          const aboveSets = wordSets.filter((s) => !s.parentId && !s.belowDivider);
+          const belowSets = wordSets.filter((s) => !s.parentId && Boolean(s.belowDivider));
 
           const handleDragPointerMove = (e: React.PointerEvent) => {
             if (!draggingSetId) return;
@@ -447,6 +447,9 @@ export function HomeTab() {
             const isDragging = draggingSetId === set.id;
             const isDragOver = dragOverTarget?.id === set.id;
             const setWords = words.filter((w) => w.setId === set.id);
+            const childSets = wordSets.filter((c) => c.parentId === set.id);
+            const hasSelectedChild = childSets.some((c) => c.id === currentSet?.id);
+            const isExpanded = isSelected || hasSelectedChild;
 
             return (
               <div
@@ -463,7 +466,9 @@ export function HomeTab() {
                       ? 'bg-white/[0.06] border-white border-dashed ring-2 ring-white/40'
                       : isSelected
                         ? 'bg-[#1a1a1c] border-white ring-1 ring-white/30'
-                        : 'bg-[#1a1a1c]/60 border-white/10 hover:border-white/25'
+                        : hasSelectedChild
+                          ? 'bg-[#1a1a1c] border-white/40'
+                          : 'bg-[#1a1a1c]/60 border-white/10 hover:border-white/25'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-3">
@@ -510,16 +515,11 @@ export function HomeTab() {
                     </button>
                   </div>
                 </div>
-                <h3 className="text-sm font-bold text-white line-clamp-1">
-                  {set.parentId ? `↳ ${set.title}` : set.title}
-                </h3>
+                <h3 className="text-sm font-bold text-white line-clamp-1">{set.title}</h3>
                 <div className="flex items-center justify-between gap-2 mt-2 text-xs text-zinc-400">
                   <span className="truncate">
                     {setWords.length} 個字詞
-                    {(() => {
-                      const childCount = wordSets.filter((c) => c.parentId === set.id).length;
-                      return childCount > 0 ? `・${childCount} 個子集` : '';
-                    })()}
+                    {childSets.length > 0 ? `・${childSets.length} 個子集` : ''}
                   </span>
                   {isSelected && (
                     <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white/15 text-white whitespace-nowrap shrink-0">
@@ -527,44 +527,74 @@ export function HomeTab() {
                     </span>
                   )}
                 </div>
-                {isSelected && !set.parentId && (
-                  <div className="flex items-center gap-1.5 mt-2.5 pt-2.5 border-t border-white/10">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const name = window.prompt(`在「${set.title}」底下新增子單字集名稱：`);
-                        if (!name || !name.trim()) return;
-                        addWordSet({
-                          title: name.trim(),
-                          color: set.color,
-                          icon: set.icon,
-                          parentId: set.id,
-                        });
-                      }}
-                      className="px-2 py-1 rounded-lg bg-[#1a1a1c] border border-white/15 hover:border-white/40 text-[11px] text-zinc-200 cursor-pointer whitespace-nowrap"
-                    >
-                      + 子集
-                    </button>
-                    {setWords.length > 20 && (
+                {isExpanded && (
+                  <div className="mt-2.5 pt-2.5 border-t border-white/10 space-y-2">
+                    {childSets.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-0.5">
+                        {childSets.map((child) => {
+                          const childSelected = currentSet?.id === child.id;
+                          const childCount = words.filter((w) => w.setId === child.id).length;
+                          return (
+                            <button
+                              key={child.id}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setRecentSetId(child.id);
+                              }}
+                              className={`px-2 py-1 rounded-lg border text-[11px] transition cursor-pointer whitespace-nowrap ${
+                                childSelected
+                                  ? 'bg-white text-[#1a1a1c] border-white font-semibold'
+                                  : 'bg-[#222225] text-zinc-200 border-white/10 hover:border-white/30'
+                              }`}
+                            >
+                              {child.title}
+                              <span className={childSelected ? 'text-[#1a1a1c]/60 ml-1' : 'text-zinc-500 ml-1'}>
+                                {childCount}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          const raw = window.prompt(
-                            `將「${set.title}」(${setWords.length} 字) 拆成多個子單字集，每個子集幾個字？`,
-                            '200'
-                          );
-                          if (!raw) return;
-                          const size = parseInt(raw, 10);
-                          if (!Number.isFinite(size) || size < 10) return;
-                          splitWordSet(set.id, size);
+                          const name = window.prompt(`在「${set.title}」底下新增子單字集名稱：`);
+                          if (!name || !name.trim()) return;
+                          addWordSet({
+                            title: name.trim(),
+                            color: set.color,
+                            icon: set.icon,
+                            parentId: set.id,
+                          });
                         }}
                         className="px-2 py-1 rounded-lg bg-[#1a1a1c] border border-white/15 hover:border-white/40 text-[11px] text-zinc-200 cursor-pointer whitespace-nowrap"
                       >
-                        自動拆分
+                        + 子集
                       </button>
-                    )}
+                      {setWords.length > 20 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const raw = window.prompt(
+                              `將「${set.title}」(${setWords.length} 字) 拆成多個子單字集，每個子集幾個字？`,
+                              '200'
+                            );
+                            if (!raw) return;
+                            const size = parseInt(raw, 10);
+                            if (!Number.isFinite(size) || size < 10) return;
+                            splitWordSet(set.id, size);
+                          }}
+                          className="px-2 py-1 rounded-lg bg-[#1a1a1c] border border-white/15 hover:border-white/40 text-[11px] text-zinc-200 cursor-pointer whitespace-nowrap"
+                        >
+                          自動拆分
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
