@@ -26,6 +26,7 @@ import {
   deleteQuizzesBySetId,
 } from '@/lib/firestoreSync';
 import { computeQuestionHash } from '@/lib/masking';
+import { getCanonicalPhraseKeys } from '@/lib/textUtils';
 
 export type NavTab = 'home' | 'vocab' | 'history' | 'profile';
 
@@ -764,19 +765,39 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       const valid = items.filter((item) => item.term.trim() && item.definition.trim());
       if (valid.length === 0) return 0;
 
-      const created: WordItem[] = valid.map((item, idx) => ({
-        id: `w-batch-${Date.now()}-${idx}`,
-        setId,
-        term: item.term.trim(),
-        pos: item.pos.trim() || 'n.',
-        definition: item.definition.trim(),
-        wrongCount: 0,
-        consecutiveCorrect: 0,
-        lastSeenAt: null,
-      }));
+      const nowTs = Date.now();
+      let addedCount = 0;
 
-      setWords((prev) => [...created, ...prev]);
-      return created.length;
+      setWords((prev) => {
+        const existingKeys = new Set<string>();
+        for (const w of prev) {
+          if (w.setId !== setId) continue;
+          for (const k of getCanonicalPhraseKeys(w.term)) existingKeys.add(k);
+        }
+
+        const created: WordItem[] = [];
+        valid.forEach((item, idx) => {
+          const cleanTerm = item.term.trim();
+          const keys = getCanonicalPhraseKeys(cleanTerm);
+          if (keys.some((k) => existingKeys.has(k))) return;
+          for (const k of keys) existingKeys.add(k);
+          created.push({
+            id: `w-batch-${nowTs}-${idx}`,
+            setId,
+            term: cleanTerm,
+            pos: item.pos.trim() || 'n.',
+            definition: item.definition.trim(),
+            wrongCount: 0,
+            consecutiveCorrect: 0,
+            lastSeenAt: null,
+          });
+        });
+
+        addedCount = created.length;
+        return created.length > 0 ? [...created, ...prev] : prev;
+      });
+
+      return addedCount;
     },
     []
   );
