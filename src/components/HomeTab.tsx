@@ -212,8 +212,8 @@ export function HomeTab() {
       setRecentSetId(created.id);
     }
 
-    // Check if input is JSON quiz items (supports single or multiple concatenated JSON arrays/objects)
-    const arr = extractJsonQuizItems(trimmed);
+    // Check if input is JSON quiz items (only in quiz import mode; word mode uses parseVocabText)
+    const arr = importMode === 'quizzes' ? extractJsonQuizItems(trimmed) : [];
     if (arr.length > 0) {
       const labels: Array<'A' | 'B' | 'C' | 'D'> = ['A', 'B', 'C', 'D'];
       const importedItems = arr.map((raw: Record<string, unknown>, idx: number) => {
