@@ -41,11 +41,12 @@ export function FlashcardQuiz({
   const cleanFlashcardTranslation = (raw: string): string =>
     cleanSentenceTranslation(raw, { stripPrefix: true });
 
-  // 為每個單字從題庫找出對應例句與純中文翻譯（優先使用無選項干擾的 letter_hint_cloze）
+  // 為每個單字從「當前單字集」的題庫找出對應例句與純中文翻譯，避免跨單字集混用例句
   const exampleByWord = useMemo(() => {
     const map = new Map<string, { sentence: string; translation: string; priority: number }>();
     for (const q of quizBank) {
       if (q.type === 'word_bank_cloze') continue;
+      if (setId !== 'all' && q.setId !== setId) continue;
       const targetTerm = typeof q.targetTerm === 'string' ? q.targetTerm : '';
       const baseTerm =
         q.type === 'letter_hint_cloze' && typeof q.baseTerm === 'string' ? q.baseTerm : '';
@@ -76,7 +77,7 @@ export function FlashcardQuiz({
       }
     }
     return map;
-  }, [quizBank]);
+  }, [quizBank, setId]);
 
   const goPrev = () => {
     if (index <= 0) return;
