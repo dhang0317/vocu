@@ -162,6 +162,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
 
   // Load from Cloud Firestore once on mount (saves 90%+ network traffic vs real-time onSnapshot)
   const isRemoteUpdateRef = React.useRef(false);
+  const immediateSaveRef = React.useRef(false);
   const hasMountedRef = React.useRef(false);
   // 雲端載入完成前使用者對單字集的修改（例如移到分界線下），載入後需套回，避免被雲端舊資料蓋掉而「彈回去」
   const workspaceReadyRef = React.useRef(false);
@@ -612,6 +613,18 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       hasMountedRef.current = true;
       return;
     }
+    if (immediateSaveRef.current) {
+      immediateSaveRef.current = false;
+      saveWorkspaceToFirestore({
+        wordSets,
+        words,
+        practiceLogs,
+        quizBank: [],
+        settings,
+        updatedAt: new Date().toISOString(),
+      });
+      return;
+    }
     if (isRemoteUpdateRef.current) return;
 
     const timer = setTimeout(() => {
@@ -849,7 +862,11 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         });
 
         addedCount = created.length;
-        return created.length > 0 ? [...created, ...prev] : prev;
+        if (created.length > 0) {
+          immediateSaveRef.current = true;
+          return [...created, ...prev];
+        }
+        return prev;
       });
 
       return addedCount;
