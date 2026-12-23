@@ -623,7 +623,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         settings,
         updatedAt: new Date().toISOString(),
       });
-    }, 15000);
+    }, 1500);
     return () => clearTimeout(timer);
   }, [wordSets, words, practiceLogs, settings]);
 
