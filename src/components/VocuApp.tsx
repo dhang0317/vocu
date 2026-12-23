@@ -35,8 +35,12 @@ function VocuShell() {
       <Sidebar />
 
       {/* Centered Main Content Area */}
-      <main className="flex-1 min-h-0 flex flex-col items-center px-3.5 sm:px-8 py-2.5 sm:py-4 overflow-y-auto overscroll-contain">
-        <div className="w-full max-w-[850px] mx-auto">
+      <main
+        className={`flex-1 min-h-0 flex flex-col items-center px-3.5 sm:px-8 py-2.5 sm:py-4 ${
+          activeTab === 'history' ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'
+        }`}
+      >
+        <div className={`w-full max-w-[850px] mx-auto ${activeTab === 'home' ? 'h-full min-h-0 flex flex-col' : ''}`}>
           {activeTab === 'home' && <HomeTab />}
           {activeTab === 'history' && <HistoryTab />}
         </div>

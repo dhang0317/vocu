@@ -376,9 +376,9 @@ export function HomeTab() {
   }
 
   return (
-    <div className="flex flex-col">
+    <div className="h-full min-h-0 flex flex-col">
       {/* 3. 快速開始區 */}
-      <section className="flex flex-col gap-3 sm:gap-4 bg-[#1a1a1c] sm:border border-white/10 sm:rounded-2xl sm:p-6">
+      <section className="flex-1 min-h-0 flex flex-col justify-between gap-2.5 sm:gap-4 bg-[#1a1a1c] sm:border border-white/10 sm:rounded-2xl sm:p-6">
         <div className="flex items-center justify-end shrink-0 relative">
           <button
             type="button"
@@ -640,8 +640,8 @@ export function HomeTab() {
 
           return (
             <div
-              className={`space-y-3 sm:space-y-4 ${
-                draggingSetId ? 'touch-none' : ''
+              className={`space-y-3 sm:space-y-4 flex-1 min-h-[140px] pr-1 ${
+                draggingSetId ? 'overflow-hidden touch-none' : 'overflow-y-auto'
               }`}
             >
               {aboveSets.length > 0 ? (
