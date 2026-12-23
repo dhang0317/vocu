@@ -450,6 +450,11 @@ export function HomeTab() {
             const isDragOver = dragOverTarget?.id === set.id;
             const setWords = words.filter((w) => w.setId === set.id);
             const childSets = wordSets.filter((c) => c.parentId === set.id);
+            const childIdSet = new Set(childSets.map((c) => c.id));
+            const totalWordCount =
+              childSets.length > 0
+                ? words.filter((w) => w.setId === set.id || childIdSet.has(w.setId)).length
+                : setWords.length;
             const hasSelectedChild = childSets.some((c) => c.id === currentSet?.id);
             const isExpanded = isSelected || hasSelectedChild;
 
@@ -536,7 +541,7 @@ export function HomeTab() {
                 <h3 className="text-sm font-bold text-white line-clamp-1">{set.title}</h3>
                 <div className="flex items-center justify-between gap-2 mt-2 text-xs text-zinc-400">
                   <span className="truncate">
-                    {setWords.length} 個字詞
+                    {totalWordCount} 個字詞
                     {childSets.length > 0 ? `・${childSets.length} 個子集` : ''}
                   </span>
                   {isSelected && (
