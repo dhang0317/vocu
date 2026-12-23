@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Calendar, History } from 'lucide-react';
+import { BookOpen, Library } from 'lucide-react';
 import { NavTab, useVocu } from '@/context/VocuContext';
 
 const NAV_ITEMS: Array<{
@@ -9,8 +9,8 @@ const NAV_ITEMS: Array<{
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'home', label: '今天', icon: Calendar },
-  { id: 'history', label: '單字庫', icon: History },
+  { id: 'home', label: '練習', icon: BookOpen },
+  { id: 'history', label: '單字庫', icon: Library },
 ];
 
 export function Sidebar() {
