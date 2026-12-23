@@ -483,11 +483,11 @@ export function HomeTab() {
                 onClick={() => {
                   if (!draggingSetId) setRecentSetId(set.id);
                 }}
-                className={`text-left p-2.5 sm:p-3 rounded-xl border transition-all cursor-pointer relative select-none ${
+                className={`text-left p-2.5 sm:p-3 rounded-xl border transition-all duration-150 cursor-pointer relative select-none ${
                   isDragging
-                    ? 'opacity-40 scale-[0.98] border-white/40 bg-[#1a1a1c]'
+                    ? 'scale-[1.03] -rotate-1 shadow-2xl shadow-black/60 border-white/70 bg-[#26262a] z-20'
                     : isDragOver
-                      ? 'bg-white/[0.06] border-white border-dashed ring-2 ring-white/40'
+                      ? 'bg-white/[0.08] border-white/70 ring-2 ring-white/25 scale-[0.98]'
                       : isSelected
                         ? 'bg-[#1a1a1c] border-white ring-1 ring-white/30'
                         : hasSelectedChild

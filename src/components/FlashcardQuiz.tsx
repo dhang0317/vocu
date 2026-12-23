@@ -306,11 +306,36 @@ export function FlashcardQuiz({
           </div>
         </div>
 
-        {/* Progress Bar */}
-        <div className="w-full h-1.5 rounded-full overflow-hidden border border-white/10">
+        {/* Draggable Progress Bar */}
+        <div className="relative w-full h-5 flex items-center select-none touch-none">
+          <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden pointer-events-none">
+            <div
+              className="h-full bg-white rounded-full transition-[width] duration-75"
+              style={{
+                width: `${deck.length > 1 ? Math.round((index / (deck.length - 1)) * 100) : 100}%`,
+              }}
+            />
+          </div>
           <div
-            className="h-full bg-white transition-all"
-            style={{ width: `${Math.round(((index + 1) / deck.length) * 100)}%` }}
+            className="w-3.5 h-3.5 rounded-full bg-white shadow-md shadow-black/50 absolute top-1/2 -translate-y-1/2 -translate-x-1/2 pointer-events-none transition-[left] duration-75"
+            style={{
+              left: `${deck.length > 1 ? (index / (deck.length - 1)) * 100 : 100}%`,
+            }}
+          />
+          <input
+            type="range"
+            min={0}
+            max={Math.max(0, deck.length - 1)}
+            value={index}
+            aria-label="拖曳切換單字進度"
+            onChange={(e) => {
+              const nextIdx = Number(e.target.value);
+              if (Number.isFinite(nextIdx)) {
+                setIndex(nextIdx);
+                setFlipped(false);
+              }
+            }}
+            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
           />
         </div>
 
