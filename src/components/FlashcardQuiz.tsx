@@ -1,4 +1,5 @@
 'use client';
+import { sanitizeDefinition } from '@/lib/textUtils';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X, Shuffle, Volume2, Play, Pause } from 'lucide-react';
@@ -366,7 +367,7 @@ export function FlashcardQuiz({
               .replace(/\s*[\u4e00-\u9fff][\s\S]*$/, '')
               .trim() || rawTerm;
 
-            const rawDef = (word.definition || '').trim();
+            const rawDef = sanitizeDefinition(word.definition || '');
             // 若釋義內嵌英文例句（如「不貴的 The hotel is clean... 這家飯店...」），自動拆出純釋義與例句
             const splitMatch = rawDef.match(
               /^([\s\S]+?)\s+([A-Z][a-zA-Z0-9\s,'";:\-()]+[?.!])(?:\s+([\s\S]+))?$/

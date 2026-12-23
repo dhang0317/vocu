@@ -64,3 +64,14 @@ export function getCanonicalPhraseKeys(raw: string): string[] {
   return Array.from(keys);
 }
 
+
+/** 清理釋義：移除混入的其他單字條目（英文 + 中文），並合併 CJK 間多餘空白 */
+export function sanitizeDefinition(raw: string): string {
+  let d = (raw || '').trim();
+  // 截斷「中文 後接英文單字 再接中文」的混入條目
+  const m = d.match(/^([\s\S]*?[\u4e00-\u9fff；，、）)])\s+[A-Za-z][A-Za-z\-']*(?:\s+[A-Za-z][A-Za-z\-']*)?\s+[\u4e00-\u9fff]/);
+  if (m) d = m[1].trim();
+  // 合併 CJK 之間的空白
+  d = d.replace(/([\u4e00-\u9fff；，、（）])\s+(?=[\u4e00-\u9fff；，、（）])/g, '$1');
+  return d;
+}

@@ -26,7 +26,7 @@ import {
   deleteQuizzesBySetId,
 } from '@/lib/firestoreSync';
 import { computeQuestionHash } from '@/lib/masking';
-import { getCanonicalPhraseKeys } from '@/lib/textUtils';
+import { getCanonicalPhraseKeys, sanitizeDefinition } from '@/lib/textUtils';
 
 export type NavTab = 'home' | 'vocab' | 'history' | 'profile';
 
@@ -875,9 +875,16 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         }
         for (const k of keys) seen.add(k);
       }
-      if (removeIds.size > 0) {
-        setWords((prev) => prev.filter((w) => !removeIds.has(w.id)));
-      }
+      // 順便修復被污染的釋義（混入其他單字條目）
+      setWords((prev) =>
+        prev
+          .filter((w) => !removeIds.has(w.id))
+          .map((w) => {
+            if (setId && w.setId !== setId) return w;
+            const d = sanitizeDefinition(w.definition || '');
+            return d && d !== w.definition ? { ...w, definition: d } : w;
+          })
+      );
       return removeIds.size;
     },
     [words]
