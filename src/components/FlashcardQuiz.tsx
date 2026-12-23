@@ -382,14 +382,46 @@ export function FlashcardQuiz({
             const displayExample = example || inlineExample;
             const showAnswer = displayMode === 'both' || flipped;
 
+            const renderZhDef = (text: string, isPrimary: boolean) => {
+              const parts = text.match(/^([\s\S]*?)([（(][^）)]+[）)])\s*$/);
+              const mainText = (parts ? parts[1] : text).trim() || text;
+              const noteText = parts ? parts[2].trim() : '';
+              const len = mainText.length;
+              const sizeClass = isPrimary
+                ? len <= 8
+                  ? 'text-3xl sm:text-4xl font-bold'
+                  : len <= 16
+                    ? 'text-2xl sm:text-3xl font-bold'
+                    : 'text-xl sm:text-2xl font-semibold'
+                : len <= 8
+                  ? 'text-2xl sm:text-3xl font-bold'
+                  : len <= 16
+                    ? 'text-xl sm:text-2xl font-semibold'
+                    : 'text-lg sm:text-xl font-medium';
+              return (
+                <div className="space-y-1.5">
+                  <div
+                    className={`${sizeClass} ${
+                      isPrimary ? 'text-white' : 'text-zinc-200'
+                    } leading-relaxed break-words [text-wrap:balance]`}
+                  >
+                    {mainText}
+                  </div>
+                  {noteText && (
+                    <div className="text-sm sm:text-base font-normal text-zinc-400 leading-relaxed [text-wrap:balance]">
+                      {noteText}
+                    </div>
+                  )}
+                </div>
+              );
+            };
+
             return (
               <div className="space-y-5 max-w-2xl w-full">
                 {/* 固定位置與大小的上方主詞 */}
                 <div className="space-y-2">
                   {displayMode === 'zh' ? (
-                    <div className="text-3xl sm:text-4xl font-bold text-white leading-snug break-words">
-                      {cleanDef}
-                    </div>
+                    renderZhDef(cleanDef, true)
                   ) : (
                     <div className="text-4xl sm:text-5xl font-bold text-white tracking-tight break-words">
                       {cleanTerm}
@@ -407,9 +439,13 @@ export function FlashcardQuiz({
                   </div>
                 ) : (
                   <div className="space-y-4 pt-2">
-                    <div className="text-2xl sm:text-3xl font-bold text-zinc-200 leading-snug break-words">
-                      {displayMode === 'zh' ? cleanTerm : cleanDef}
-                    </div>
+                    {displayMode === 'zh' ? (
+                      <div className="text-2xl sm:text-3xl font-bold text-zinc-200 leading-snug break-words">
+                        {cleanTerm}
+                      </div>
+                    ) : (
+                      renderZhDef(cleanDef, false)
+                    )}
 
                     {displayExample && (
                       <div className="mt-4 pt-5 border-t border-white/10 text-left space-y-2.5">
