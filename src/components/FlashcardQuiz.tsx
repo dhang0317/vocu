@@ -364,7 +364,7 @@ export function FlashcardQuiz({
             // 若舊資料的 term 混入詞性或中文（如「contrast n. 對比 In contrast」），自動擷取前面純英文單字
             const cleanTerm = rawTerm
               .replace(/\s+(?:n\.|v\.|vt\.|vi\.|adj\.|adv\.|prep\.|conj\.|pron\.|phr\.|aux\.|interj\.)(?:\s|$)[\s\S]*$/i, '')
-              .replace(/\s*[\u4e00-\u9fff][\s\S]*$/, '')
+              .replace(/\s+[\u4e00-\u9fff][\s\S]*$/, '')
               .trim() || rawTerm;
 
             const rawDef = sanitizeDefinition(word.definition || '');

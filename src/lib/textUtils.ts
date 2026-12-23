@@ -16,10 +16,10 @@ export function cleanSentenceTranslation(
   );
   // 若殘留 (A) ... (B) ... 類型的選項列舉也一併截斷
   text = text.replace(/[\s\n]*[（(]A[）)][\s\S]*$/u, '');
-  // 截斷句尾冗餘的片語釋義說明（如「carve out a bright future 表示「開創光明的前途」。」）
+  // 截斷句尾冗餘的片語釋義說明（如「S + had scarcely + p.p. + when-子句 表示「一……就……」。」）
   text = text.replace(
-    /\s*[A-Za-z][A-Za-z0-9\s\-'/().+]*\s*(?:表示|意指|意思(?:是|為)|指的是|是指|即|為)\s*[「『"'（(][^」』"'）)]+[」』"'）)]。?\s*$/u,
-    ''
+    /(?:^|([。！？；]))\s*[^。！？\n]*[A-Za-z][^。！？\n]*?(?:表示|意指|意思(?:是|為)|指的是|是指|即|為)\s*[「『"'（(][^」』"'）)]+[」』"'）)]。?\s*$/u,
+    (_, punct) => punct || ''
   );
 
   if (options?.stripPrefix) {
