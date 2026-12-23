@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X, Shuffle, Volume2, Play, Pause } from 'lucide-react';
 import { QuizItem, WordItem } from '@/types/vocu';
 import { cleanSentenceTranslation } from '@/lib/textUtils';
+import { useVocu } from '@/context/VocuContext';
 
 const shuffle = <T,>(arr: T[]) => [...arr].sort(() => Math.random() - 0.5);
 
@@ -18,11 +19,16 @@ export function FlashcardQuiz({
   quizBank: QuizItem[];
   onClose: () => void;
 }) {
+  const { wordSets } = useVocu();
   const [shuffleSeed, setShuffleSeed] = useState(0);
 
   const deck = useMemo(() => {
     const valid = words.filter((w) => w.term?.trim() && w.definition?.trim());
-    const rawPool = setId === 'all' ? valid : valid.filter((w) => w.setId === setId);
+    const targetSetIds = new Set<string>([setId]);
+    for (const s of wordSets) {
+      if (s.parentId === setId) targetSetIds.add(s.id);
+    }
+    const rawPool = setId === 'all' ? valid : valid.filter((w) => targetSetIds.has(w.setId));
     const seen = new Set<string>();
     const unique = rawPool.filter((w) => {
       const key = w.term.trim().toLowerCase();
@@ -31,7 +37,7 @@ export function FlashcardQuiz({
       return true;
     });
     return shuffle(unique);
-  }, [setId, words, shuffleSeed]);
+  }, [setId, words, wordSets, shuffleSeed]);
 
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
