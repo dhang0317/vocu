@@ -58,7 +58,7 @@ interface VocuContextType {
   addWordSet: (data: { title: string; color: string; icon: SetIconKey; parentId?: string }) => WordSet;
   updateWordSet: (
     id: string,
-    data: { title?: string; color?: string; icon?: SetIconKey; belowDivider?: boolean; parentId?: string }
+    data: { title?: string; color?: string; icon?: SetIconKey; belowDivider?: boolean; pinned?: boolean; parentId?: string }
   ) => void;
   deleteWordSet: (id: string) => void;
   splitWordSet: (setId: string, chunkSize?: number) => number;
@@ -652,7 +652,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   const updateWordSet = useCallback(
     (
       id: string,
-      data: { title?: string; color?: string; icon?: SetIconKey; belowDivider?: boolean; parentId?: string }
+      data: { title?: string; color?: string; icon?: SetIconKey; belowDivider?: boolean; pinned?: boolean; parentId?: string }
     ) => {
       if (!workspaceReadyRef.current) {
         const patch: Partial<WordSet> = {};
@@ -660,6 +660,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         if (data.color !== undefined) patch.color = data.color;
         if (data.icon !== undefined) patch.icon = data.icon;
         if (data.belowDivider !== undefined) patch.belowDivider = data.belowDivider;
+        if (data.pinned !== undefined) patch.pinned = data.pinned;
         if (data.parentId !== undefined) patch.parentId = data.parentId;
         pendingSetEditsRef.current[id] = { ...pendingSetEditsRef.current[id], ...patch };
       }
@@ -672,6 +673,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
                 ...(data.color !== undefined ? { color: data.color } : {}),
                 ...(data.icon !== undefined ? { icon: data.icon } : {}),
                 ...(data.belowDivider !== undefined ? { belowDivider: data.belowDivider } : {}),
+                ...(data.pinned !== undefined ? { pinned: data.pinned } : {}),
                 ...(data.parentId !== undefined ? { parentId: data.parentId || undefined } : {}),
               }
             : s

@@ -19,6 +19,7 @@ import {
   ChevronUp,
   GripVertical,
   Layers,
+  Pin,
 } from 'lucide-react';
 import { useVocu } from '@/context/VocuContext';
 import { QuestionType } from '@/types/vocu';
@@ -410,8 +411,9 @@ export function HomeTab() {
 
         {/* 單字集選擇卡片：分界線之上（最新 / 置頂）與分界線之下 */}
         {(() => {
-          const aboveSets = wordSets.filter((s) => !s.parentId && !s.belowDivider);
-          const belowSets = wordSets.filter((s) => !s.parentId && Boolean(s.belowDivider));
+          const sortPinned = (list: typeof wordSets) => [...list].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+          const aboveSets = sortPinned(wordSets.filter((s) => !s.parentId && !s.belowDivider));
+          const belowSets = sortPinned(wordSets.filter((s) => !s.parentId && Boolean(s.belowDivider)));
 
           const handleDragPointerMove = (e: React.PointerEvent) => {
             if (!draggingSetId) return;
@@ -480,6 +482,22 @@ export function HomeTab() {
                     <SetIcon icon={set.icon} className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        updateWordSet(set.id, { pinned: !set.pinned });
+                      }}
+                      title={set.pinned ? '取消釘選' : '釘選置頂'}
+                      aria-label={set.pinned ? '取消釘選' : '釘選置頂'}
+                      className={`p-1 sm:p-1.5 rounded-lg border transition cursor-pointer ${
+                        set.pinned
+                          ? 'bg-white text-[#1a1a1c] border-white'
+                          : 'bg-[#1a1a1c] border-white/10 hover:border-white/40 text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      <Pin className={`w-3.5 h-3.5 ${set.pinned ? 'fill-current' : ''}`} />
+                    </button>
                     <button
                       type="button"
                       onClick={(e) => e.stopPropagation()}
