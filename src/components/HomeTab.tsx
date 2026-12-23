@@ -56,6 +56,7 @@ export function HomeTab() {
     belowDivider: boolean;
   } | null>(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [isImportMenuOpen, setIsImportMenuOpen] = useState(false);
   const [importMode, setImportMode] = useState<'words' | 'quizzes'>('words');
   const [importTargetSetId, setImportTargetSetId] = useState<string>('');
   const [newSetName, setNewSetName] = useState('');
@@ -378,35 +379,48 @@ export function HomeTab() {
     <div className="flex flex-col">
       {/* 3. 快速開始區 */}
       <section className="flex flex-col gap-3 sm:gap-4 bg-[#1a1a1c] sm:border border-white/10 sm:rounded-2xl sm:p-6">
-        <div className="flex items-center justify-end gap-2 shrink-0">
+        <div className="flex items-center justify-end shrink-0 relative">
           <button
             type="button"
-            onClick={() => {
-              setImportMode('words');
-              setImportTargetSetId(currentSet?.id || wordSets[0]?.id || '__new__');
-              setImportText('');
-              setImportFeedback(null);
-              setIsImportOpen(true);
-            }}
+            onClick={() => setIsImportMenuOpen((v) => !v)}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1a1a1c] hover:bg-white/5 border border-white/15 text-xs font-medium text-zinc-200 transition cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5 text-zinc-300" />
-            <span>匯入單字庫</span>
+            <span>匯入</span>
+            <ChevronDown className="w-3 h-3 text-zinc-400" />
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setImportMode('quizzes');
-              setImportTargetSetId(currentSet?.id || wordSets[0]?.id || '__new__');
-              setImportText('');
-              setImportFeedback(null);
-              setIsImportOpen(true);
-            }}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1a1a1c] hover:bg-white/5 border border-white/15 text-xs font-medium text-zinc-200 transition cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5 text-zinc-300" />
-            <span>匯入題目庫</span>
-          </button>
+          {isImportMenuOpen && (
+            <div className="absolute right-0 top-full mt-1.5 z-30 min-w-[136px] rounded-xl bg-[#222225] border border-white/15 shadow-xl p-1 flex flex-col">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsImportMenuOpen(false);
+                  setImportMode('words');
+                  setImportTargetSetId(currentSet?.id || wordSets[0]?.id || '__new__');
+                  setImportText('');
+                  setImportFeedback(null);
+                  setIsImportOpen(true);
+                }}
+                className="w-full text-left px-3 py-2 rounded-lg hover:bg-white/10 text-xs text-zinc-100 cursor-pointer"
+              >
+                匯入單字庫
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsImportMenuOpen(false);
+                  setImportMode('quizzes');
+                  setImportTargetSetId(currentSet?.id || wordSets[0]?.id || '__new__');
+                  setImportText('');
+                  setImportFeedback(null);
+                  setIsImportOpen(true);
+                }}
+                className="w-full text-left px-3 py-2 rounded-lg hover:bg-white/10 text-xs text-zinc-100 cursor-pointer"
+              >
+                匯入題目庫
+              </button>
+            </div>
+          )}
         </div>
 
         {/* 單字集選擇卡片：分界線之上（最新 / 置頂）與分界線之下 */}
