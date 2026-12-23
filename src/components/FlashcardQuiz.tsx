@@ -423,7 +423,13 @@ export function FlashcardQuiz({
                   {displayMode === 'zh' ? (
                     renderZhDef(cleanDef, true)
                   ) : (
-                    <div className="text-4xl sm:text-5xl font-bold text-white tracking-tight break-words">
+                    <div
+                      className={`${
+                        cleanTerm.length > 18
+                          ? 'text-2xl sm:text-4xl'
+                          : 'text-4xl sm:text-5xl'
+                      } font-bold text-white tracking-tight leading-tight break-words [text-wrap:balance]`}
+                    >
                       {cleanTerm}
                     </div>
                   )}
