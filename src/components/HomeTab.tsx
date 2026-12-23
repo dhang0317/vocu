@@ -378,8 +378,11 @@ export function HomeTab() {
   return (
     <div className="h-full min-h-0 flex flex-col">
       {/* 3. 快速開始區 */}
-      <section className="flex-1 min-h-0 flex flex-col justify-between gap-2.5 sm:gap-4 bg-[#1a1a1c] sm:border border-white/10 sm:rounded-2xl sm:p-6">
-        <div className="flex items-center justify-end shrink-0 relative">
+      <section className="flex-1 min-h-0 flex flex-col justify-between gap-2 sm:gap-2.5 bg-[#1a1a1c] sm:border border-white/10 sm:rounded-2xl sm:p-3">
+        <div className="flex items-center justify-between shrink-0 relative">
+          <span className="text-xs font-medium text-zinc-400">
+            單字集 · {wordSets.filter((s) => !s.parentId).length}
+          </span>
           <button
             type="button"
             onClick={() => setIsImportMenuOpen((v) => !v)}
@@ -480,7 +483,7 @@ export function HomeTab() {
                 onClick={() => {
                   if (!draggingSetId) setRecentSetId(set.id);
                 }}
-                className={`text-left p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border transition-all cursor-pointer relative select-none ${
+                className={`text-left p-2.5 sm:p-3 rounded-xl border transition-all cursor-pointer relative select-none ${
                   isDragging
                     ? 'opacity-40 scale-[0.98] border-white/40 bg-[#1a1a1c]'
                     : isDragOver
@@ -492,9 +495,9 @@ export function HomeTab() {
                           : 'bg-[#1a1a1c]/60 border-white/10 hover:border-white/25'
                 }`}
               >
-                <div className="flex items-center justify-end sm:justify-between gap-1.5 mb-1 sm:mb-3">
+                <div className="flex items-center justify-end sm:justify-between gap-1.5 mb-1.5 sm:mb-2">
                   <div
-                    className={`hidden sm:flex w-10 h-10 rounded-xl items-center justify-center shrink-0 ${
+                    className={`hidden items-center justify-center shrink-0 ${
                       isSelected ? 'bg-white text-[#1a1a1c]' : 'bg-white/10 text-white'
                     }`}
                   >
@@ -647,7 +650,7 @@ export function HomeTab() {
               {aboveSets.length > 0 ? (
                 <div
                   data-set-zone="above"
-                  className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3"
+                  className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2"
                 >
                   {aboveSets.map((set) => renderSetCard(set, false))}
                 </div>
@@ -692,7 +695,7 @@ export function HomeTab() {
                     {!isBelowHidden && (
                       <div
                         data-set-zone="below"
-                        className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 opacity-60"
+                        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 opacity-60"
                       >
                         {belowSets.map((set) => renderSetCard(set, true))}
                       </div>
@@ -775,7 +778,7 @@ export function HomeTab() {
         )}
 
         {/* 底部固定主按鈕「▶ 開始練習」 */}
-        <div className="sticky bottom-0 z-20 -mx-1 sm:-mx-8 px-1 sm:px-8 pt-2 pb-2 sm:pt-3 sm:pb-4 bg-[#1a1a1c]/90 backdrop-blur-md border-t border-white/10">
+        <div className="sticky bottom-0 z-20 -mx-1 sm:-mx-8 px-1 sm:px-8 pt-2 pb-2 bg-[#1a1a1c]/90 backdrop-blur-md border-t border-white/10">
           <button
             id="start-practice-main-btn"
             disabled={!isCloudReady || !currentSet || !selectedQuestionType}
@@ -787,7 +790,7 @@ export function HomeTab() {
                 questionCount: selectedQuestionType === 'word_bank_cloze' ? 10 : 5,
               });
             }}
-            className={`w-full py-3 sm:py-4 px-6 rounded-2xl font-bold text-base shadow-lg shadow-white/5 flex items-center justify-center gap-2.5 transition-all ${
+            className={`w-full py-3 px-6 rounded-2xl font-bold text-base shadow-lg shadow-white/5 flex items-center justify-center gap-2.5 transition-all ${
               isCloudReady && currentSet && selectedQuestionType
                 ? 'bg-white hover:bg-zinc-200 active:scale-[0.995] text-[#1a1a1c] cursor-pointer'
                 : 'bg-[#1a1a1c] border border-white/15 text-zinc-400 cursor-not-allowed'
