@@ -421,16 +421,21 @@ export async function loadMcpQuizzesBySetId(setId: string): Promise<QuizItem[]> 
       DEFAULT_DOC_ID,
       QUIZ_BUCKETS_SUBCOLLECTION
     );
-    const [legacySnap, bucketSnap] = await Promise.all([
-      getDocs(query(legacyColRef, where('setId', '==', setId))),
+    const [bucketSnap, legacySnap] = await Promise.all([
       getDocs(query(bucketColRef, where('setId', '==', setId))),
+      Promise.race([
+        getDocs(query(legacyColRef, where('setId', '==', setId))),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
+      ]),
     ]);
 
     const merged = new Map<string, QuizItem>();
-    legacySnap.forEach((d) => {
-      const q = d.data() as QuizItem;
-      if (q && q.id) merged.set(q.id, q);
-    });
+    if (legacySnap) {
+      legacySnap.forEach((d) => {
+        const q = d.data() as QuizItem;
+        if (q && q.id) merged.set(q.id, q);
+      });
+    }
     bucketSnap.forEach((d) => {
       const data = d.data() as QuizBucketDoc;
       if (Array.isArray(data.items)) {

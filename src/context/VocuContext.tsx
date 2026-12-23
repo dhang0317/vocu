@@ -382,6 +382,10 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
 
     setsToFetch.forEach((s) => loadedQuizSetIdsRef.current.add(s.id));
 
+    const fallbackTimer = setTimeout(() => {
+      if (active) setQuizzesReady(true);
+    }, 2500);
+
     const p2 = Promise.all(setsToFetch.map((s) => loadMcpQuizzesBySetId(s.id))).then((groups) =>
       groups.flat()
     );
@@ -594,10 +598,12 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         isRemoteUpdateRef.current = false;
       }, 100);
     }).finally(() => {
+      clearTimeout(fallbackTimer);
       if (active) setQuizzesReady(true);
     });
     return () => {
       active = false;
+      clearTimeout(fallbackTimer);
     };
   }, [workspaceReady, wordSets, recentSetId]);
 
