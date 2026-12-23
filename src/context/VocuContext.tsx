@@ -841,7 +841,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
             setId,
             term: cleanTerm,
             pos: item.pos.trim() || 'n.',
-            definition: item.definition.trim(),
+            definition: sanitizeDefinition(item.definition),
             wrongCount: 0,
             consecutiveCorrect: 0,
             lastSeenAt: null,

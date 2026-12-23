@@ -1,3 +1,5 @@
+import { sanitizeDefinition } from './textUtils';
+
 export interface ParsedVocabEntry {
   term: string;
   pos: string;
@@ -227,10 +229,35 @@ export function parseVocabText(rawText: string): ParsedVocabEntry[] {
     definition = definition.replace(/^["']|["']$/g, '').trim();
 
     if (term && definition && /[a-zA-Z]/.test(term)) {
-      const key = term.toLowerCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        entries.push({ term, pos, definition });
+      // Split concatenated multi-entry lines (e.g. "累積 的 defective 有 瑕疵 的 desirable 令人滿意的")
+      const segments = definition.split(
+        /(?<=[\u4e00-\u9fff；，、）)])\s+(?=[A-Za-z][A-Za-z\-']*(?:\s+[A-Za-z][A-Za-z\-']*)?\s+[\u4e00-\u9fff])/
+      );
+      if (segments.length > 1) {
+        const firstDef = sanitizeDefinition(segments[0]);
+        if (firstDef && !seen.has(term.toLowerCase())) {
+          seen.add(term.toLowerCase());
+          entries.push({ term, pos, definition: firstDef });
+        }
+        for (let s = 1; s < segments.length; s++) {
+          const seg = segments[s].trim();
+          const cjkPos = seg.search(/[\u4e00-\u9fff]/);
+          if (cjkPos > 0) {
+            const segTerm = seg.slice(0, cjkPos).replace(/[\s:\-—=–/]+$/, '').trim();
+            const segDef = sanitizeDefinition(seg.slice(cjkPos));
+            if (segTerm && segDef && /[a-zA-Z]/.test(segTerm) && !seen.has(segTerm.toLowerCase())) {
+              seen.add(segTerm.toLowerCase());
+              entries.push({ term: segTerm, pos: '', definition: segDef });
+            }
+          }
+        }
+      } else {
+        const cleanDef = sanitizeDefinition(definition);
+        const key = term.toLowerCase();
+        if (cleanDef && !seen.has(key)) {
+          seen.add(key);
+          entries.push({ term, pos, definition: cleanDef });
+        }
       }
     }
   }
