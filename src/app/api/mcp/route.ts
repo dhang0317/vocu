@@ -2419,14 +2419,14 @@ export async function POST(req: NextRequest) {
               );
             }
             const term = String(item.targetTerm || '').trim();
-            if (!term || /^\d+$/.test(term) || term.includes('/')) {
+            if (!term || /^\d+$/.test(term)) {
               return NextResponse.json(
                 {
                   jsonrpc: '2.0',
                   id,
                   error: {
                     code: -32602,
-                    message: `Pre-save validation failed (第 ${i + 1} 題): targetTerm 不可為空、純數字或包含斜線 "/"（分離式片語請改為單空格）。`,
+                    message: `Pre-save validation failed (第 ${i + 1} 題): targetTerm 不可為空或純數字。`,
                   },
                 },
                 { headers: CORS_HEADERS }
