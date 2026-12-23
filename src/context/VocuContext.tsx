@@ -613,6 +613,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       hasMountedRef.current = true;
       return;
     }
+    if (!workspaceReadyRef.current) return;
     if (immediateSaveRef.current) {
       immediateSaveRef.current = false;
       saveWorkspaceToFirestore({

@@ -57,6 +57,12 @@ async function saveWordsToBuckets(words: WordItem[]): Promise<void> {
   const existingIds = new Set<string>();
   existingSnap.forEach((d) => existingIds.add(d.id));
 
+  // Safety guard: never wipe all cloud word buckets when local state is empty
+  if (words.length === 0 && existingIds.size > 0) {
+    console.warn('Refusing to overwrite non-empty word_buckets with empty words array');
+    return;
+  }
+
   const nowIso = new Date().toISOString();
   const ops: Array<{ type: 'set'; id: string; data: WordBucketDoc } | { type: 'delete'; id: string }> = [];
   const newIds = new Set<string>();
