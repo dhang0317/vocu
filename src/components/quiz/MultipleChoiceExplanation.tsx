@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { MultipleChoiceClozeQuiz, WordItem } from '@/types/vocu';
-import { cleanSentenceTranslation } from '@/lib/textUtils';
+import { cleanSentenceTranslation, sanitizeDefinition } from '@/lib/textUtils';
 
 interface MultipleChoiceExplanationProps {
   question: MultipleChoiceClozeQuiz;
@@ -27,11 +27,16 @@ export function MultipleChoiceExplanation({
     const matched = words.find(
       (w) => w.term.trim().toLowerCase() === o.term.trim().toLowerCase()
     );
+    const rawDef = sanitizeDefinition(matched?.definition || '');
+    const exMatch = rawDef.match(
+      /^([\s\S]+?)\s+([A-Z][a-zA-Z0-9\s,'";:\-()]+[?.!])(?:\s+([\s\S]+))?$/
+    );
+    const cleanDef = exMatch ? exMatch[1].trim() : rawDef;
     return {
       label: o.label,
       term: o.term,
       pos: matched?.pos || '',
-      definition: matched?.definition || '',
+      definition: cleanDef,
       isCorrectOpt: o.label === q.correctLabel,
     };
   });
