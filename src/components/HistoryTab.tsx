@@ -14,6 +14,7 @@ import {
   Check,
   Terminal,
   Search,
+  Download,
 } from 'lucide-react';
 import { useVocu } from '@/context/VocuContext';
 import { analyzeWordPriority, formatRelativeTime } from '@/lib/quizEngine';
@@ -127,20 +128,62 @@ export function HistoryTab() {
             {filteredAnalyzedWords.length !== words.length && `・符合 ${filteredAnalyzedWords.length} 個`}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            const targetSet = selectedSetFilter === 'all' ? undefined : selectedSetFilter;
-            const label = targetSet ? setMap.get(targetSet)?.title || '此單字集' : '所有單字集';
-            if (!window.confirm(`確定要去除「${label}」內的重複單字嗎？`)) return;
-            const removed = deduplicateWords(targetSet);
-            setDedupMessage(removed > 0 ? `已移除 ${removed} 個重複單字` : '沒有找到重複單字');
-            setTimeout(() => setDedupMessage(null), 3500);
-          }}
-          className="px-3 py-1.5 rounded-xl bg-[#222225] border border-white/10 hover:border-white/30 text-xs font-medium text-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
-        >
-          去除重複
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              const dateStr = new Date().toISOString().slice(0, 10);
+              const isAll = selectedSetFilter === 'all';
+              const targetSets = isAll
+                ? wordSets
+                : wordSets.filter((s) => s.id === selectedSetFilter);
+              const targetWords = isAll
+                ? words
+                : words.filter((w) => w.setId === selectedSetFilter);
+              const safeTitle = isAll
+                ? 'backup'
+                : (setMap.get(selectedSetFilter)?.title || 'set').replace(/[\\/:*?"<>|]/g, '_');
+              const payload = {
+                exportedAt: new Date().toISOString(),
+                wordCount: targetWords.length,
+                wordSetCount: targetSets.length,
+                wordSets: targetSets,
+                words: targetWords,
+              };
+              const blob = new Blob([JSON.stringify(payload, null, 2)], {
+                type: 'application/json',
+              });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `vocu-${safeTitle}-${dateStr}.json`;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              URL.revokeObjectURL(url);
+              setDedupMessage(`已匯出 ${targetWords.length} 個單字`);
+              setTimeout(() => setDedupMessage(null), 3500);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#222225] border border-white/10 hover:border-white/30 text-xs font-medium text-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" />
+            匯出 JSON
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const targetSet = selectedSetFilter === 'all' ? undefined : selectedSetFilter;
+              const label = targetSet ? setMap.get(targetSet)?.title || '此單字集' : '所有單字集';
+              if (!window.confirm(`確定要去除「${label}」內的重複單字嗎？`)) return;
+              const removed = deduplicateWords(targetSet);
+              setDedupMessage(removed > 0 ? `已移除 ${removed} 個重複單字` : '沒有找到重複單字');
+              setTimeout(() => setDedupMessage(null), 3500);
+            }}
+            className="px-3 py-1.5 rounded-xl bg-[#222225] border border-white/10 hover:border-white/30 text-xs font-medium text-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            去除重複
+          </button>
+        </div>
       </div>
 
       {dedupMessage && (
