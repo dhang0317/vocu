@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#1a1a1c",
+  themeColor: "#000000",
 };
 
 export const metadata: Metadata = {
@@ -42,7 +42,7 @@ export default function RootLayout({
       lang="zh-Hant"
       className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#1a1a1c] text-zinc-100 overscroll-none">
+      <body className="min-h-full flex flex-col bg-[#000000] text-zinc-100 overscroll-none">
         <WakeLockManager />
         {children}
       </body>

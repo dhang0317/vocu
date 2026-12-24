@@ -17,18 +17,18 @@ export function Sidebar() {
   const { activeTab, setActiveTab } = useVocu();
 
   return (
-    <header className="w-full bg-[#1a1a1c]/90 backdrop-blur-md border-b border-white/10 px-4 py-3 select-none sticky top-0 z-30">
+    <header className="w-full bg-[#000000]/90 backdrop-blur-md border-b border-white/10 px-4 py-3 select-none sticky top-0 z-30">
       <div className="max-w-[850px] mx-auto flex items-center justify-center gap-3 sm:gap-6">
         {/* Brand Logo */}
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-white text-[#1a1a1c] flex items-center justify-center font-bold text-base tracking-tight">
+          <div className="w-8 h-8 rounded-xl bg-white text-[#000000] flex items-center justify-center font-bold text-base tracking-tight">
             V
           </div>
           <span className="text-lg font-bold tracking-tight text-white">Vocu</span>
         </div>
 
         {/* Centered Top Navigation Pills */}
-        <nav className="inline-flex items-center gap-1.5 p-1 rounded-full bg-[#1a1a1c] border border-white/10">
+        <nav className="inline-flex items-center gap-1.5 p-1 rounded-full bg-[#000000] border border-white/10">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isSelected = activeTab === item.id;
@@ -39,7 +39,7 @@ export function Sidebar() {
                 onClick={() => setActiveTab(item.id)}
                 className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all cursor-pointer ${
                   isSelected
-                    ? 'bg-white text-[#1a1a1c] font-semibold shadow-sm'
+                    ? 'bg-white text-[#000000] font-semibold shadow-sm'
                     : 'text-zinc-300 hover:text-white'
                 }`}
               >

@@ -102,7 +102,7 @@ export function HistoryTab() {
   const shown = filteredAnalyzedWords.slice(0, limit);
   const pillBase = 'px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer whitespace-nowrap';
   const pill = (active: boolean) =>
-    `${pillBase} ${active ? 'bg-white text-[#1a1a1c] border-white font-semibold' : 'bg-[#222225] text-zinc-300 border-white/10 hover:border-white/30'}`;
+    `${pillBase} ${active ? 'bg-white text-[#000000] border-white font-semibold' : 'bg-[#222225] text-zinc-300 border-white/10 hover:border-white/30'}`;
 
   return (
     <div className="space-y-5 pb-24">
@@ -114,7 +114,7 @@ export function HistoryTab() {
         </div>
         <button
           onClick={handleCopyMcp}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-[#1a1a1c] font-semibold text-xs cursor-pointer shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-[#000000] font-semibold text-xs cursor-pointer shrink-0"
         >
           {copiedMcp ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
           {copiedMcp ? '已複製' : '複製'}

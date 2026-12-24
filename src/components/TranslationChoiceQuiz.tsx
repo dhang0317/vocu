@@ -118,10 +118,10 @@ export function TranslationChoiceQuiz({
 
   if (questions.length === 0) {
     return (
-      <div className="fixed inset-0 z-50 bg-[#1a1a1c] flex items-center justify-center p-4">
+      <div className="fixed inset-0 z-50 bg-[#000000] flex items-center justify-center p-4">
         <div className="max-w-md w-full border border-white/10 rounded-2xl p-8 text-center space-y-4">
           <p className="text-sm text-zinc-300">此單字集的單字數不足（至少需要 4 個不同單字）。</p>
-          <button onClick={onClose} className="px-4 py-2.5 rounded-xl bg-white text-[#1a1a1c] text-xs font-bold cursor-pointer">
+          <button onClick={onClose} className="px-4 py-2.5 rounded-xl bg-white text-[#000000] text-xs font-bold cursor-pointer">
             返回
           </button>
         </div>
@@ -196,7 +196,7 @@ export function TranslationChoiceQuiz({
       onClick={() => {
         if (picked) goNext();
       }}
-      className={`fixed inset-0 z-50 bg-[#1a1a1c] overflow-y-auto pt-3 sm:pt-5 px-4 pb-10 ${
+      className={`fixed inset-0 z-50 bg-[#000000] overflow-y-auto pt-3 sm:pt-5 px-4 pb-10 ${
         picked ? 'cursor-pointer' : ''
       }`}
     >
@@ -266,7 +266,7 @@ export function TranslationChoiceQuiz({
                 type="button"
                 disabled={!picked}
                 onClick={goNext}
-                className="px-6 py-2.5 rounded-xl bg-white text-[#1a1a1c] text-sm sm:text-base font-bold disabled:opacity-40 cursor-pointer"
+                className="px-6 py-2.5 rounded-xl bg-white text-[#000000] text-sm sm:text-base font-bold disabled:opacity-40 cursor-pointer"
               >
                 下一題
               </button>

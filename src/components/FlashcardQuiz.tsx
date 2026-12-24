@@ -215,13 +215,13 @@ export function FlashcardQuiz({
 
   if (deck.length === 0) {
     return (
-      <div className="fixed inset-0 z-50 bg-[#1a1a1c] flex items-center justify-center p-4">
+      <div className="fixed inset-0 z-50 bg-[#000000] flex items-center justify-center p-4">
         <div className="max-w-md w-full border border-white/10 rounded-2xl p-8 text-center space-y-4">
           <p className="text-base text-zinc-300">此單字集目前沒有可供練習的單字。</p>
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2.5 rounded-xl bg-white text-[#1a1a1c] text-sm font-bold cursor-pointer"
+            className="px-5 py-2.5 rounded-xl bg-white text-[#000000] text-sm font-bold cursor-pointer"
           >
             返回
           </button>
@@ -238,7 +238,7 @@ export function FlashcardQuiz({
       onPointerDown={pauseAutoBriefly}
       onTouchStart={pauseAutoBriefly}
       onWheel={pauseAutoBriefly}
-      className="fixed inset-0 z-50 bg-[#1a1a1c] overflow-y-auto pt-4 sm:pt-6 px-4 pb-10 flex flex-col"
+      className="fixed inset-0 z-50 bg-[#000000] overflow-y-auto pt-4 sm:pt-6 px-4 pb-10 flex flex-col"
     >
       <div className="w-full max-w-[760px] mx-auto flex-1 flex flex-col justify-between gap-5">
         {/* Top Bar */}
@@ -263,7 +263,7 @@ export function FlashcardQuiz({
                   }}
                   className={`px-2 sm:px-2.5 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap ${
                     displayMode === key
-                      ? 'bg-zinc-100 text-[#1a1a1c] font-semibold'
+                      ? 'bg-zinc-100 text-[#000000] font-semibold'
                       : 'text-zinc-300 hover:text-white'
                   }`}
                 >
@@ -277,7 +277,7 @@ export function FlashcardQuiz({
               title={autoPlay ? '暫停自動換卡' : '自動換卡（約 1 秒一張）'}
               className={`inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer transition whitespace-nowrap shrink-0 ${
                 autoPlay
-                  ? 'bg-white text-[#1a1a1c] border-white hover:bg-zinc-200 font-bold'
+                  ? 'bg-white text-[#000000] border-white hover:bg-zinc-200 font-bold'
                   : 'hover:bg-white/10 text-zinc-300 hover:text-white border-white/10'
               }`}
             >
@@ -345,7 +345,7 @@ export function FlashcardQuiz({
           role="button"
           tabIndex={0}
           onClick={() => setFlipped((f) => !f)}
-          className="flex-1 min-h-[340px] sm:min-h-[400px] border border-white/15 hover:border-white/30 rounded-3xl p-6 sm:p-10 pt-16 sm:pt-24 bg-[#1a1a1c] flex flex-col items-center justify-start text-center cursor-pointer transition select-none relative"
+          className="flex-1 min-h-[340px] sm:min-h-[400px] border border-white/15 hover:border-white/30 rounded-3xl p-6 sm:p-10 pt-16 sm:pt-24 bg-[#000000] flex flex-col items-center justify-start text-center cursor-pointer transition select-none relative"
         >
           <button
             type="button"
@@ -478,21 +478,21 @@ export function FlashcardQuiz({
             type="button"
             disabled={index === 0}
             onClick={goPrev}
-            className="py-3.5 px-4 rounded-2xl bg-[#1a1a1c] border border-white/15 hover:border-white/40 text-zinc-200 hover:text-white font-bold text-sm sm:text-base transition disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+            className="py-3.5 px-4 rounded-2xl bg-[#000000] border border-white/15 hover:border-white/40 text-zinc-200 hover:text-white font-bold text-sm sm:text-base transition disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
           >
             上一張
           </button>
           <button
             type="button"
             onClick={() => setFlipped((f) => !f)}
-            className="py-3.5 px-4 rounded-2xl bg-white hover:bg-zinc-200 text-[#1a1a1c] font-bold text-sm sm:text-base transition cursor-pointer"
+            className="py-3.5 px-4 rounded-2xl bg-white hover:bg-zinc-200 text-[#000000] font-bold text-sm sm:text-base transition cursor-pointer"
           >
             {flipped ? '顯示題目' : '顯示答案'}
           </button>
           <button
             type="button"
             onClick={goNext}
-            className="py-3.5 px-4 rounded-2xl bg-[#1a1a1c] border border-white/15 hover:border-white/40 text-zinc-200 hover:text-white font-bold text-sm sm:text-base transition cursor-pointer"
+            className="py-3.5 px-4 rounded-2xl bg-[#000000] border border-white/15 hover:border-white/40 text-zinc-200 hover:text-white font-bold text-sm sm:text-base transition cursor-pointer"
           >
             下一張
           </button>

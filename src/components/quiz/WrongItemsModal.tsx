@@ -47,7 +47,7 @@ export function WrongItemsModal({ items, onClose }: WrongItemsModalProps) {
             items.map((item, idx) => (
               <div
                 key={item.id || idx}
-                className="p-3.5 rounded-xl bg-[#1a1a1c] border border-white/10 space-y-1.5 text-sm"
+                className="p-3.5 rounded-xl bg-[#000000] border border-white/10 space-y-1.5 text-sm"
               >
                 <p className="text-zinc-100 font-medium leading-relaxed">
                   {idx + 1}. {item.prompt}
