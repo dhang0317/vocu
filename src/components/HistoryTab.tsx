@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useVocu } from '@/context/VocuContext';
 import { analyzeWordPriority, formatRelativeTime } from '@/lib/quizEngine';
+import { sanitizeDefinition } from '@/lib/textUtils';
 import { WeightStatusBadge } from './SetIcon';
 import { WordWeightStatus } from '@/types/vocu';
 
@@ -220,7 +221,7 @@ export function HistoryTab() {
               <span className="text-base font-bold text-white">{word.term}</span>
               {word.pos && <span className="text-xs text-zinc-500">{word.pos}</span>}
             </div>
-            <p className="text-sm text-zinc-300 leading-relaxed">{word.definition}</p>
+            <p className="text-sm text-zinc-300 leading-relaxed">{sanitizeDefinition(word.definition, { stripExample: true })}</p>
             {set && selectedSetFilter === 'all' && (
               <div className="inline-flex items-center gap-1 text-[11px] text-zinc-500 mt-1">
                 <Layers className="w-3 h-3" />
