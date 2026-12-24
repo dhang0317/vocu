@@ -31,6 +31,7 @@ import { WrongItemsModal, WrongReviewItem } from './quiz/WrongItemsModal';
 export function QuizModal() {
   const {
     activeQuiz,
+    startQuiz,
     closeQuiz,
     wordSets,
     words,
