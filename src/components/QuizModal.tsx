@@ -202,7 +202,13 @@ export function QuizModal() {
             setIsSubmitted(false);
             setLetterHintInputs({});
             setSessionSeed((s) => s + 1);
-            startQuiz({ ...activeQuiz, questionType: 'letter_hint_cloze' });
+            if (activeQuiz) {
+              startQuiz({
+                setId: activeQuiz.setId,
+                questionType: 'letter_hint_cloze',
+                questionCount: activeQuiz.questionCount,
+              });
+            }
           }}
         />
       );
