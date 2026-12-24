@@ -202,8 +202,7 @@ export function QuizModal() {
             setIsSubmitted(false);
             setLetterHintInputs({});
             setSessionSeed((s) => s + 1);
-            setActiveTab('home');
-            closeQuiz();
+            startQuiz({ ...activeQuiz, questionType: 'letter_hint_cloze' });
           }}
         />
       );
@@ -1089,7 +1088,7 @@ export function QuizModal() {
             title="查看本次錯題"
             className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#C46D5E]/20 text-[#DF9486] hover:bg-[#C46D5E]/30 transition cursor-pointer"
           >
-            ✗ {wrongLhCount}
+            × {wrongLhCount}
           </button>
           <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#5F9E7F]/20 text-[#5F9E7F]">
             ✓ {correctLhCount}
@@ -1216,7 +1215,7 @@ export function QuizModal() {
                         </span>
                       ) : (
                         <span className="text-[#C46D5E]">
-                          ✗ 答錯，正確拼字：{q.targetTerm}
+                          × 答錯，正確拼字：{q.targetTerm}
                         </span>
                       )}
                       {q.chineseHint && (

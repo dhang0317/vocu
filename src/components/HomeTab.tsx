@@ -709,7 +709,7 @@ export function HomeTab() {
 
         {/* 題型選擇器（全裝置精簡版） */}
         <div className="shrink-0">
-          <div className="grid grid-cols-3 lg:grid-cols-6 gap-1.5 sm:gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {([
               ['word_bank_cloze', '文意選填', FileText],
               ['letter_hint_cloze', '文意字彙', Type],
@@ -725,7 +725,7 @@ export function HomeTab() {
                   id={`select-type-${type}`}
                   type="button"
                   onClick={() => setSelectedQuestionType(type)}
-                  className={`p-2 sm:p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col sm:flex-row items-center gap-1 sm:gap-2.5 ${
+                  className={`px-3 py-2.5 sm:px-3.5 sm:py-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
                     active
                       ? 'bg-[#000000] border-white ring-1 ring-white/30'
                       : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
@@ -738,8 +738,8 @@ export function HomeTab() {
                   >
                     <Icon className="w-4 h-4" />
                   </div>
-                  <div className="flex-1 min-w-0 flex items-center justify-center sm:justify-between gap-1">
-                    <span className="text-xs sm:text-sm font-bold text-white truncate">{label}</span>
+                  <div className="flex-1 min-w-0 flex items-center justify-between gap-1.5">
+                    <span className="text-xs sm:text-sm font-bold text-white whitespace-nowrap">{label}</span>
                     {active && <CheckCircle2 className="w-3.5 h-3.5 text-zinc-300 shrink-0" />}
                   </div>
                 </button>

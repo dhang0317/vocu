@@ -497,6 +497,9 @@ export function FlashcardQuiz({
             下一張
           </button>
         </div>
+        <p className="hidden sm:block text-center text-[11px] text-zinc-500">
+          空白鍵翻面・← / → 切換上一張 / 下一張
+        </p>
       </div>
     </div>
   );
