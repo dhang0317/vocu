@@ -15,6 +15,9 @@ import {
   Terminal,
   Search,
   Download,
+  Volume2,
+  Plus,
+  X,
 } from 'lucide-react';
 import { useVocu } from '@/context/VocuContext';
 import { analyzeWordPriority, formatRelativeTime } from '@/lib/quizEngine';
@@ -23,7 +26,7 @@ import { WeightStatusBadge } from './SetIcon';
 import { WordWeightStatus } from '@/types/vocu';
 
 export function HistoryTab() {
-  const { wordSets, words, practiceLogs, settings, startQuiz, deduplicateWords } = useVocu();
+  const { wordSets, words, practiceLogs, settings, startQuiz, deduplicateWords, addWord } = useVocu();
 
   const [viewMode, setViewMode] = useState<'timeline' | 'word_weights'>('word_weights');
   const [logFilter, setLogFilter] = useState<'all' | 'wrong_only' | 'high_error'>('all');
@@ -33,6 +36,41 @@ export function HistoryTab() {
   const [limit, setLimit] = useState(60);
   const [copiedMcp, setCopiedMcp] = useState(false);
   const [dedupMessage, setDedupMessage] = useState<string | null>(null);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newTerm, setNewTerm] = useState('');
+  const [newPos, setNewPos] = useState('n.');
+  const [newDef, setNewDef] = useState('');
+  const [newSetId, setNewSetId] = useState('');
+
+  const speakWord = (text: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'en-US';
+      u.rate = 0.95;
+      window.speechSynthesis.speak(u);
+    } catch {}
+  };
+
+  const wordStatsMap = useMemo(() => {
+    const map = new Map<string, { ok: number; ng: number }>();
+    for (const log of practiceLogs) {
+      const cur = map.get(log.wordId) || { ok: 0, ng: 0 };
+      if (log.isCorrect) cur.ok += 1;
+      else cur.ng += 1;
+      map.set(log.wordId, cur);
+    }
+    return map;
+  }, [practiceLogs]);
+
+  const extractInlineExample = (raw: string): string => {
+    const cleaned = sanitizeDefinition(raw || '');
+    const m = cleaned.match(
+      /^[\s\S]+?\s+([A-Z][a-zA-Z0-9\s,'";:\-()]+[?.!])(?:\s+[\s\S]+)?$/
+    );
+    return m ? m[1].trim() : '';
+  };
 
   const liveMcpUrl =
     typeof window !== 'undefined'
@@ -129,7 +167,18 @@ export function HistoryTab() {
             {filteredAnalyzedWords.length !== words.length && `・符合 ${filteredAnalyzedWords.length} 個`}
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+          <button
+            type="button"
+            onClick={() => {
+              setNewSetId(selectedSetFilter !== 'all' ? selectedSetFilter : wordSets[0]?.id || '');
+              setShowAddForm((v) => !v);
+            }}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white text-[#000000] hover:bg-zinc-200 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            新增單字
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -187,6 +236,80 @@ export function HistoryTab() {
         </div>
       </div>
 
+      {showAddForm && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const t = newTerm.trim();
+            const d = newDef.trim();
+            const target = newSetId || wordSets[0]?.id;
+            if (!t || !d || !target) return;
+            addWord({
+              setId: target,
+              term: t,
+              pos: newPos.trim() || 'n.',
+              definition: sanitizeDefinition(d),
+            });
+            setNewTerm('');
+            setNewDef('');
+            setShowAddForm(false);
+            setDedupMessage(`已新增「${t}」`);
+            setTimeout(() => setDedupMessage(null), 3000);
+          }}
+          className="bg-[#222225] border border-white/15 rounded-2xl p-4 space-y-3"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-bold text-white">新增單字</span>
+            <button
+              type="button"
+              onClick={() => setShowAddForm(false)}
+              className="p-1 rounded-lg text-zinc-400 hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+            <input
+              value={newTerm}
+              onChange={(e) => setNewTerm(e.target.value)}
+              placeholder="英文單字或片語"
+              required
+              className="sm:col-span-2 bg-[#000000] border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
+            />
+            <input
+              value={newPos}
+              onChange={(e) => setNewPos(e.target.value)}
+              placeholder="詞性 (n. / v. / adj.)"
+              className="bg-[#000000] border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
+            />
+            <select
+              value={newSetId}
+              onChange={(e) => setNewSetId(e.target.value)}
+              className="bg-[#000000] border border-white/10 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-white/30"
+            >
+              {wordSets.map((s) => (
+                <option key={s.id} value={s.id}>{s.title}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex gap-2.5">
+            <input
+              value={newDef}
+              onChange={(e) => setNewDef(e.target.value)}
+              placeholder="中文釋義"
+              required
+              className="flex-1 bg-[#000000] border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
+            />
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-[#000000] text-sm font-bold cursor-pointer shrink-0"
+            >
+              新增
+            </button>
+          </div>
+        </form>
+      )}
+
       {dedupMessage && (
         <div className="rounded-xl bg-[#222225] border border-white/15 px-3.5 py-2 text-xs text-zinc-200">
           {dedupMessage}
@@ -215,21 +338,53 @@ export function HistoryTab() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {shown.map(({ word, set }) => (
-          <div key={word.id} className="bg-[#222225] border border-white/10 rounded-2xl p-4 flex flex-col gap-2">
-            <div className="flex items-baseline gap-2 flex-wrap">
-              <span className="text-base font-bold text-white">{word.term}</span>
-              {word.pos && <span className="text-xs text-zinc-500">{word.pos}</span>}
-            </div>
-            <p className="text-sm text-zinc-300 leading-relaxed">{sanitizeDefinition(word.definition, { stripExample: true })}</p>
-            {set && selectedSetFilter === 'all' && (
-              <div className="inline-flex items-center gap-1 text-[11px] text-zinc-500 mt-1">
-                <Layers className="w-3 h-3" />
-                {set.title}
+        {shown.map(({ word, set }) => {
+          const stats = wordStatsMap.get(word.id);
+          const inlineEx = extractInlineExample(word.definition);
+          const hasStats = stats && stats.ok + stats.ng > 0;
+          return (
+            <div key={word.id} className="bg-[#222225] border border-white/10 rounded-2xl p-4 flex flex-col gap-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-baseline gap-2 flex-wrap min-w-0">
+                  <span className="text-base font-bold text-white break-words">{word.term}</span>
+                  {word.pos && <span className="text-xs text-zinc-500">{word.pos}</span>}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => speakWord(word.term)}
+                  title="朗讀發音"
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 transition cursor-pointer shrink-0"
+                >
+                  <Volume2 className="w-4 h-4" />
+                </button>
               </div>
-            )}
-          </div>
-        ))}
+              <p className="text-sm text-zinc-300 leading-relaxed">{sanitizeDefinition(word.definition, { stripExample: true })}</p>
+              {inlineEx && (
+                <p className="text-xs text-zinc-400 italic leading-relaxed line-clamp-2 border-l-2 border-white/10 pl-2.5">
+                  {inlineEx}
+                </p>
+              )}
+              {(set && selectedSetFilter === 'all') || hasStats ? (
+                <div className="flex items-center justify-between gap-2 mt-1 text-[11px] text-zinc-500">
+                  <div className="inline-flex items-center gap-1 min-w-0 truncate">
+                    {set && selectedSetFilter === 'all' && (
+                      <>
+                        <Layers className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{set.title}</span>
+                      </>
+                    )}
+                  </div>
+                  {hasStats && (
+                    <div className="inline-flex items-center gap-2 shrink-0">
+                      <span className="text-[#8CC4A7]">✓ {stats.ok}</span>
+                      <span className="text-[#DF9486]">× {stats.ng}</span>
+                    </div>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
       </div>
 
       {filteredAnalyzedWords.length === 0 && (
