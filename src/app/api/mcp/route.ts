@@ -2337,14 +2337,17 @@ export async function POST(req: NextRequest) {
             }
             if (allowedTerms && allowedTerms.size > 0) {
               for (const optTerm of uniqueTerms) {
-                if (!allowedTerms.has(optTerm)) {
+                const matched =
+                  allowedTerms.has(optTerm) ||
+                  getLemmaCandidates(optTerm).some((c) => allowedTerms.has(c));
+                if (!matched) {
                   return NextResponse.json(
                     {
                       jsonrpc: '2.0',
                       id,
                       error: {
                         code: -32602,
-                        message: `Pre-save validation failed (第 ${i + 1} 題): 選項 "${optTerm}" 不在目標單字集內，所有選項皆須來自單字集內的單字。`,
+                        message: `Pre-save validation failed (第 ${i + 1} 題): 選項 "${optTerm}" 不在目標單字集內，所有選項皆須來自單字集內的單字（支援變化形）。`,
                       },
                     },
                     { headers: CORS_HEADERS }
