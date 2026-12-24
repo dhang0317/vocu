@@ -209,771 +209,125 @@ export async function POST(req: NextRequest) {
           result: {
             tools: [
               {
-                name: 'get_word_sets',
+                name: 'manage_word_sets',
                 description:
-                  '讀取 Vocu 單字集與健康度統計（預設 excludeBelowDivider: true 排除分界線下舊集）。支援 fields: "compact"（最省 token，僅核心統計）| "summary"（預設，完整統計；當 unansweredQuizCount === quizCount 時會省略重複的 unansweredQuizCountsByType）| "full"（含 words 單字列表，向後相容 includeWords）。',
+                  '管理 Vocu 單字集。action: list（列出單字集與統計）、create（新增）、update（更新名稱／分界線）、delete（刪除）、merge（合併）、diff（比對差異）。',
                 inputSchema: {
                   type: 'object',
                   properties: {
-                    setId: { type: 'string', description: '選填：指定單字集 ID 或精確名稱（找不到會回傳錯誤）' },
-                    fields: {
+                    action: {
                       type: 'string',
-                      enum: ['compact', 'summary', 'full'],
-                      description: '選填：回傳欄位精簡度（compact = 僅核心統計；summary = 預設完整統計；full = 含 words 列表）',
+                      enum: ['list', 'create', 'update', 'delete', 'merge', 'diff'],
+                      description: '操作類型',
                     },
-                    setOffset: { type: 'number', description: '選填：單字集列表分頁起始位置，預設 0' },
-                    setLimit: {
-                      type: 'number',
-                      description: '選填：單字集列表每頁筆數上限（未指定 setId 時若省略則沿用 limit，皆省略則不限）',
-                    },
-                    offset: { type: 'number', description: '選填：單字列表分頁起始位置，預設 0' },
-                    limit: {
-                      type: 'number',
-                      description: '選填：單字列表每頁筆數上限（未指定 setId 且未指定 setLimit 時，亦同步套用於單字集列表）',
-                    },
-                    includeWords: {
-                      type: 'boolean',
-                      description: '選填（向後相容別名）：是否回傳 words 陣列；未傳 fields 時生效',
-                    },
-                    excludeBelowDivider: {
-                      type: 'boolean',
-                      description: '選填：未指定 setId 時是否排除首頁分界線之下（belowDivider: true）的舊單字集，預設 true（若需全覽請傳 false）',
-                    },
+                    setId: { type: 'string', description: '目標單字集 ID 或名稱' },
+                    title: { type: 'string', description: 'create/update：單字集名稱' },
+                    description: { type: 'string', description: 'create/update：說明' },
+                    belowDivider: { type: 'boolean', description: '是否位於分界線下' },
+                    excludeBelowDivider: { type: 'boolean', description: 'list：是否排除分界線下舊集（預設 true）' },
+                    fields: { type: 'string', enum: ['compact', 'summary', 'full'], description: 'list：回傳精簡度' },
+                    sourceSetIds: { type: 'array', items: { type: 'string' }, description: 'merge/diff：來源單字集 ID 或名稱陣列' },
+                    targetSetId: { type: 'string', description: 'merge/diff：目標單字集 ID 或名稱' },
+                    deleteSource: { type: 'boolean', description: 'merge：合併後是否刪除來源' },
+                    offset: { type: 'number' },
+                    limit: { type: 'number' },
+                    setOffset: { type: 'number' },
+                    setLimit: { type: 'number' },
                   },
+                  required: ['action'],
                 },
               },
               {
-                name: 'find_word',
+                name: 'manage_words',
                 description:
-                  '跨所有單字集快速搜尋單字、片語或中文釋義關鍵字（自動進行詞形還原與片語正規化），支援單筆 term 或批次 terms 陣列查詢，回傳所屬單字集與各題型題目數分布。',
+                  '管理 Vocu 單字。action: find（查詢單字所在單字集與資料）、add（批次新增，自動去重）、update（批次修改）、delete（批次刪除）。',
                 inputSchema: {
                   type: 'object',
                   properties: {
-                    term: { type: 'string', description: '單筆搜尋：英文單字、片語（支援變化形）或中文釋義關鍵字' },
-                    terms: {
-                      type: 'array',
-                      items: { type: 'string' },
-                      description: '批次搜尋：一次查詢多個單字、片語或中文釋義關鍵字',
+                    action: {
+                      type: 'string',
+                      enum: ['find', 'add', 'update', 'delete'],
+                      description: '操作類型',
                     },
+                    setId: { type: 'string', description: '目標單字集 ID 或名稱' },
+                    term: { type: 'string', description: 'find：搜尋關鍵字' },
+                    terms: { type: 'array', items: { type: 'string' }, description: 'delete：要刪除的單字陣列' },
+                    wordIds: { type: 'array', items: { type: 'string' }, description: 'delete：要刪除的 wordId 陣列' },
+                    words: { type: 'array', items: { type: 'object' }, description: 'add/update：單字物件陣列（{ term, pos, definition, id? }）' },
+                    offset: { type: 'number' },
+                    limit: { type: 'number' },
                   },
+                  required: ['action'],
                 },
               },
               {
-                name: 'get_weak_words',
+                name: 'get_study_status',
                 description:
-                  '讀取作答記錄並回傳「弱點優先」與「尚未測驗」的單字佇列，供 AI 助理出題。setId 支援 ID 或單字集名稱（找不到會明確報錯）；支援 wordsOnly（排除片語與專有名詞）、excludeUsedType（排除該題型已出過的單字）與 offset / limit 分頁。',
+                  '出題前狀態查詢。action: weak_words（取得弱項與未出題單字）、used_words（已出字表）、check_hash（檢查題目 questionHash 是否重複）。',
                 inputSchema: {
                   type: 'object',
                   properties: {
-                    setId: { type: 'string', description: '選填：指定單一單字集 ID 或名稱' },
-                    setIds: {
-                      type: 'array',
-                      items: { type: 'string' },
-                      description: '選填：一次指定多個單字集 ID 或名稱（例如 ["L7", "L8", "L9"]）',
-                    },
-                    limit: { type: 'number', description: '回傳筆數上限，預設 10' },
-                    offset: { type: 'number', description: '選填：分頁起始位置，預設 0' },
-                    wordsOnly: {
-                      type: 'boolean',
-                      description: '選填：只回傳單一小寫單字（排除片語、專有名詞與縮寫），適合出 letter_hint_cloze',
-                    },
-                    excludePhrases: {
-                      type: 'boolean',
-                      description: '選填：僅排除含空格的多字片語（保留大寫單字與縮寫如 DIY）',
-                    },
-                    excludeParenthetical: {
-                      type: 'boolean',
-                      description: '選填：排除含括號或不定代名詞佔位符的詞條（如 catch (one\'s) eye、see someone\'s point），保留一般固定片語與縮寫',
-                    },
-                    type: {
+                    action: {
                       type: 'string',
-                      enum: ['word_bank_cloze', 'multiple_choice_cloze', 'letter_hint_cloze'],
-                      description: '選填：只計算指定題型的題數（與 quizType 相同，推薦使用）',
+                      enum: ['weak_words', 'used_words', 'check_hash'],
+                      description: '查詢類型',
                     },
-                    forQuizType: {
-                      type: 'string',
-                      enum: ['word_bank_cloze', 'multiple_choice_cloze', 'letter_hint_cloze'],
-                      description: '選填：情境快捷參數；自動套用該題型適用的防呆過濾（letter_hint_cloze / word_bank_cloze 自動開啟 wordsOnly 與 excludeParenthetical；multiple_choice_cloze 自動開啟 excludeParenthetical）',
-                    },
-                    excludeUsedType: {
-                      type: 'string',
-                      enum: ['word_bank_cloze', 'multiple_choice_cloze', 'letter_hint_cloze'],
-                      description: '選填（向後相容別名）：排除單一題型在題庫中已出過的單字',
-                    },
-                    excludeUsedTypes: {
-                      type: 'array',
-                      items: { type: 'string', enum: ['word_bank_cloze', 'multiple_choice_cloze', 'letter_hint_cloze'] },
-                      description: '選填：一次排除多個已出過的題型（例如 ["multiple_choice_cloze", "letter_hint_cloze"]）',
-                    },
-                    excludeTypes: {
-                      type: 'array',
-                      items: { type: 'string', enum: ['word_bank_cloze', 'multiple_choice_cloze', 'letter_hint_cloze'] },
-                      description: '選填：excludeUsedTypes 的別名',
-                    },
-                    targetTypes: {
-                      type: 'array',
-                      items: { type: 'string', enum: ['word_bank_cloze', 'multiple_choice_cloze', 'letter_hint_cloze'] },
-                      description: '選填：指定目標題型陣列，依各單字缺少的目標題型數量（missingTypes.length）由多到少優先排序',
-                    },
-                    prioritizeLowQuizCount: {
-                      type: 'boolean',
-                      description: '選填：改以「題庫覆蓋率（題數由少到多）」優先排序，再依弱點層級排序，並於每筆回傳 quizCount',
-                    },
-                    maxQuizCount: {
-                      type: 'number',
-                      description: '選填：僅回傳題庫題數 <= maxQuizCount 的單字（例如 0 代表一題都沒有的字）',
-                    },
-                    quizType: {
-                      type: 'string',
-                      enum: ['word_bank_cloze', 'multiple_choice_cloze', 'letter_hint_cloze'],
-                      description: '選填：搭配 prioritizeLowQuizCount / maxQuizCount 使用，只計算指定題型的題數',
-                    },
-                    pos: {
-                      type: 'string',
-                      description: '選填：依詞性篩選（如 n. / v. / adj. / adv.，自動相容 vt./vi. 與有無句點）',
-                    },
-                    random: {
-                      type: 'boolean',
-                      description: '選填：隨機抽樣候選單字；搭配 prioritizeLowQuizCount 或 prioritizeGlobalLowQuizCount 時會啟用「分層洗牌」（同題數層級內部洗牌，仍優先補缺口）',
-                    },
-                    includeGlobalQuizCount: {
-                      type: 'boolean',
-                      description: '選填：是否回傳全站總題數 globalQuizCount，預設 true（避免總表重複出題）',
-                    },
-                    globalMaxQuizCount: {
-                      type: 'number',
-                      description: '選填：僅回傳「全站總題數 <= globalMaxQuizCount」的單字（例如 0 代表全站任何單字集都還沒出過題）',
-                    },
-                    onlyZeroQuizWords: {
-                      type: 'boolean',
-                      description: '選填：快捷篩選，等同 maxQuizCount: 0，直擊該單字集 zeroQuizWordCount 的缺口',
-                    },
-                    onlyGlobalZeroQuizWords: {
-                      type: 'boolean',
-                      description: '選填：快捷篩選，等同 globalMaxQuizCount: 0，只撈全站任何單字集都還沒出過題的單字（避免總表重複出題）',
-                    },
-                    includeSameSetDistractors: {
-                      type: 'boolean',
-                      description: '選填：每筆回傳單字順便附帶最多 6 個同單字集、同詞性的可用干擾項候選（sameSetDistractors，自動相容 v/vt./vi.），省去額外呼叫 get_word_sets',
-                    },
-                    excludeBelowDivider: {
-                      type: 'boolean',
-                      description: '選填：未指定 setId 時是否自動排除首頁分界線之下（已收納）的舊單字集，預設 true',
-                    },
-                    prioritizeGlobalLowQuizCount: {
-                      type: 'boolean',
-                      description: '選填：改以「全站總題數 globalQuizCount 由少到多」優先排序，避免總表對子集已題目爆量的單字重複出題',
-                    },
-                    includeExistingSentences: {
-                      type: 'boolean',
-                      description: '選填：每筆單字順便附帶最多 3 句既有題幹（existingSentences），出題前一眼避開重複語境',
-                    },
-                    balancedPosForCloze: {
-                      type: 'boolean',
-                      description: '選填：設為 true 時自動依文意選填黃金比例（3 動 / 3 名 / 3 形 / 1 副，不足則由其他候選補齊）挑選 10 個單字，一鍵湊齊 word_bank_cloze',
-                    },
+                    setId: { type: 'string', description: '單字集 ID 或名稱' },
+                    questionType: { type: 'string', description: '題型（word_bank_cloze | multiple_choice_cloze | letter_hint_cloze）' },
+                    targetPreset: { type: 'string', description: '情境快捷過濾參數' },
+                    unquizzedOnly: { type: 'boolean' },
+                    autoWordBank: { type: 'boolean' },
+                    hashes: { type: 'array', items: { type: 'string' }, description: 'check_hash：要檢查的 hash 陣列' },
+                    offset: { type: 'number' },
+                    limit: { type: 'number' },
                   },
+                  required: ['action'],
                 },
               },
               {
-                name: 'get_used_words',
+                name: 'manage_quizzes',
                 description:
-                  '取得「已出字表」，依不同題型（word_bank_cloze、multiple_choice_cloze、letter_hint_cloze）分別列出目前題庫中已經出過的單字與次數。支援 setId 依單字集篩選，以及 offset / limit 分頁讀取，避免題庫龐大時單次回傳過多資料。',
+                  '管理 Vocu 題庫。action: list（查詢題目）、archived（查詢已封存題目）、push（寫入新題目）、update（修改）、move（搬移至其他單字集）、delete（刪除）。',
                 inputSchema: {
                   type: 'object',
                   properties: {
-                    setId: {
+                    action: {
                       type: 'string',
-                      description: '選填：指定單字集 ID 或名稱，僅統計該單字集底下的已出字表',
+                      enum: ['list', 'archived', 'push', 'update', 'move', 'delete'],
+                      description: '操作類型',
                     },
-                    type: {
-                      type: 'string',
-                      enum: ['word_bank_cloze', 'multiple_choice_cloze', 'letter_hint_cloze'],
-                      description: '選填：只查詢特定題型的已出字表',
-                    },
-                    offset: {
-                      type: 'number',
-                      description: '選填：各題型已出單字陣列的分頁起始位置，預設 0',
-                    },
-                    limit: {
-                      type: 'number',
-                      description: '選填：各題型已出單字陣列的單頁回傳上限，預設不限',
-                    },
-                    groupByLemma: {
-                      type: 'boolean',
-                      description: '選填：設為 true 時依詞形還原合併統計並附上 variants 明細',
-                    },
-                    sortBy: {
-                      type: 'string',
-                      enum: ['alphabetical', 'count_desc', 'count_asc'],
-                      description: '選填：排序方式（alphabetical 預設字母序；count_desc 題數由多到少，適合抓過度重複單字；count_asc 題數由少到多）',
-                    },
-                    excludeBelowDivider: {
-                      type: 'boolean',
-                      description: '選填：未指定 setId 時是否排除首頁分界線之下（belowDivider: true）的舊單字集，預設 true',
-                    },
+                    setId: { type: 'string', description: '目標單字集 ID 或名稱' },
+                    targetSetId: { type: 'string', description: 'move：目標單字集 ID 或名稱' },
+                    type: { type: 'string', description: 'list：篩選題型' },
+                    query: { type: 'string', description: 'list：關鍵字搜尋' },
+                    fields: { type: 'string', enum: ['compact', 'full'], description: 'list：回傳精簡度' },
+                    includeDetails: { type: 'boolean' },
+                    items: { type: 'array', items: { type: 'object' }, description: 'push/update：題目物件陣列' },
+                    quizIds: { type: 'array', items: { type: 'string' }, description: 'move/delete：題目 ID 陣列' },
+                    offset: { type: 'number' },
+                    limit: { type: 'number' },
                   },
+                  required: ['action'],
                 },
               },
               {
-                name: 'check_question_hash',
+                name: 'audit_quizzes',
                 description:
-                  '檢查題幹是否已存在於題庫、作答記錄或封存清單中（同時比對儲存的 questionHash 與由題幹即時重算的雜湊，確保舊題目也能正確命中），避免重複出題',
+                  '題庫健康度檢查與維護。action: quality（掃描格式異常）、set_assignments（稽核單字集歸屬錯位）、migrate_buckets（將舊題庫遷移至 quiz_buckets）。',
                 inputSchema: {
                   type: 'object',
                   properties: {
-                    text: { type: 'string', description: '題幹文字（sentence 或 passage）；單筆檢查用' },
-                    texts: {
-                      type: 'array',
-                      description: '批次檢查：題幹文字陣列，回傳每句的 results（含 index）；提供時優先於 text',
-                      items: { type: 'string' },
-                    },
-                  },
-                },
-              },
-              {
-                name: 'push_quiz_items',
-                description:
-                  '寫入題目至 Vocu 題庫（支援 word_bank_cloze、multiple_choice_cloze、letter_hint_cloze）。內建 questionHash 自動去重（回傳 skippedDuplicates）與目標單字集防呆校驗（回傳 rejectedItems）。multiple_choice_cloze 預設建議省略 options 與 correctLabel，由後端依同單字集同詞性自動抽 3 個干擾項並洗牌；letter_hint_cloze 僅需在 sentence 放純 {{BLANK}}，前端自動算首尾字母提示；word_bank_cloze 強烈建議直接在 passage 內用 10 個 {{單字}} 內嵌正解（例如 Driven by {{curiosity}} ...，並省略 options/answers），由後端自動編號 (1) ______ ～ (10) ______、洗牌產生 A~J 選項與完全對齊的 answers，徹底杜絕答案順序錯位（亦相容傳統 (1) ______ + options/answers 格式）。',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    setId: {
+                    action: {
                       type: 'string',
-                      description: '選填：目標單字集 ID 或名稱（若單題未指定 setId，將套用此值）',
+                      enum: ['quality', 'set_assignments', 'migrate_buckets'],
+                      description: '維護類型',
                     },
-                    dryRun: {
-                      type: 'boolean',
-                      description: '選填：設為 true 時僅執行完整預檢與去重比對，不寫入 Firestore，回傳 { dryRun: true, wouldInsertCount, matchedItems, skippedDuplicates, skippedOverQuota, warnings, rejectedItems }',
-                    },
-                    maxQuizzesPerTerm: {
-                      type: 'number',
-                      description: '選填：單一單字在目標單字集＋同題型的題數上限（超過時自動略過並回報 skippedOverQuota，避免高頻字過度重複）',
-                    },
-                    maxGlobalQuizzesPerTerm: {
-                      type: 'number',
-                      description: '選填：單一單字在全站所有單字集＋同題型的總題數上限（超過時自動略過並回報 skippedOverQuota，徹底避免總表與子集重複塞題）',
-                    },
-                    promoteToTop: {
-                      type: 'boolean',
-                      description: '選填：是否將目標單字集移至首頁分界線之上（置頂），預設 false（保留原本的分界線收納位置）',
-                    },
-                    items: {
-                      type: 'array',
-                      description:
-                        '符合 Vocu QuizItem 格式的題目陣列。各題型內層欄位如下：multiple_choice_cloze 的 options 每筆為 { label: "A"|"B"|"C"|"D", term: string }（亦相容純字串）；word_bank_cloze 的 options 每筆為 { letter: "A"~"J", term: string, pos?: string, definition?: string }，answers 每筆為 { blankNumber: 1~10, optionLetter: "A"~"J", term: string, explanation: string }；letter_hint_cloze 需 sentence（只放純 {{BLANK}}，勿寫首尾字母）、targetTerm, pos, chineseHint, explanation。',
-                      items: {
-                        type: 'object',
-                        properties: {
-                          type: {
-                            type: 'string',
-                            enum: ['word_bank_cloze', 'multiple_choice_cloze', 'letter_hint_cloze'],
-                            description: '題型',
-                          },
-                          setId: { type: 'string', description: '選填：單字集 ID 或名稱' },
-                          wordId: { type: 'string', description: '選填：對應單字 ID（可省略，系統會依 targetTerm 自動對應）' },
-                          sentence: {
-                            type: 'string',
-                            description:
-                              'multiple_choice_cloze / letter_hint_cloze 必填：含純 {{BLANK}} 佔位符的完整英文句子（勿寫成 t{{BLANK}}e，前端會自動計算首尾字母提示）',
-                          },
-                          targetTerm: {
-                            type: 'string',
-                            description: 'multiple_choice_cloze / letter_hint_cloze 必填：空格的正確答案單字（或片語）',
-                          },
-                          baseTerm: {
-                            type: 'string',
-                            description: 'letter_hint_cloze 選填：原型單字',
-                          },
-                          pos: {
-                            type: 'string',
-                            description: 'letter_hint_cloze 必填：詞性（如 n., v., adj.）',
-                          },
-                          chineseHint: {
-                            type: 'string',
-                            description: 'letter_hint_cloze 必填：中文提示釋義',
-                          },
-                          correctLabel: {
-                            type: 'string',
-                            enum: ['A', 'B', 'C', 'D'],
-                            description: 'multiple_choice_cloze 選填：正確選項代號（可省略，前端會從單字集自動動態抽選 4 個選項並洗牌）',
-                          },
-                          explanation: {
-                            type: 'string',
-                            description: 'multiple_choice_cloze / letter_hint_cloze 必填：整句中文翻譯與目標單字語境解析（勿寫死 A/B/C/D 代號）',
-                          },
-                          complexity: {
-                            type: 'string',
-                            enum: ['simple', 'complex'],
-                            description: 'multiple_choice_cloze / letter_hint_cloze 建議填寫：句子複雜度',
-                          },
-                          title: {
-                            type: 'string',
-                            description: 'word_bank_cloze 必填：短文標題',
-                          },
-                          passage: {
-                            type: 'string',
-                            description: 'word_bank_cloze 必填：含 (1) ______ ~ (10) ______ 佔位符的英文短文',
-                          },
-                          options: {
-                            type: 'array',
-                            description:
-                              'multiple_choice_cloze 可省略（前端會自動從同單字集依同詞性優先動態抽選 3 個干擾項與答案洗牌）；word_bank_cloze 必填 10 筆 { letter: "A"~"J", term: string, pos?: string, definition?: string }',
-                            items: {
-                              type: 'object',
-                              properties: {
-                                label: { type: 'string', description: 'multiple_choice_cloze 使用：A / B / C / D' },
-                                letter: { type: 'string', description: 'word_bank_cloze 使用：A ~ J' },
-                                term: { type: 'string', description: '選項英文單字（必須來自目標單字集）' },
-                                pos: { type: 'string', description: 'word_bank_cloze 選填：詞性' },
-                                definition: { type: 'string', description: 'word_bank_cloze 選填：中文釋義' },
-                              },
-                              required: ['term'],
-                            },
-                          },
-                          answers: {
-                            type: 'array',
-                            description: 'word_bank_cloze 必填：長度 10 的解答陣列',
-                            items: {
-                              type: 'object',
-                              properties: {
-                                blankNumber: { type: 'number', description: '題號 1 ~ 10' },
-                                optionLetter: { type: 'string', description: '對應選項代號 A ~ J（須與 options 一致）' },
-                                term: { type: 'string', description: '該格正確英文單字' },
-                                explanation: { type: 'string', description: '該格中文翻譯與語境解析' },
-                              },
-                              required: ['blankNumber', 'optionLetter', 'term', 'explanation'],
-                            },
-                          },
-                        },
-                        required: ['type'],
-                      },
-                    },
-                  },
-                  required: ['items'],
-                },
-              },
-              {
-                name: 'update_quiz_items',
-                description:
-                  '批次修改已存在於 Vocu 題庫中的題目內容（如修正 sentence/passage 錯字、更新 explanation 解析、調整 options/answers/correctLabel、complexity 或所屬 setId），完整保留原題 id 與作答紀錄，無須刪除重建。',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    updates: {
-                      type: 'array',
-                      description: '要更新的題目清單，每筆必須提供 quizId（或 id）定位目標題目，並填入欲修改的欄位',
-                      items: {
-                        type: 'object',
-                        properties: {
-                          quizId: { type: 'string', description: '目標題目 ID（必填，亦可用 id）' },
-                          id: { type: 'string', description: '同 quizId（相容欄位）' },
-                          setId: { type: 'string', description: '選填：更新所屬單字集 ID 或名稱' },
-                          sentence: { type: 'string', description: '選填：更新單句題幹（請保留純 {{BLANK}}）' },
-                          passage: { type: 'string', description: '選填：更新文意選填短文' },
-                          title: { type: 'string', description: '選填：更新文意選填標題' },
-                          targetTerm: { type: 'string', description: '選填：更新目標單字' },
-                          baseTerm: { type: 'string', description: '選填：更新原型單字' },
-                          pos: { type: 'string', description: '選填：更新詞性' },
-                          chineseHint: { type: 'string', description: '選填：更新中文提示' },
-                          correctLabel: {
-                            type: 'string',
-                            enum: ['A', 'B', 'C', 'D'],
-                            description: '選填：更新單句四選一正確代號',
-                          },
-                          explanation: { type: 'string', description: '選填：更新中文翻譯與解析' },
-                          complexity: {
-                            type: 'string',
-                            enum: ['simple', 'complex'],
-                            description: '選填：更新句子複雜度',
-                          },
-                          options: {
-                            type: 'array',
-                            description: '選填：更新選項陣列',
-                            items: { type: 'object' },
-                          },
-                          answers: {
-                            type: 'array',
-                            description: '選填：更新文意選填解答陣列',
-                            items: { type: 'object' },
-                          },
-                        },
-                      },
-                    },
-                  },
-                  required: ['updates'],
-                },
-              },
-              {
-                name: 'move_quiz_items',
-                description:
-                  '批次將多筆題目（quizIds）一鍵搬移至指定的目標單字集（targetSetId，支援 ID 或名稱），並自動重新綁定對應的 wordId，免去逐筆展開 updates 陣列。',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    quizIds: {
-                      type: 'array',
-                      description: '要搬移的題目 ID 陣列',
-                      items: { type: 'string' },
-                    },
-                    targetSetId: {
-                      type: 'string',
-                      description: '目標單字集 ID 或名稱',
-                    },
-                  },
-                  required: ['quizIds', 'targetSetId'],
-                },
-              },
-              {
-                name: 'audit_quiz_set_assignments',
-                description:
-                  '偵測題庫中是否有題目被加錯單字集或原單字集已被刪除。注意：若題目原本所屬的單字集已被刪除（如舊段考單字集），刪除該單字集的殘留題目請設 deleteDeletedSetQuizzes: true（避免因為常見字與現有單字集重疊而誤判為 ambiguous 亂搬移）；若確定要搬移錯放題目，未指定 preferredSetIds 時系統會自動依首頁置頂（分界線之上）與單字集排列順序自動決定優先歸屬。',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    setId: {
-                      type: 'string',
-                      description: '選填：只檢查指定來源單字集 ID 或名稱底下的題目（支援傳入已刪除的舊 setId）',
-                    },
-                    candidateSetId: {
-                      type: 'string',
-                      description: '選填：只篩選出建議／候選單字集包含此 ID 或名稱的異常題目（例如 setId="聖經二段", candidateSetId="二段總單字"）',
-                    },
-                    autoFix: {
-                      type: 'boolean',
-                      description: '選填：是否自動將錯放題目搬回目標單字集（含依首頁置頂順序自動歸位的多重候選題），預設 false（僅預覽報告）',
-                    },
-                    deleteOrphans: {
-                      type: 'boolean',
-                      description: '選填：是否一併刪除「無對應單字（orphan）」的孤兒題（已內建英文詞形還原比對，不會誤刪複數／過去式），預設 false',
-                    },
-                    deleteDeletedSetQuizzes: {
-                      type: 'boolean',
-                      description:
-                        '選填：是否直接清除「所屬 setId 已不存在（已被刪除的舊單字集）」的所有殘留題目（不論單字是否與現有單字集重疊），預設 false；當 deleteOrphans: true 且未傳 preferredSetIds 時亦建議開啟，避免舊單字集殘留題被誤當成 ambiguous',
-                    },
-                    preferredSetIds: {
-                      type: 'array',
-                      description:
-                        '選填：優先歸屬單字集清單（ID 或名稱，依優先權由高到低排列）。若省略，當 autoFix: true 時會自動以「分界線之上（置頂常用）單字集優先、依首頁排列順序」自動歸位，不再卡在 ambiguous。',
-                      items: { type: 'string' },
-                    },
-                    limit: {
-                      type: 'number',
-                      description: '選填：報告中每類異常清單最多回傳筆數，預設 50',
-                    },
-                    offset: {
-                      type: 'number',
-                      description: '選填：異常清單分頁起始位置，預設 0（搭配 category 與 limit 使用）',
-                    },
-                    category: {
-                      type: 'string',
-                      enum: ['all', 'exact', 'ambiguous', 'orphan'],
-                      description: '選填：只回傳指定異常類型的清單（exact 可精準歸位／ambiguous 多重候選／orphan 孤兒題），預設 all',
-                    },
-                  },
-                },
-              },
-              {
-                name: 'add_words',
-                description: '新增單字或片語到指定的 Vocu 單字集（setId 支援 ID 或精確名稱，找不到會明確報錯，不再靜默寫入第一個單字集）',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    setId: { type: 'string', description: '必填：目標單字集 ID 或精確名稱' },
-                    promoteToTop: {
-                      type: 'boolean',
-                      description: '選填：是否將目標單字集移至首頁分界線之上（置頂），預設 false（保留原本的分界線收納位置）',
-                    },
-                    words: {
-                      type: 'array',
-                      description: '要新增的單字陣列，每筆包含 term, pos, definition',
-                      items: {
-                        type: 'object',
-                        properties: {
-                          term: { type: 'string' },
-                          pos: { type: 'string' },
-                          definition: { type: 'string' },
-                        },
-                        required: ['term', 'definition'],
-                      },
-                    },
-                  },
-                  required: ['words'],
-                },
-              },
-              {
-                name: 'merge_word_sets',
-                description:
-                  '將多個來源單字集（sourceSetIds）的所有單字在後端單次交易內合併並自動去重寫入目標單字集（targetSetId）。避免分批呼叫 add_words 產生併發覆蓋或漏字。',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    sourceSetIds: {
-                      type: 'array',
-                      description: '來源單字集 ID 或名稱陣列（依序合併）',
-                      items: { type: 'string' },
-                    },
-                    targetSetId: {
-                      type: 'string',
-                      description: '目標單字集 ID 或名稱',
-                    },
-                    deduplicate: {
-                      type: 'boolean',
-                      description: '選填：是否依英文詞條（不分大小寫）自動去重，預設 true',
-                    },
-                    includeQuizzes: {
-                      type: 'boolean',
-                      description: '選填：是否連帶將來源單字集的題目複製到目標單字集（自動依 questionHash 去重），預設 false',
-                    },
-                    promoteToTop: {
-                      type: 'boolean',
-                      description: '選填：是否將目標單字集移至首頁分界線之上（置頂），預設 false',
-                    },
-                  },
-                  required: ['sourceSetIds', 'targetSetId'],
-                },
-              },
-              {
-                name: 'migrate_quizzes_to_buckets',
-                description:
-                  '將舊版逐題存放的 quizzes 子集合一次性打包遷移至 200 題分桶的 quiz_buckets（並清除舊文件），可將日後 Firestore 題庫讀取與寫入額度消耗降低約 200 倍。',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    deleteLegacy: {
-                      type: 'boolean',
-                      description: '選填：遷移成功後是否清空舊 quizzes 子集合以節省日後讀取額度，預設 true',
-                    },
-                    batchLimit: {
-                      type: 'number',
-                      description: '選填：單次遷移的舊題目上限（預設 500，避免 Vercel 30 秒逾時）；若回傳 hasMore: true 請重複呼叫直到 false',
-                    },
-                  },
-                },
-              },
-              {
-                name: 'update_words',
-                description:
-                  '批次修改現有單字的拼字（newTerm）、詞性（pos）、中文釋義（definition）或所屬單字集（newSetId），完整保留該單字的作答紀錄與既有題目，無須先刪再建。',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    updates: {
-                      type: 'array',
-                      description: '要修改的單字清單，每筆可透過 wordId 或 term（可搭配 setId）定位目標單字',
-                      items: {
-                        type: 'object',
-                        properties: {
-                          wordId: { type: 'string', description: '選填：目標單字 ID（建議優先使用）' },
-                          setId: { type: 'string', description: '選填：搭配 term 定位目標單字所屬的單字集 ID 或名稱' },
-                          term: { type: 'string', description: '選填：目標單字目前的英文詞條（未提供 wordId 時必填）' },
-                          newTerm: { type: 'string', description: '選填：修改後的英文詞條' },
-                          pos: { type: 'string', description: '選填：修改後的詞性（如 n., v., adj., phr.）' },
-                          definition: { type: 'string', description: '選填：修改後的中文釋義' },
-                          newSetId: { type: 'string', description: '選填：將單字移動到另一個單字集（ID 或名稱）' },
-                          resetStats: { type: 'boolean', description: '選填：設為 true 時一併重置該單字的錯誤次數與作答熟練度（wrongCount: 0, consecutiveCorrect: 0, lastSeenAt: null）' },
-                          syncAllSets: { type: 'boolean', description: '選填：設為 true 且以 term 定位時，同步更新全站所有單字集裡的同名單字（例如統一釋義或詞性）' },
-                        },
-                      },
-                    },
-                  },
-                  required: ['updates'],
-                },
-              },
-              {
-                name: 'delete_words',
-                description:
-                  '刪除指定的單筆或多筆單字（支援傳入 wordIds 或 terms，可搭配 setId 限定單字集），並同步清除該單字相關的作答記錄與單句題目',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    setId: {
-                      type: 'string',
-                      description: '選填：限定要刪除單字的單字集 ID 或名稱（搭配 terms 使用）',
-                    },
-                    wordIds: {
-                      type: 'array',
-                      description: '選填：要刪除的單字 ID 陣列',
-                      items: { type: 'string' },
-                    },
-                    terms: {
-                      type: 'array',
-                      description: '選填：要刪除的英文單字／片語陣列（不分大小寫）',
-                      items: { type: 'string' },
-                    },
-                  },
-                },
-              },
-              {
-                name: 'create_word_set',
-                description: '建立一個全新的 Vocu 單字集分類卡片，並回傳新建的 setId',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    title: { type: 'string', description: '單字集名稱（例如：二段總單字）' },
-                    color: {
-                      type: 'string',
-                      description: '選填：標籤顏色 Hex（介面已改為極簡黑白，預設 #FFFFFF）',
-                    },
-                    allowDuplicate: {
-                      type: 'boolean',
-                      description: '選填：是否允許建立同名單字集，預設 false（若已有同名單字集會直接回傳既有 setId）',
-                    },
-                  },
-                  required: ['title'],
-                },
-              },
-              {
-                name: 'update_word_set',
-                description:
-                  '修改現有 Vocu 單字集的名稱（title）、顏色（color）或是否收納至分界線之下（belowDivider），完整保留底下所有單字、題目與作答紀錄。',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    setId: {
-                      type: 'string',
-                      description: '要修改的單字集 ID 或目前名稱',
-                    },
-                    title: { type: 'string', description: '選填：新的單字集名稱' },
-                    color: { type: 'string', description: '選填：新的標籤顏色 Hex' },
-                    belowDivider: {
-                      type: 'boolean',
-                      description: '選填：true = 移至分界線之下（收納）；false = 移至分界線之上（置頂常用）',
-                    },
-                  },
-                  required: ['setId'],
-                },
-              },
-              {
-                name: 'delete_word_set',
-                description:
-                  '刪除指定的 Vocu 單字集卡片（支援傳入 setId 或單字集名稱），並同步清除該單字集底下的所有單字與題目',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    setId: {
-                      type: 'string',
-                      description: '要刪除的單字集 ID 或名稱（例如：第六課）',
-                    },
-                  },
-                  required: ['setId'],
-                },
-              },
-              {
-                name: 'delete_quiz_items',
-                description: '刪除已上傳至 Vocu Firestore 題庫的題目；支援傳入 quizIds 陣列，或傳入 filter 條件批次刪除（搭配 dryRun: true 可先預覽筆數不實際刪除）。',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    quizIds: {
-                      type: 'array',
-                      description: '選填：要刪除的題目 ID 陣列',
-                      items: { type: 'string' },
-                    },
-                    filter: {
-                      type: 'object',
-                      description: '選填：依條件批次刪除（未提供 quizIds 時生效）',
-                      properties: {
-                        setId: { type: 'string', description: '指定單字集 ID 或名稱' },
-                        type: { type: 'string', description: '指定題型（含 other）' },
-                        targetTerm: { type: 'string', description: '指定目標單字（含詞形還原）' },
-                        isAnswered: { type: 'boolean', description: '篩選是否已作答' },
-                        isArchived: { type: 'boolean', description: '篩選是否已封存' },
-                      },
-                    },
-                    dryRun: {
-                      type: 'boolean',
-                      description: '選填：設為 true 時僅回傳預計刪除筆數與樣本 ID，不實際刪除',
-                    },
-                  },
-                },
-              },
-              {
-                name: 'get_quiz_items',
-                description:
-                  '分頁讀取目前已上傳至 Vocu Firestore 題庫的題目列表（支援 setId, type, targetTerm, query, fields, offset, limit, includeDetails）。設 fields: "compact" 只回傳 id/setId/type/targetTerm/isAnswered/isArchived（大幅節省 token）；設 fields: "full" 或 includeDetails: true 回傳完整題目結構。',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    setId: { type: 'string', description: '選填：指定單字集 ID 或名稱' },
-                    type: { type: 'string', description: '選填：篩選題型 (word_bank_cloze | multiple_choice_cloze | letter_hint_cloze | other；other 會撈出所有非標準三題型的異常/舊版題目)' },
-                    targetTerm: { type: 'string', description: '選填：依目標單字精確／詞形還原篩選題目' },
-                    query: { type: 'string', description: '選填：依關鍵字模糊搜尋 targetTerm、題幹或標題' },
-                    fields: {
-                      type: 'string',
-                      enum: ['compact', 'summary', 'review', 'full'],
-                      description: '選填：回傳欄位精簡度（compact = 不含題幹；summary = 預設含題幹；review = 含題幹與 explanation 解析但不含完整 options；full = 完整題目結構）',
-                    },
-                    offset: { type: 'number', description: '分頁起始索引，預設 0' },
-                    limit: { type: 'number', description: '單頁回傳筆數上限，預設不限' },
-                    isArchived: {
-                      type: 'boolean',
-                      description: '選填：篩選是否已封存（預設 false 排除已封存題；設 true 僅查已封存題）',
-                    },
-                    includeArchived: {
-                      type: 'boolean',
-                      description: '選填：設為 true 時同時包含已封存與未封存題目',
-                    },
-                    random: {
-                      type: 'boolean',
-                      description: '選填：設為 true 時隨機洗牌題目後再分頁，適合快速抽樣檢查出題品質',
-                    },
-                    excludeBelowDivider: {
-                      type: 'boolean',
-                      description: '選填：未指定 setId 時是否自動排除首頁分界線之下（已收納）的舊單字集，預設 true',
-                    },
-                    isAnswered: {
-                      type: 'boolean',
-                      description: '選填：篩選是否已作答（true = 僅已作答，false = 僅未作答）',
-                    },
-                    includeDetails: {
-                      type: 'boolean',
-                      description: '選填：同 fields: "full"，預設 false',
-                    },
-                  },
-                },
-              },
-              {
-                name: 'get_archived_quizzes',
-                description: '讀取所有已被使用者「答對自動封存」的題目清單（含 id, questionHash, targetTerm, sentenceOrPassage）',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    limit: { type: 'number', description: '選填：回傳筆數上限，預設不限' },
-                    offset: { type: 'number', description: '選填：分頁起點，預設 0（先列有題幹的，再列僅剩 hash 的）' },
-                    scope: { type: 'string', description: '選填：all（預設）/ withText（僅有題幹）/ hashOnly（僅剩 hash，題幹已不在題庫）' },
-                  },
-                },
-              },
-              {
-                name: 'audit_quiz_quality',
-                description: '掃描題庫健康度與格式異常（缺 {{BLANK}}、letter_hint_cloze 題幹殘留首尾字母、word_bank_cloze 空格/選項數異常、動態單選題解析寫死選項代號），支援分頁與單字集篩選。',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
                     setId: { type: 'string', description: '選填：限定單字集 ID 或名稱' },
-                    type: { type: 'string', description: '選填：限定題型' },
-                    excludeBelowDivider: { type: 'boolean', description: '選填：未指定 setId 時是否排除分界線下舊集，預設 true' },
-                    offset: { type: 'number', description: '選填：異常清單分頁起點，預設 0' },
-                    limit: { type: 'number', description: '選填：異常清單每頁筆數，預設 50' },
+                    autoFix: { type: 'boolean', description: 'set_assignments：是否自動修復歸屬' },
+                    offset: { type: 'number' },
+                    limit: { type: 'number' },
                   },
-                },
-              },
-              {
-                name: 'diff_word_sets',
-                description: '比對來源單字集（sourceSetIds）與目標單字集（targetSetId），回傳來源有但目標缺少的單字清單（missingWords），方便檢查總表同步缺口。',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    sourceSetIds: {
-                      type: 'array',
-                      items: { type: 'string' },
-                      description: '來源單字集 ID 或名稱陣列',
-                    },
-                    targetSetId: { type: 'string', description: '目標單字集 ID 或名稱' },
-                  },
-                  required: ['sourceSetIds', 'targetSetId'],
+                  required: ['action'],
                 },
               },
             ],
@@ -984,8 +338,47 @@ export async function POST(req: NextRequest) {
     }
 
     if (method === 'tools/call') {
-      const toolName = params?.name;
+      const rawToolName = params?.name;
       const args = params?.arguments || {};
+
+      // 將 5 個合併工具映射到既有 handler，並保留舊工具名稱相容
+      const GROUPED_TOOL_MAP: Record<string, Record<string, string>> = {
+        manage_word_sets: {
+          list: 'get_word_sets',
+          create: 'create_word_set',
+          update: 'update_word_set',
+          delete: 'delete_word_set',
+          merge: 'merge_word_sets',
+          diff: 'diff_word_sets',
+        },
+        manage_words: {
+          find: 'find_word',
+          add: 'add_words',
+          update: 'update_words',
+          delete: 'delete_words',
+        },
+        get_study_status: {
+          weak_words: 'get_weak_words',
+          used_words: 'get_used_words',
+          check_hash: 'check_question_hash',
+        },
+        manage_quizzes: {
+          list: 'get_quiz_items',
+          archived: 'get_archived_quizzes',
+          push: 'push_quiz_items',
+          update: 'update_quiz_items',
+          move: 'move_quiz_items',
+          delete: 'delete_quiz_items',
+        },
+        audit_quizzes: {
+          quality: 'audit_quiz_quality',
+          set_assignments: 'audit_quiz_set_assignments',
+          migrate_buckets: 'migrate_quizzes_to_buckets',
+        },
+      };
+      const toolName =
+        (rawToolName && GROUPED_TOOL_MAP[rawToolName]?.[String(args.action || '')]) ||
+        rawToolName;
 
       const usesOwnTransaction =
         toolName === 'add_words' ||
