@@ -75,11 +75,11 @@ export function MultipleChoiceExplanation({
         <div>
           {isCorrect ? (
             <span className="text-[#8CC4A7]">
-              ✓ 答對！正確答案：{q.correctLabel}. {q.targetTerm}
+              ✓ {q.correctLabel}. {q.targetTerm}
             </span>
           ) : (
             <span className="text-[#DF9486]">
-              × 答錯，正確答案：{q.correctLabel}. {q.targetTerm}
+              × {q.correctLabel}. {q.targetTerm}
             </span>
           )}
         </div>
@@ -111,17 +111,13 @@ export function MultipleChoiceExplanation({
         </div>
       </div>
 
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         {cleanedExp && (
-          <div className="space-y-1">
-            <div className="text-[11px] font-medium text-zinc-400">原句中譯</div>
-            <p className="text-sm sm:text-base text-zinc-200 leading-relaxed">
-              {cleanedExp.replace(/^(?:原句中譯|中譯|翻譯|例句翻譯)\s*[：:]\s*/, '')}
-            </p>
-          </div>
+          <p className="text-sm sm:text-base text-zinc-200 leading-relaxed">
+            {cleanedExp.replace(/^(?:原句中譯|中譯|翻譯|例句翻譯)\s*[：:]\s*/, '')}
+          </p>
         )}
-        <div className="space-y-1.5 pt-2 border-t border-white/10">
-          <div className="text-[11px] font-medium text-zinc-400">選項釋義</div>
+        <div className="space-y-1 pt-2 border-t border-white/10">
           <div className="space-y-1 text-xs sm:text-sm text-zinc-300 leading-relaxed">
             {optionGlosses.map((g) => (
               <div
