@@ -71,7 +71,54 @@ export async function extractTextFromApkgFile(
   const dbBytes = await dbEntry.async('uint8array');
 
   await report('正在載入 SQLite 解析元件...');
-  const initSqlJs = (await import('sql.js')).default;
+
+  type InitSqlJsFn = (config?: { wasmBinary?: ArrayBuffer }) => Promise<{
+    Database: new (data: Uint8Array) => {
+      exec: (sql: string) => Array<{ values: unknown[][] }>;
+      close: () => void;
+    };
+  }>;
+
+  const win = window as unknown as { initSqlJs?: InitSqlJsFn };
+  if (!win.initSqlJs) {
+    const jsUrls = [
+      'https://cdn.jsdelivr.net/npm/sql.js@1.12.0/dist/sql-wasm.js',
+      'https://unpkg.com/sql.js@1.12.0/dist/sql-wasm.js',
+    ];
+    let loaded = false;
+    for (const url of jsUrls) {
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = url;
+          s.async = true;
+          const timer = setTimeout(() => {
+            s.remove();
+            reject(new Error('timeout'));
+          }, 12000);
+          s.onload = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+          s.onerror = () => {
+            clearTimeout(timer);
+            s.remove();
+            reject(new Error('error'));
+          };
+          document.head.appendChild(s);
+        });
+        if (win.initSqlJs) {
+          loaded = true;
+          break;
+        }
+      } catch {
+        // try next CDN
+      }
+    }
+    if (!loaded || !win.initSqlJs) {
+      throw new Error('無法載入 SQLite JS 解析元件，請確認網路連線後重試。');
+    }
+  }
 
   const wasmUrls = [
     'https://cdn.jsdelivr.net/npm/sql.js@1.12.0/dist/sql-wasm.wasm',
@@ -97,7 +144,7 @@ export async function extractTextFromApkgFile(
     throw new Error('無法載入 SQLite WASM 解析元件（連線逾時或被阻擋），請稍後重試。');
   }
 
-  const SQL = await initSqlJs({ wasmBinary });
+  const SQL = await win.initSqlJs({ wasmBinary });
 
   const db = new SQL.Database(dbBytes);
   try {
