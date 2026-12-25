@@ -490,7 +490,8 @@ export function HomeTab() {
             const isDragging = draggingSetId === set.id;
             const isDragOver = dragOverTarget?.id === set.id;
             const childSets = childSetsByParent.get(set.id) || [];
-            let totalWordCount = wordCountBySetId.get(set.id) || 0;
+            const ownWordCount = wordCountBySetId.get(set.id) || 0;
+            let totalWordCount = ownWordCount;
             for (const c of childSets) {
               totalWordCount += wordCountBySetId.get(c.id) || 0;
             }
@@ -637,13 +638,13 @@ export function HomeTab() {
                       >
                         + 子集
                       </button>
-                      {setWords.length > 20 && (
+                      {ownWordCount > 20 && (
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             const raw = window.prompt(
-                              `將「${set.title}」(${setWords.length} 字) 拆成多個子單字集，每個子集幾個字？`,
+                              `將「${set.title}」(${ownWordCount} 字) 拆成多個子單字集，每個子集幾個字？`,
                               '200'
                             );
                             if (!raw) return;
