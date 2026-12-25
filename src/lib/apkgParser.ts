@@ -41,9 +41,15 @@ function cleanAnkiBack(raw: string): string {
  * 解析 Anki .apkg 壓縮檔（ZIP 內的 SQLite collection.anki21 / collection.anki2），
  * 輸出乾淨的 TSV 行（term\tpos\tdefinition）供現有 parseVocabText 流程直接匯入。
  */
-export async function extractTextFromApkgFile(file: File): Promise<string> {
+export async function extractTextFromApkgFile(
+  file: File,
+  onStatus?: (msg: string) => void
+): Promise<string> {
+  onStatus?.(`正在讀取 .apkg（${(file.size / 1024 / 1024).toFixed(1)} MB）...`);
   const JSZip = (await import('jszip')).default;
   const arrayBuffer = await file.arrayBuffer();
+
+  onStatus?.('正在解壓縮 .apkg 封包...');
   const zip = await JSZip.loadAsync(arrayBuffer);
 
   const dbEntry = zip.file('collection.anki21') || zip.file('collection.anki2');
@@ -56,7 +62,10 @@ export async function extractTextFromApkgFile(file: File): Promise<string> {
     throw new Error('無法在 .apkg 檔案中找到 Anki 資料庫（collection.anki21 / collection.anki2）。');
   }
 
+  onStatus?.('正在擷取資料庫...');
   const dbBytes = await dbEntry.async('uint8array');
+
+  onStatus?.('正在載入 SQLite 解析元件...');
   const initSqlJs = (await import('sql.js')).default;
 
   const wasmUrls = [
@@ -65,18 +74,22 @@ export async function extractTextFromApkgFile(file: File): Promise<string> {
   ];
   let wasmBinary: ArrayBuffer | undefined;
   for (const url of wasmUrls) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: controller.signal });
       if (res.ok) {
         wasmBinary = await res.arrayBuffer();
         break;
       }
     } catch {
       // try next CDN
+    } finally {
+      clearTimeout(timer);
     }
   }
   if (!wasmBinary) {
-    throw new Error('無法載入 SQLite WASM 解析元件，請確認網路連線後重試。');
+    throw new Error('無法載入 SQLite WASM 解析元件（連線逾時或被阻擋），請稍後重試。');
   }
 
   const SQL = await initSqlJs({ wasmBinary });
@@ -87,6 +100,7 @@ export async function extractTextFromApkgFile(file: File): Promise<string> {
     if (!result || result.length === 0) return '';
 
     const rows = result[0].values;
+    onStatus?.(`正在整理 ${rows.length} 筆單字卡...`);
     const lines: string[] = [];
     const seen = new Set<string>();
 

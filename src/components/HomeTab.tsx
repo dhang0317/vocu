@@ -145,7 +145,7 @@ export function HomeTab() {
         const isApkg = file.name.toLowerCase().endsWith('.apkg');
         const isJson = file.name.toLowerCase().endsWith('.json') || file.type === 'application/json';
         const extractedText = isApkg
-          ? await extractTextFromApkgFile(file)
+          ? await extractTextFromApkgFile(file, (msg) => setImportFeedback(msg))
           : isPdf
             ? await extractTextFromPdfFile(file)
             : await file.text();
