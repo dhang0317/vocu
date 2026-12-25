@@ -209,24 +209,7 @@ export function QuizModal() {
     const { quiz, unavailableReason, selectionSummary } = sessionData;
 
     if (!quiz) {
-      return (
-        <WordBankUnavailable
-          reason={unavailableReason}
-          onClose={closeQuiz}
-          onSwitchToLetterHint={() => {
-            setIsSubmitted(false);
-            setLetterHintInputs({});
-            setSessionSeed((s) => s + 1);
-            if (activeQuiz) {
-              startQuiz({
-                setId: activeQuiz.setId,
-                questionType: 'letter_hint_cloze',
-                questionCount: activeQuiz.questionCount,
-              });
-            }
-          }}
-        />
-      );
+      return null;
     }
 
     const filledCount = Object.keys(wordBankSelections).length;
