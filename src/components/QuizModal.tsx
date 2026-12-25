@@ -778,11 +778,18 @@ export function QuizModal() {
                         key={q.id}
                         className="bg-[#222225] border border-white/10 rounded-2xl p-6 space-y-4 [@media(max-height:800px)]:p-4 [@media(max-height:800px)]:space-y-2.5 transition"
                       >
-                        <div className="flex items-center justify-between text-sm text-zinc-300">
-                          <span className="font-semibold text-zinc-100">
-                            第 {qIdx + 1} / {questions.length} 題
-                          </span>
-                          <span className="text-xs text-zinc-400">{q.questionHash}</span>
+                        <div className="flex items-center justify-between gap-2 text-sm text-zinc-300">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-semibold text-zinc-100 shrink-0">
+                              第 {qIdx + 1} / {questions.length} 題
+                            </span>
+                            {wordSets.find((s) => s.id === q.setId)?.title && (
+                              <span className="truncate px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-[11px] text-zinc-400">
+                                {wordSets.find((s) => s.id === q.setId)?.title}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-xs text-zinc-400 shrink-0">{q.questionHash}</span>
                         </div>
 
                   <p className="text-xl sm:text-2xl [@media(max-height:800px)]:text-lg [@media(max-height:800px)]:leading-snug text-zinc-100 leading-relaxed">
@@ -1148,11 +1155,18 @@ export function QuizModal() {
                       : 'border-[#C46D5E]/50'
                 }`}
               >
-                <div className="flex items-center justify-between text-sm text-zinc-400">
-                  <span className="font-bold text-white">
-                    第 {lhCurrentIndex + 1} / {questions.length} 題
-                  </span>
-                  <span className="text-xs sm:text-sm px-2.5 py-0.5 rounded-md bg-white/5 text-zinc-400">
+                <div className="flex items-center justify-between gap-2 text-sm text-zinc-400">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-bold text-white shrink-0">
+                      第 {lhCurrentIndex + 1} / {questions.length} 題
+                    </span>
+                    {wordSets.find((s) => s.id === q.setId)?.title && (
+                      <span className="truncate px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-[11px] text-zinc-400">
+                        {wordSets.find((s) => s.id === q.setId)?.title}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-xs sm:text-sm px-2.5 py-0.5 rounded-md bg-white/5 text-zinc-400 shrink-0">
                     {q.pos} {isMultiWord ? '多字片語' : '單字'}
                   </span>
                 </div>
