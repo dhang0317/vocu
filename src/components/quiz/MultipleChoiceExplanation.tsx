@@ -1,8 +1,10 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
+import { Flag, Check } from 'lucide-react';
 import { MultipleChoiceClozeQuiz, WordItem } from '@/types/vocu';
 import { cleanSentenceTranslation, sanitizeDefinition } from '@/lib/textUtils';
+import { reportQuizIssue } from '@/lib/firestoreSync';
 
 interface MultipleChoiceExplanationProps {
   question: MultipleChoiceClozeQuiz;
@@ -21,6 +23,7 @@ export function MultipleChoiceExplanation({
   isFeedMode = false,
   onDismissFeed,
 }: MultipleChoiceExplanationProps) {
+  const [reportState, setReportState] = useState<'idle' | 'saving' | 'done'>('idle');
   const cleanedExp = cleanSentenceTranslation(q.explanation || '');
 
   const optionGlosses = q.options.map((o) => {
@@ -41,6 +44,24 @@ export function MultipleChoiceExplanation({
     };
   });
 
+  const handleReport = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (reportState !== 'idle') return;
+    const note = window.prompt('備註問題（可留空直接送出，例如：慣用語寫反、詞性不符）：', '');
+    if (note === null) return;
+    setReportState('saving');
+    const res = await reportQuizIssue({
+      questionHash: q.questionHash || q.id,
+      quizId: q.id,
+      setId: q.setId,
+      type: q.type,
+      targetTerm: q.targetTerm,
+      sentence: q.sentence,
+      note: note.trim(),
+    });
+    setReportState(res.ok ? 'done' : 'idle');
+  };
+
   return (
     <div
       onClick={onDismissFeed}
@@ -56,15 +77,36 @@ export function MultipleChoiceExplanation({
             </span>
           ) : (
             <span className="text-[#DF9486]">
-              ✗ 答錯，正確答案：{q.correctLabel}. {q.targetTerm}
+              × 答錯，正確答案：{q.correctLabel}. {q.targetTerm}
             </span>
           )}
         </div>
-        {showFeedDismissHint && (
-          <span className="text-xs font-normal text-zinc-400">
-            5 秒後收起（點擊立即下一題）
-          </span>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {showFeedDismissHint && (
+            <span className="text-xs font-normal text-zinc-400 hidden sm:inline">
+              5 秒後收起（點擊立即下一題）
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handleReport}
+            disabled={reportState !== 'idle'}
+            title="回報此題問題給 MCP"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-medium text-zinc-300 transition cursor-pointer disabled:cursor-default disabled:opacity-80"
+          >
+            {reportState === 'done' ? (
+              <>
+                <Check className="w-3 h-3 text-[#8CC4A7]" />
+                <span className="text-[#8CC4A7]">已回報</span>
+              </>
+            ) : (
+              <>
+                <Flag className="w-3 h-3" />
+                <span>{reportState === 'saving' ? '送出中' : '回報'}</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       <div className="space-y-2">

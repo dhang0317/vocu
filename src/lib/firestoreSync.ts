@@ -660,3 +660,77 @@ export async function migrateLegacyQuizzesToBuckets(
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
+
+export interface ReportedQuizIssue {
+  id: string;
+  questionHash: string;
+  quizId?: string;
+  setId?: string;
+  type?: string;
+  targetTerm?: string;
+  sentence?: string;
+  note?: string;
+  reportedAt: string;
+}
+
+const REPORTED_ISSUES_SUBCOLLECTION = 'reported_issues';
+
+export async function reportQuizIssue(
+  issue: Omit<ReportedQuizIssue, 'id' | 'reportedAt'>
+): Promise<{ ok: boolean; id?: string; error?: string }> {
+  try {
+    const id = issue.questionHash?.trim() || `issue-${Date.now()}`;
+    const ref = doc(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      REPORTED_ISSUES_SUBCOLLECTION,
+      id
+    );
+    await setDoc(ref, {
+      ...issue,
+      id,
+      reportedAt: new Date().toISOString(),
+    });
+    return { ok: true, id };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function loadReportedIssues(): Promise<ReportedQuizIssue[]> {
+  try {
+    const colRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      REPORTED_ISSUES_SUBCOLLECTION
+    );
+    const snap = await getDocs(colRef);
+    const items: ReportedQuizIssue[] = [];
+    snap.forEach((d) => items.push(d.data() as ReportedQuizIssue));
+    items.sort((a, b) => (b.reportedAt || '').localeCompare(a.reportedAt || ''));
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+export async function resolveReportedIssue(
+  id: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const ref = doc(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      REPORTED_ISSUES_SUBCOLLECTION,
+      id
+    );
+    await deleteDoc(ref);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
