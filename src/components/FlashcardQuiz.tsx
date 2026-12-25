@@ -98,6 +98,9 @@ export function FlashcardQuiz({
     setIndex((i) => (i + 1 >= deck.length ? 0 : i + 1));
   };
 
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const didSwipeRef = useRef(false);
+
   const autoTimerRef = useRef<number | null>(null);
 
   const scheduleAutoAdvance = useCallback(
