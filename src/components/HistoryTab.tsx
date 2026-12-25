@@ -119,18 +119,52 @@ export function HistoryTab() {
     });
   }, [practiceLogs, selectedSetFilter, logFilter, wordMap]);
 
+  const childSetIdsByParent = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const s of wordSets) {
+      if (s.parentId) {
+        const list = map.get(s.parentId) || [];
+        list.push(s.id);
+        map.set(s.parentId, list);
+      }
+    }
+    return map;
+  }, [wordSets]);
+
+  const setCountMap = useMemo(() => {
+    const direct = new Map<string, number>();
+    for (const w of words) {
+      direct.set(w.setId, (direct.get(w.setId) || 0) + 1);
+    }
+    const total = new Map<string, number>();
+    for (const s of wordSets) {
+      let c = direct.get(s.id) || 0;
+      const children = childSetIdsByParent.get(s.id) || [];
+      for (const cid of children) c += direct.get(cid) || 0;
+      total.set(s.id, c);
+    }
+    return total;
+  }, [words, wordSets, childSetIdsByParent]);
+
   // 過濾單字權重列表
   const filteredAnalyzedWords = useMemo(() => {
+    const allowedSetIds =
+      selectedSetFilter === 'all'
+        ? null
+        : new Set([
+            selectedSetFilter,
+            ...(childSetIdsByParent.get(selectedSetFilter) || []),
+          ]);
     return analyzedWords
       .filter((item) => {
-        if (selectedSetFilter !== 'all' && item.word.setId !== selectedSetFilter) return false;
+        if (allowedSetIds && !allowedSetIds.has(item.word.setId)) return false;
         if (statusFilter !== 'all' && item.analysis.status !== statusFilter) return false;
         const q = query.trim().toLowerCase();
         if (q && !item.word.term.toLowerCase().includes(q) && !item.word.definition.toLowerCase().includes(q)) return false;
         return true;
       })
       .sort((a, b) => a.analysis.priorityTier - b.analysis.priorityTier);
-  }, [analyzedWords, selectedSetFilter, statusFilter, query]);
+  }, [analyzedWords, selectedSetFilter, childSetIdsByParent, statusFilter, query]);
 
   const totalAttempts = practiceLogs.length;
   const correctAttempts = practiceLogs.filter((l) => l.isCorrect).length;
@@ -328,13 +362,15 @@ export function HistoryTab() {
 
       <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
         <button type="button" onClick={() => { setSelectedSetFilter('all'); setLimit(60); }} className={pill(selectedSetFilter === 'all')}>
-          全部
+          全部 ({words.length})
         </button>
-        {wordSets.map((s) => (
-          <button key={s.id} type="button" onClick={() => { setSelectedSetFilter(s.id); setLimit(60); }} className={pill(selectedSetFilter === s.id)}>
-            {s.title}
-          </button>
-        ))}
+        {wordSets
+          .filter((s) => (setCountMap.get(s.id) || 0) > 0 || selectedSetFilter === s.id)
+          .map((s) => (
+            <button key={s.id} type="button" onClick={() => { setSelectedSetFilter(s.id); setLimit(60); }} className={pill(selectedSetFilter === s.id)}>
+              {s.title} ({setCountMap.get(s.id) || 0})
+            </button>
+          ))}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
