@@ -528,13 +528,13 @@ export function HomeTab() {
                       }}
                       title={set.pinned ? '取消釘選' : '釘選置頂'}
                       aria-label={set.pinned ? '取消釘選' : '釘選置頂'}
-                      className={`p-1 sm:p-1.5 rounded-lg border transition cursor-pointer ${
+                      className={`px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-lg border text-[10px] sm:text-[11px] font-medium transition cursor-pointer ${
                         set.pinned
                           ? 'bg-white text-[#000000] border-white'
                           : 'bg-[#000000] border-white/10 hover:border-white/40 text-zinc-400 hover:text-white'
                       }`}
                     >
-                      <Pin className={`w-3.5 h-3.5 ${set.pinned ? 'fill-current' : ''}`} />
+                      {set.pinned ? '已釘' : '釘選'}
                     </button>
                     <button
                       type="button"
@@ -550,9 +550,9 @@ export function HomeTab() {
                       onPointerCancel={handleDragPointerEnd}
                       title="按住拖曳調整順序"
                       aria-label="按住拖曳調整順序"
-                      className="p-1 sm:p-1.5 rounded-lg bg-[#000000] border border-white/10 hover:border-white/40 text-zinc-400 hover:text-white transition cursor-grab active:cursor-grabbing touch-none"
+                      className="px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-lg bg-[#000000] border border-white/10 hover:border-white/40 text-[10px] sm:text-[11px] font-medium text-zinc-400 hover:text-white transition cursor-grab active:cursor-grabbing touch-none"
                     >
-                      <GripVertical className="w-3.5 h-3.5" />
+                      拖曳
                     </button>
                     <button
                       type="button"
@@ -561,13 +561,9 @@ export function HomeTab() {
                         updateWordSet(set.id, { belowDivider: !isBelow });
                       }}
                       title={isBelow ? '移至分界線之上' : '移至分界線之下'}
-                      className="p-1 sm:p-1.5 rounded-lg bg-[#000000] border border-white/10 hover:border-white/40 text-zinc-400 hover:text-white transition cursor-pointer"
+                      className="px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-lg bg-[#000000] border border-white/10 hover:border-white/40 text-[10px] sm:text-[11px] font-medium text-zinc-400 hover:text-white transition cursor-pointer"
                     >
-                      {isBelow ? (
-                        <ChevronUp className="w-3.5 h-3.5" />
-                      ) : (
-                        <ChevronDown className="w-3.5 h-3.5" />
-                      )}
+                      {isBelow ? '上移' : '下移'}
                     </button>
                   </div>
                 </div>
@@ -747,16 +743,8 @@ export function HomeTab() {
                       : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
                   }`}
                 >
-                  <div
-                    className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                      active ? 'bg-white text-[#000000]' : 'bg-white/5 text-zinc-400'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div className="flex-1 min-w-0 flex items-center justify-between gap-1.5">
+                  <div className="flex-1 min-w-0 flex items-center justify-center">
                     <span className="text-xs sm:text-sm font-bold text-white whitespace-nowrap">{label}</span>
-                    {active && <CheckCircle2 className="w-3.5 h-3.5 text-zinc-300 shrink-0" />}
                   </div>
                 </button>
               );
