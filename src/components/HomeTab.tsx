@@ -518,8 +518,11 @@ export function HomeTab() {
                           : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
                 }`}
               >
-                <div className="flex items-center justify-end sm:justify-between gap-1.5 mb-1.5 sm:mb-2">
-                  <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-white line-clamp-1 min-w-0 flex-1">
+                    {set.title}
+                  </h3>
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -528,13 +531,13 @@ export function HomeTab() {
                       }}
                       title={set.pinned ? '取消釘選' : '釘選置頂'}
                       aria-label={set.pinned ? '取消釘選' : '釘選置頂'}
-                      className={`px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-lg border text-[10px] sm:text-[11px] font-medium transition cursor-pointer ${
+                      className={`p-1 sm:p-1.5 rounded-lg border transition cursor-pointer ${
                         set.pinned
                           ? 'bg-white text-[#000000] border-white'
                           : 'bg-[#000000] border-white/10 hover:border-white/40 text-zinc-400 hover:text-white'
                       }`}
                     >
-                      {set.pinned ? '已釘' : '釘選'}
+                      <Pin className={`w-3.5 h-3.5 ${set.pinned ? 'fill-current' : ''}`} />
                     </button>
                     <button
                       type="button"
@@ -550,9 +553,9 @@ export function HomeTab() {
                       onPointerCancel={handleDragPointerEnd}
                       title="按住拖曳調整順序"
                       aria-label="按住拖曳調整順序"
-                      className="px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-lg bg-[#000000] border border-white/10 hover:border-white/40 text-[10px] sm:text-[11px] font-medium text-zinc-400 hover:text-white transition cursor-grab active:cursor-grabbing touch-none"
+                      className="p-1 sm:p-1.5 rounded-lg bg-[#000000] border border-white/10 hover:border-white/40 text-zinc-400 hover:text-white transition cursor-grab active:cursor-grabbing touch-none"
                     >
-                      拖曳
+                      <GripVertical className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
@@ -561,14 +564,17 @@ export function HomeTab() {
                         updateWordSet(set.id, { belowDivider: !isBelow });
                       }}
                       title={isBelow ? '移至分界線之上' : '移至分界線之下'}
-                      className="px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-lg bg-[#000000] border border-white/10 hover:border-white/40 text-[10px] sm:text-[11px] font-medium text-zinc-400 hover:text-white transition cursor-pointer"
+                      className="p-1 sm:p-1.5 rounded-lg bg-[#000000] border border-white/10 hover:border-white/40 text-zinc-400 hover:text-white transition cursor-pointer"
                     >
-                      {isBelow ? '上移' : '下移'}
+                      {isBelow ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
                     </button>
                   </div>
                 </div>
-                <h3 className="text-sm font-bold text-white line-clamp-1">{set.title}</h3>
-                <div className="flex items-center justify-between gap-2 mt-2 text-xs text-zinc-400">
+                <div className="flex items-center justify-between gap-2 mt-1.5 text-xs text-zinc-400">
                   <span className="truncate">
                     {totalWordCount} 個字詞
                     {childSets.length > 0 ? `・${childSets.length} 個子集` : ''}
