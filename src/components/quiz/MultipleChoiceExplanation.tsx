@@ -67,7 +67,7 @@ export function MultipleChoiceExplanation({
   return (
     <div
       onClick={onDismissFeed}
-      className={`mt-2 p-4 [@media(max-height:800px)]:p-3 rounded-xl bg-[#222225] border border-white/10 space-y-2 ${
+      className={`mt-2 p-4 [@media(max-height:800px)]:p-3 rounded-xl bg-[#000000] border border-white/10 space-y-2 ${
         isFeedMode ? 'cursor-pointer hover:border-white/25' : ''
       }`}
     >

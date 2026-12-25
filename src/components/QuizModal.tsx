@@ -391,7 +391,7 @@ export function QuizModal() {
             />
             <button
               onClick={closeQuiz}
-              className="p-2 rounded-xl bg-[#222225] hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer"
+              className="p-2 rounded-xl bg-[#000000] hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer"
               title="離開測驗"
             >
               <X className="w-5 h-5" />
@@ -399,7 +399,7 @@ export function QuizModal() {
           </div>
 
           {/* 互動短文區 */}
-          <div className="bg-[#222225] border border-white/10 rounded-2xl p-4 sm:p-6 text-[15px] sm:text-lg text-zinc-100 leading-[1.95] sm:leading-[2.1]">
+          <div className="bg-[#000000] border border-white/10 rounded-2xl p-4 sm:p-6 text-[15px] sm:text-lg text-zinc-100 leading-[1.95] sm:leading-[2.1]">
             {renderInteractivePassage()}
           </div>
 
@@ -407,8 +407,8 @@ export function QuizModal() {
           <div
             className={`${
               isSubmitted
-                ? 'bg-[#222225] border border-white/10 rounded-2xl p-4 sm:p-6'
-                : 'sticky bottom-0 z-20 -mx-3 sm:mx-0 px-3 sm:px-5 py-3 sm:py-4 bg-[#222225]/95 backdrop-blur-md border-t sm:border border-white/15 sm:rounded-2xl shadow-[0_-8px_24px_rgba(0,0,0,0.35)]'
+                ? 'bg-[#000000] border border-white/10 rounded-2xl p-4 sm:p-6'
+                : 'sticky bottom-0 z-20 -mx-3 sm:mx-0 px-3 sm:px-5 py-3 sm:py-4 bg-[#000000]/95 backdrop-blur-md border-t sm:border border-white/15 sm:rounded-2xl shadow-[0_-8px_24px_rgba(0,0,0,0.35)]'
             } space-y-2.5 sm:space-y-3`}
           >
             <div className="flex items-center justify-between gap-2">
@@ -689,7 +689,7 @@ export function QuizModal() {
           }`}
         >
           <div data-no-advance="true" className="flex items-center justify-end gap-2">
-            <div className="inline-flex items-center rounded-full border border-white/15 bg-[#222225] p-0.5 text-xs font-semibold">
+            <div className="inline-flex items-center rounded-full border border-white/15 bg-[#000000] p-0.5 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setMcViewMode('single')}
@@ -735,14 +735,14 @@ export function QuizModal() {
             </span>
             <button
               onClick={closeQuiz}
-              className="p-2 rounded-xl bg-[#222225] hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer"
+              className="p-2 rounded-xl bg-[#000000] hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
           {/* 進度條 */}
-          <div className="w-full h-2 rounded-full bg-[#222225] overflow-hidden border border-white/10">
+          <div className="w-full h-2 rounded-full bg-[#000000] overflow-hidden border border-white/10">
             <div
               className="h-full bg-white transition-all duration-300"
               style={{
@@ -788,7 +788,7 @@ export function QuizModal() {
                     return (
                       <div
                         key={q.id}
-                        className="bg-[#222225] border border-white/10 rounded-2xl p-6 space-y-4 [@media(max-height:800px)]:p-4 [@media(max-height:800px)]:space-y-2.5 transition"
+                        className="bg-[#000000] border border-white/10 rounded-2xl p-6 space-y-4 [@media(max-height:800px)]:p-4 [@media(max-height:800px)]:space-y-2.5 transition"
                       >
                         <div className="flex items-center justify-between gap-2 text-sm text-zinc-300">
                           <div className="flex items-center gap-2 min-w-0">
