@@ -122,7 +122,7 @@ function readStorage<T>(key: string, fallback: T): T {
 export function VocuProvider({ children }: { children: React.ReactNode }) {
   const [workspaceReady, setWorkspaceReady] = useState(false);
   const [quizzesReady, setQuizzesReady] = useState(false);
-  const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [activeTab, setActiveTabState] = useState<NavTab>('home');
 
   const [wordSets, setWordSets] = useState<WordSet[]>(() =>
     readStorage(STORAGE_KEYS.SETS, INITIAL_WORD_SETS)
@@ -641,15 +641,49 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, [wordSets, words, practiceLogs, settings]);
 
+  const activeTabRef = React.useRef<NavTab>(activeTab);
+  activeTabRef.current = activeTab;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!window.history.state || !window.history.state.vocu) {
+      window.history.replaceState({ vocu: true, tab: activeTabRef.current, quiz: false }, '');
+    }
+    const handlePopState = (e: PopStateEvent) => {
+      const state = e.state as { vocu?: boolean; tab?: NavTab; quiz?: boolean } | null;
+      if (!state?.quiz) {
+        setActiveQuiz(null);
+      }
+      if (state?.tab) {
+        setActiveTabState(state.tab);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const setActiveTab = useCallback((tab: NavTab) => {
+    setActiveTabState(tab);
+    if (typeof window !== 'undefined' && activeTabRef.current !== tab) {
+      window.history.pushState({ vocu: true, tab, quiz: false }, '');
+    }
+  }, []);
+
   const startQuiz = useCallback((config: ActiveQuizConfig) => {
     if (config.setId !== 'all') {
       setRecentSetId(config.setId);
     }
     setActiveQuiz(config);
+    if (typeof window !== 'undefined') {
+      window.history.pushState({ vocu: true, tab: activeTabRef.current, quiz: true }, '');
+    }
   }, []);
 
   const closeQuiz = useCallback(() => {
     setActiveQuiz(null);
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({ vocu: true, tab: activeTabRef.current, quiz: false }, '');
+    }
   }, []);
 
   const addWordSet = useCallback(
