@@ -95,6 +95,11 @@ export function sanitizeDefinition(
       '$1 '
     );
   }
+  // 截斷「中文 後接英文單字 + 詞性標記 [n.]/(v.) + 中文」的混入條目（例如：坦白 pace [n.] 步調 outdoor [adj.] 戶外的）
+  const mPos = d.match(
+    /^([\s\S]*?[\u4e00-\u9fff；，、）)])\s+[A-Za-z][A-Za-z\-']{1,}(?:\s+[A-Za-z][A-Za-z\-']{1,})?\s*[\[(](?:n|v|vt|vi|adj|adv|prep|conj|pron|interj|art|aux|num|phr|det|abbr)[a-z./\s]*[\])]\s*[\u4e00-\u9fff]/i
+  );
+  if (mPos) d = mPos[1].trim();
   // 截斷「中文 後接英文單字 再接中文」的混入條目（排除 A / B / sb / sth 等常見片語佔位符）
   const m = d.match(
     /^([\s\S]*?[\u4e00-\u9fff；，、）)])\s+(?!(?:sb|sth|adj|adv|etc|one)\b)[A-Za-z][A-Za-z\-']{2,}(?:\s+[A-Za-z][A-Za-z\-']{2,})?\s+[\u4e00-\u9fff]/i
