@@ -131,12 +131,19 @@ export function sanitizeTermAndPos(
   let term = original;
   let extractedPos = '';
 
+  const posToken =
+    '(?:n\\.|v\\.|vt\\.|vi\\.|adj\\.|adv\\.|prep\\.|conj\\.|pron\\.|phr\\.|aux\\.|interj\\.|noun|verb|adjective|adverb|preposition|conjunction|pronoun|interjection|phrase|auxiliary)';
   const posMatch = term.match(
-    /\s+(n\.|v\.|vt\.|vi\.|adj\.|adv\.|prep\.|conj\.|pron\.|phr\.|aux\.|interj\.|noun|verb|adjective|adverb|preposition|conjunction|pronoun|interjection|phrase|auxiliary)(?:\s|$)[\s\S]*$/i
+    new RegExp(`\\s+(${posToken}(?:\\s*[/,]\\s*${posToken})*)(?:\\s|$)[\\s\\S]*$`, 'i')
   );
   if (posMatch && posMatch.index !== undefined) {
-    const matched = posMatch[1].toLowerCase();
-    extractedPos = FULL_POS_MAP[matched] || matched;
+    extractedPos = posMatch[1]
+      .split(/\s*[/,]\s*/)
+      .map((part) => {
+        const key = part.toLowerCase();
+        return FULL_POS_MAP[key] || key;
+      })
+      .join('/');
     term = term.slice(0, posMatch.index).trim();
   }
 

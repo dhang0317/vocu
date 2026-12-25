@@ -21,6 +21,10 @@ export function FlashcardQuiz({
   onClose: () => void;
 }) {
   const { wordSets } = useVocu();
+  const setTitleMap = useMemo(
+    () => new Map(wordSets.map((s) => [s.id, s.title])),
+    [wordSets]
+  );
   const [shuffleSeed, setShuffleSeed] = useState(0);
 
   const deck = useMemo(() => {
@@ -376,6 +380,11 @@ export function FlashcardQuiz({
           }}
           className="flex-1 min-h-[340px] sm:min-h-[400px] border border-white/15 hover:border-white/30 rounded-3xl p-6 sm:p-10 pt-16 sm:pt-24 bg-[#000000] flex flex-col items-center justify-start text-center cursor-pointer transition select-none relative"
         >
+          {setTitleMap.get(word.setId) && (
+            <span className="absolute top-5 left-5 max-w-[calc(100%-5.5rem)] truncate px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-zinc-400">
+              {setTitleMap.get(word.setId)}
+            </span>
+          )}
           <button
             type="button"
             onClick={(e) => {
