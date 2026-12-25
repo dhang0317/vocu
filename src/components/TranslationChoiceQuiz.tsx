@@ -25,7 +25,14 @@ interface Question {
 }
 
 const LABELS = ['A', 'B', 'C', 'D'];
-const shuffle = <T,>(arr: T[]) => [...arr].sort(() => Math.random() - 0.5);
+const shuffle = <T,>(arr: T[]) => {
+  const out = [...arr];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+};
 
 function cleanZhDefinition(def: string, term: string): string {
   // 移除含英文或搭配詞的括號補充（如「（搭配：consolidate market share 鞏固市占率）」）
@@ -50,25 +57,54 @@ function buildQuestions(mode: Mode, setId: string, words: WordItem[], childIds: 
     seenTerms.add(key);
     return true;
   });
-  const text = (w: WordItem) =>
-    mode === 'zh_to_en_choice' ? w.term.trim() : cleanZhDefinition(w.definition, w.term);
+
+  // 預先計算顯示文字與分組索引，避免每題重複 filter / sort 整個單字庫（19k+ 字會卡死）
+  const textById = new Map<string, string>();
+  const bySet = new Map<string, WordItem[]>();
+  const bySetPos = new Map<string, WordItem[]>();
+  for (const w of valid) {
+    textById.set(
+      w.id,
+      mode === 'zh_to_en_choice' ? w.term.trim() : cleanZhDefinition(w.definition, w.term)
+    );
+    const sList = bySet.get(w.setId);
+    if (sList) sList.push(w);
+    else bySet.set(w.setId, [w]);
+
+    const spKey = `${w.setId}::${w.pos || ''}`;
+    const spList = bySetPos.get(spKey);
+    if (spList) spList.push(w);
+    else bySetPos.set(spKey, [w]);
+  }
+
+  const pickFrom = (
+    bucket: WordItem[] | undefined,
+    excludeId: string,
+    seen: Set<string>,
+    out: string[]
+  ) => {
+    if (!bucket || bucket.length === 0 || out.length >= 3) return;
+    const attempts = Math.min(bucket.length * 2, 24);
+    for (let i = 0; i < attempts && out.length < 3; i++) {
+      const candidate = bucket[Math.floor(Math.random() * bucket.length)];
+      if (candidate.id === excludeId) continue;
+      const t = textById.get(candidate.id);
+      if (!t || seen.has(t)) continue;
+      seen.add(t);
+      out.push(t);
+    }
+  };
 
   return shuffle(pool)
     .map((word): Question | null => {
-      const correct = text(word);
-      const others = valid.filter((w) => w.id !== word.id && text(w) !== correct);
-      const samePos = shuffle(others.filter((w) => w.setId === word.setId && w.pos === word.pos));
-      const sameSet = shuffle(others.filter((w) => w.setId === word.setId));
-      const ordered = [...samePos, ...sameSet, ...shuffle(others)];
+      const correct = textById.get(word.id) || '';
       const seen = new Set([correct]);
       const distractors: string[] = [];
-      for (const w of ordered) {
-        const t = text(w);
-        if (seen.has(t)) continue;
-        seen.add(t);
-        distractors.push(t);
-        if (distractors.length === 3) break;
-      }
+
+      pickFrom(bySetPos.get(`${word.setId}::${word.pos || ''}`), word.id, seen, distractors);
+      pickFrom(bySet.get(word.setId), word.id, seen, distractors);
+      pickFrom(valid, word.id, seen, distractors);
+
       if (distractors.length < 3) return null;
       const options = shuffle([
         { text: correct, isCorrect: true },
