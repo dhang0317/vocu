@@ -111,13 +111,16 @@ export function MultipleChoiceExplanation({
         </div>
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-3">
         {cleanedExp && (
-          <p className="text-sm sm:text-base text-zinc-200 leading-relaxed">
-            {cleanedExp}
-          </p>
+          <div className="space-y-1">
+            <div className="text-[11px] font-medium text-zinc-400">原句中譯</div>
+            <p className="text-sm sm:text-base text-zinc-200 leading-relaxed">
+              {cleanedExp.replace(/^(?:原句中譯|中譯|翻譯|例句翻譯)\s*[：:]\s*/, '')}
+            </p>
+          </div>
         )}
-        <div className="space-y-1.5 pt-1 border-t border-white/10">
+        <div className="space-y-1.5 pt-2 border-t border-white/10">
           <div className="text-[11px] font-medium text-zinc-400">選項釋義</div>
           <div className="space-y-1 text-xs sm:text-sm text-zinc-300 leading-relaxed">
             {optionGlosses.map((g) => (
@@ -139,7 +142,9 @@ export function MultipleChoiceExplanation({
                   )}
                   {g.definition && (
                     <span className={g.isCorrectOpt ? 'text-[#8CC4A7]/90 ml-1.5' : 'text-zinc-300 ml-1.5'}>
-                      {g.definition}
+                      {g.definition
+                        .replace(/\s*[,，]\s*/g, '；')
+                        .replace(/\s*\(\s*([a-z./]+)\s*\)\s*/gi, '（$1）')}
                     </span>
                   )}
                 </span>
