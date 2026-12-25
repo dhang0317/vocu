@@ -519,13 +519,6 @@ export function HomeTab() {
                 }`}
               >
                 <div className="flex items-center justify-end sm:justify-between gap-1.5 mb-1.5 sm:mb-2">
-                  <div
-                    className={`hidden items-center justify-center shrink-0 ${
-                      isSelected ? 'bg-white text-[#000000]' : 'bg-white/10 text-white'
-                    }`}
-                  >
-                    <SetIcon icon={set.icon} className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
-                  </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
