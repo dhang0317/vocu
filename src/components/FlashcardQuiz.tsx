@@ -344,7 +344,33 @@ export function FlashcardQuiz({
         <div
           role="button"
           tabIndex={0}
-          onClick={() => setFlipped((f) => !f)}
+          onTouchStart={(e) => {
+            const t = e.touches[0];
+            if (t) {
+              touchStartRef.current = { x: t.clientX, y: t.clientY };
+              didSwipeRef.current = false;
+            }
+          }}
+          onTouchEnd={(e) => {
+            const start = touchStartRef.current;
+            const t = e.changedTouches[0];
+            touchStartRef.current = null;
+            if (!start || !t) return;
+            const dx = t.clientX - start.x;
+            const dy = t.clientY - start.y;
+            if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+              didSwipeRef.current = true;
+              if (dx < 0) goNext();
+              else goPrev();
+            }
+          }}
+          onClick={() => {
+            if (didSwipeRef.current) {
+              didSwipeRef.current = false;
+              return;
+            }
+            setFlipped((f) => !f);
+          }}
           className="flex-1 min-h-[340px] sm:min-h-[400px] border border-white/15 hover:border-white/30 rounded-3xl p-6 sm:p-10 pt-16 sm:pt-24 bg-[#000000] flex flex-col items-center justify-start text-center cursor-pointer transition select-none relative"
         >
           <button
