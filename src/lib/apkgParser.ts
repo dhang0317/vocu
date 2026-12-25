@@ -33,6 +33,7 @@ function cleanAnkiBack(raw: string): string {
   s = s.replace(/(?:分布|分佈)\s*[：:][\s\S]*$/u, '');
   s = s.replace(/[【\[]\s*(?:记|記|助记|助記|例|词源|詞源|辨析|派|同|反)\s*[】\]][\s\S]*$/u, '');
   s = s.replace(/(?:→|->)\s*(?:词源|詞源)[\s\S]*$/u, '');
+  if (s.length > 300) s = s.slice(0, 300);
   return sanitizeDefinition(s, { stripExample: true });
 }
 

@@ -82,10 +82,12 @@ export function sanitizeDefinition(
       /([\u4e00-\u9fff；，、）)])\s+\d+(?:\s*[-~～]\s*\d+)?\+?(?:\s+[A-Z][\s\S]*)?$/u,
       '$1'
     );
-    const exMatch = d.match(
-      /^([\s\S]+?)\s+([A-Z][a-zA-Z0-9\s,'";:\-()]+[?.!])(?:\s+([\s\S]+))?$/
-    );
-    if (exMatch) d = exMatch[1].trim();
+    if (d.length <= 400) {
+      const exMatch = d.match(
+        /^([^\n]{1,120}?)\s+([A-Z][^\u4e00-\u9fff?.!]{3,180}[?.!])(?:\s+([\s\S]*))?$/
+      );
+      if (exMatch) d = exMatch[1].trim();
+    }
   } else {
     // 若後面跟著英文例句，只移除中間的分級標籤數字（如「850+」），保留例句供單字卡拆出
     d = d.replace(
