@@ -525,6 +525,7 @@ export async function POST(req: NextRequest) {
             return {
               id: s.id,
               title: s.title,
+              pinned: Boolean(s.pinned),
               belowDivider: Boolean(s.belowDivider),
               wordCount,
               quizCount: qs.total,
@@ -534,6 +535,8 @@ export async function POST(req: NextRequest) {
           }
           return {
             ...s,
+            pinned: Boolean(s.pinned),
+            belowDivider: Boolean(s.belowDivider),
             wordCount,
             quizCount: qs.total,
             zeroQuizWordCount,
