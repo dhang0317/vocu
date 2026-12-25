@@ -833,14 +833,14 @@ export function QuizModal() {
                       const isCorrectOpt = q.correctLabel === opt.label;
 
                       let optStyle =
-                        'bg-[#000000] border-white/10 text-zinc-100 hover:bg-[#2a2a2e]';
+                        'bg-white/[0.06] border-white/25 text-zinc-100 hover:bg-white/[0.12] hover:border-white/40';
                       if (isAnswered) {
                         if (isCorrectOpt) {
-                          optStyle = 'bg-[#5F9E7F]/18 border-transparent text-[#8CC4A7] font-semibold';
+                          optStyle = 'bg-[#5F9E7F]/20 border-[#5F9E7F]/50 text-[#8CC4A7] font-semibold';
                         } else if (isSelected && !isCorrectOpt) {
-                          optStyle = 'bg-[#C46D5E]/18 border-transparent text-[#DF9486] font-semibold';
+                          optStyle = 'bg-[#C46D5E]/20 border-[#C46D5E]/50 text-[#DF9486] font-semibold';
                         } else {
-                          optStyle = 'bg-[#000000] border-white/10 text-zinc-300';
+                          optStyle = 'bg-[#000000] border-white/10 text-zinc-400';
                         }
                       }
 
