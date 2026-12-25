@@ -22,6 +22,9 @@ interface WordBucketDoc {
   updatedAt: string;
 }
 
+// 已知雲端 bucket 內容（id -> items JSON），用來只寫入有變動的 bucket、免去每次儲存都重新讀取整個集合
+let knownBuckets: Map<string, string> | null = null;
+
 async function loadWordsFromBuckets(): Promise<WordItem[] | null> {
   try {
     const colRef = collection(
@@ -34,6 +37,9 @@ async function loadWordsFromBuckets(): Promise<WordItem[] | null> {
     if (snap.empty) return null;
     const buckets: WordBucketDoc[] = [];
     snap.forEach((d) => buckets.push(d.data() as WordBucketDoc));
+    const known = new Map<string, string>();
+    snap.forEach((d) => known.set(d.id, JSON.stringify((d.data() as WordBucketDoc).items ?? [])));
+    knownBuckets = known;
     buckets.sort((a, b) => (a.bucketIndex ?? 0) - (b.bucketIndex ?? 0));
     const words: WordItem[] = [];
     for (const b of buckets) {
@@ -53,9 +59,13 @@ async function saveWordsToBuckets(words: WordItem[]): Promise<void> {
     DEFAULT_DOC_ID,
     WORD_BUCKETS_SUBCOLLECTION
   );
-  const existingSnap = await getDocs(colRef);
   const existingIds = new Set<string>();
-  existingSnap.forEach((d) => existingIds.add(d.id));
+  if (knownBuckets) {
+    for (const id of knownBuckets.keys()) existingIds.add(id);
+  } else {
+    const existingSnap = await getDocs(colRef);
+    existingSnap.forEach((d) => existingIds.add(d.id));
+  }
 
   // Safety guard: never wipe all cloud word buckets when local state is empty
   if (words.length === 0 && existingIds.size > 0) {
@@ -66,17 +76,22 @@ async function saveWordsToBuckets(words: WordItem[]): Promise<void> {
   const nowIso = new Date().toISOString();
   const ops: Array<{ type: 'set'; id: string; data: WordBucketDoc } | { type: 'delete'; id: string }> = [];
   const newIds = new Set<string>();
+  const nextKnown = new Map<string, string>();
 
   for (let i = 0; i < words.length; i += WORD_BUCKET_SIZE) {
     const bucketIndex = Math.floor(i / WORD_BUCKET_SIZE);
     const bucketId = `bucket_${bucketIndex}`;
     newIds.add(bucketId);
+    const slice = words.slice(i, i + WORD_BUCKET_SIZE);
+    const json = JSON.stringify(slice);
+    nextKnown.set(bucketId, json);
+    if (knownBuckets && knownBuckets.get(bucketId) === json) continue; // 沒變動，不重寫
     ops.push({
       type: 'set',
       id: bucketId,
       data: {
         bucketIndex,
-        items: JSON.parse(JSON.stringify(words.slice(i, i + WORD_BUCKET_SIZE))),
+        items: JSON.parse(json),
         updatedAt: nowIso,
       },
     });
@@ -99,8 +114,14 @@ async function saveWordsToBuckets(words: WordItem[]): Promise<void> {
         batch.delete(ref);
       }
     }
-    await batch.commit();
+    try {
+      await batch.commit();
+    } catch (err) {
+      knownBuckets = null; // 狀態不確定，下次儲存重新讀取
+      throw err;
+    }
   }
+  knownBuckets = nextKnown;
 }
 
 export async function loadWorkspaceFromFirestore(): Promise<VocuWorkspaceDoc | null> {
