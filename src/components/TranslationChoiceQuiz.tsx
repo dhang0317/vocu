@@ -58,15 +58,19 @@ function buildQuestions(mode: Mode, setId: string, words: WordItem[], childIds: 
     return true;
   });
 
-  // 預先計算顯示文字與分組索引，避免每題重複 filter / sort 整個單字庫（19k+ 字會卡死）
+  // 延遲計算顯示文字（只對實際被抽到的單字跑正則），避免每次開測驗掃描全部 19k+ 字
   const textById = new Map<string, string>();
+  const getText = (w: WordItem) => {
+    const cached = textById.get(w.id);
+    if (cached !== undefined) return cached;
+    const val =
+      mode === 'zh_to_en_choice' ? w.term.trim() : cleanZhDefinition(w.definition, w.term);
+    textById.set(w.id, val);
+    return val;
+  };
   const bySet = new Map<string, WordItem[]>();
   const bySetPos = new Map<string, WordItem[]>();
   for (const w of valid) {
-    textById.set(
-      w.id,
-      mode === 'zh_to_en_choice' ? w.term.trim() : cleanZhDefinition(w.definition, w.term)
-    );
     const sList = bySet.get(w.setId);
     if (sList) sList.push(w);
     else bySet.set(w.setId, [w]);
@@ -88,7 +92,7 @@ function buildQuestions(mode: Mode, setId: string, words: WordItem[], childIds: 
     for (let i = 0; i < attempts && out.length < 3; i++) {
       const candidate = bucket[Math.floor(Math.random() * bucket.length)];
       if (candidate.id === excludeId) continue;
-      const t = textById.get(candidate.id);
+      const t = getText(candidate);
       if (!t || seen.has(t)) continue;
       seen.add(t);
       out.push(t);
@@ -97,7 +101,7 @@ function buildQuestions(mode: Mode, setId: string, words: WordItem[], childIds: 
 
   return shuffle(pool)
     .map((word): Question | null => {
-      const correct = textById.get(word.id) || '';
+      const correct = getText(word);
       const seen = new Set([correct]);
       const distractors: string[] = [];
 

@@ -108,7 +108,14 @@ export function QuizModal() {
 
   // 組題：根據 activeQuiz 與 sessionSeed 執行「防重複 + 弱點加權」演算法
   const sessionData = useMemo(() => {
-    if (!activeQuiz) return null;
+    if (
+      !activeQuiz ||
+      activeQuiz.questionType === 'zh_to_en_choice' ||
+      activeQuiz.questionType === 'en_to_zh_choice' ||
+      activeQuiz.questionType === 'flashcard'
+    ) {
+      return null;
+    }
     // Reference sessionSeed so clicking "根據最新記錄重新組題" re-runs the engine with updated PracticeLog
     void sessionSeed;
     const scopeIds = new Set<string>([activeQuiz.setId]);
@@ -162,7 +169,7 @@ export function QuizModal() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeQuiz, sessionSeed]);
 
-  if (!activeQuiz || !sessionData) return null;
+  if (!activeQuiz) return null;
 
   if (
     activeQuiz.questionType === 'zh_to_en_choice' ||
@@ -191,6 +198,8 @@ export function QuizModal() {
       />
     );
   }
+
+  if (!sessionData) return null;
 
   const currentSet = wordSets.find((s) => s.id === activeQuiz.setId);
 
