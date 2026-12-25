@@ -1,4 +1,4 @@
-import { sanitizeDefinition } from './textUtils';
+import { normalizeVocabEntry } from './textUtils';
 
 export interface ParsedVocabEntry {
   term: string;
@@ -228,36 +228,33 @@ export function parseVocabText(rawText: string): ParsedVocabEntry[] {
     pos = pos.replace(/^["']|["']$/g, '').trim();
     definition = definition.replace(/^["']|["']$/g, '').trim();
 
+    const pushNormalized = (t: string, p: string, d: string) => {
+      const normalized = normalizeVocabEntry({ term: t, pos: p, definition: d });
+      if (!normalized) return;
+      const key = normalized.term.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        entries.push(normalized);
+      }
+    };
+
     if (term && definition && /[a-zA-Z]/.test(term)) {
-      // Split concatenated multi-entry lines (e.g. "累積 的 defective 有 瑕疵 的 desirable 令人滿意的")
+      // Split concatenated multi-entry lines while ignoring A / B / sb / sth placeholders
       const segments = definition.split(
-        /(?<=[\u4e00-\u9fff；，、）)])\s+(?=[A-Za-z][A-Za-z\-']*(?:\s+[A-Za-z][A-Za-z\-']*)?\s+[\u4e00-\u9fff])/
+        /(?<=[\u4e00-\u9fff；，、）)])\s+(?=(?!(?:sb|sth|adj|adv|etc|one)\b)[A-Za-z][A-Za-z\-']{2,}(?:\s+[A-Za-z][A-Za-z\-']{2,})?\s+[\u4e00-\u9fff])/i
       );
       if (segments.length > 1) {
-        const firstDef = sanitizeDefinition(segments[0]);
-        if (firstDef && !seen.has(term.toLowerCase())) {
-          seen.add(term.toLowerCase());
-          entries.push({ term, pos, definition: firstDef });
-        }
+        pushNormalized(term, pos, segments[0]);
         for (let s = 1; s < segments.length; s++) {
           const seg = segments[s].trim();
           const cjkPos = seg.search(/[\u4e00-\u9fff]/);
           if (cjkPos > 0) {
             const segTerm = seg.slice(0, cjkPos).replace(/[\s:\-—=–/]+$/, '').trim();
-            const segDef = sanitizeDefinition(seg.slice(cjkPos));
-            if (segTerm && segDef && /[a-zA-Z]/.test(segTerm) && !seen.has(segTerm.toLowerCase())) {
-              seen.add(segTerm.toLowerCase());
-              entries.push({ term: segTerm, pos: '', definition: segDef });
-            }
+            pushNormalized(segTerm, '', seg.slice(cjkPos));
           }
         }
       } else {
-        const cleanDef = sanitizeDefinition(definition);
-        const key = term.toLowerCase();
-        if (cleanDef && !seen.has(key)) {
-          seen.add(key);
-          entries.push({ term, pos, definition: cleanDef });
-        }
+        pushNormalized(term, pos, definition);
       }
     }
   }

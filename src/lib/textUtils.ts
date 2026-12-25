@@ -149,3 +149,67 @@ export function sanitizeTermAndPos(
   return { term, pos };
 }
 
+/**
+ * 統一的單字條目正規化管線（供手動匯入、PDF、APKG、CSV/JSON 與顯示層共用）：
+ * 1. 移除 HTML、音標、音效標記、Anki 雜訊段落與開頭編號
+ * 2. 抽取縮寫或全拼詞性（如 verb → v.）並校正預設詞性
+ * 3. 清理釋義中的分級標籤（500 / 850+）、混入的其他單字條目與多餘 CJK 空白
+ */
+export function normalizeVocabEntry(input: {
+  term: string;
+  pos?: string;
+  definition: string;
+}): { term: string; pos: string; definition: string } | null {
+  const stripBasicNoise = (raw: string) =>
+    (raw || '')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<\/(?:div|p|li|tr)>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, "'")
+      .replace(/\[sound:[^\]]+\]/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  let rawTerm = stripBasicNoise(input.term)
+    .replace(/^(?:\(\d+\)|\d+[\.\):、]|[•●▪▸\-*])\s+/, '')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\/[^/]*\//g, ' ')
+    .replace(/[（(][^）)]*(?:研四六|托雅|高研|四六|TOEIC|\d+\/\d+)[^）)]*[）)]/gi, ' ')
+    .replace(/^["']|["']$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  let rawDef = stripBasicNoise(input.definition)
+    .replace(/(?:分布|分佈)\s*[：:][\s\S]*$/u, '')
+    .replace(/[【\[]\s*(?:记|記|助记|助記|例|词源|詞源|辨析|派|同|反)\s*[】\]][\s\S]*$/u, '')
+    .replace(/(?:→|->)\s*(?:词源|詞源)[\s\S]*$/u, '')
+    .replace(/^["']|["']$/g, '')
+    .trim();
+
+  const { term, pos: cleanedPos } = sanitizeTermAndPos(rawTerm, input.pos);
+  if (!term || !/[a-zA-Z]/.test(term)) return null;
+
+  let pos = cleanedPos;
+  let definition = sanitizeDefinition(rawDef, { stripExample: true });
+
+  // 若釋義開頭帶有詞性縮寫（如 "adj. 一絲不苟的"），拆出來補進 pos
+  const leadPos = definition.match(
+    /^(n\.|v\.|vt\.|vi\.|adj\.|adv\.|prep\.|conj\.|pron\.|phr\.|aux\.|interj\.)\s+([\s\S]+)$/i
+  );
+  if (leadPos) {
+    if (!pos || pos.toLowerCase() === 'n.') pos = leadPos[1].toLowerCase();
+    definition = leadPos[2].trim();
+  }
+
+  if (!definition) return null;
+  return { term, pos: pos || 'n.', definition };
+}
+
+
