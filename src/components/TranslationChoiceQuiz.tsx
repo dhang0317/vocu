@@ -3,6 +3,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { QuestionType, WordItem } from '@/types/vocu';
+import { ReportIssueButton } from './quiz/ReportIssueButton';
+import { useVocu } from '@/context/VocuContext';
 import { WrongItemsModal, WrongReviewItem } from './quiz/WrongItemsModal';
 
 type Mode = 'zh_to_en_choice' | 'en_to_zh_choice';
@@ -38,9 +40,9 @@ function cleanZhDefinition(def: string, term: string): string {
   return cleaned || def.trim();
 }
 
-function buildQuestions(mode: Mode, setId: string, words: WordItem[]): Question[] {
+function buildQuestions(mode: Mode, setId: string, words: WordItem[], childIds: Set<string> = new Set()): Question[] {
   const valid = words.filter((w) => w.term?.trim() && w.definition?.trim());
-  const rawPool = setId === 'all' ? valid : valid.filter((w) => w.setId === setId);
+  const rawPool = setId === 'all' ? valid : valid.filter((w) => w.setId === setId || childIds.has(w.setId));
   const seenTerms = new Set<string>();
   const pool = rawPool.filter((w) => {
     const key = w.term.trim().toLowerCase();
@@ -98,10 +100,11 @@ export function TranslationChoiceQuiz({
   onClose: () => void;
   onRecord: (entries: Entry[]) => void;
 }) {
+  const { wordSets } = useVocu();
   const [round, setRound] = useState(1);
   // 每輪開始時重新洗牌組題，避免作答中因單字權重更新造成題目跳動
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const questions = useMemo(() => buildQuestions(mode, setId, words), [mode, setId, round]);
+  const questions = useMemo(() => buildQuestions(mode, setId, words, new Set(wordSets.filter((x) => x.parentId === setId).map((x) => x.id))), [mode, setId, round]);
   const [index, setIndex] = useState(0);
   const [chosen, setChosen] = useState<Record<number, string>>({});
   const [totalCorrect, setTotalCorrect] = useState(0);
@@ -202,6 +205,15 @@ export function TranslationChoiceQuiz({
     >
       <div className="w-full max-w-[760px] mx-auto space-y-4">
         <div className="flex items-center justify-end gap-2">
+          {q && (
+            <ReportIssueButton
+              id={`${mode}-${q.word.id}`}
+              setId={q.word.setId}
+              type={mode}
+              targetTerm={q.word.term}
+              sentence={q.word.definition}
+            />
+          )}
           <button
             type="button"
             onClick={(e) => {

@@ -25,6 +25,7 @@ import { WeightStatusBadge } from './SetIcon';
 import { TranslationChoiceQuiz } from './TranslationChoiceQuiz';
 import { FlashcardQuiz } from './FlashcardQuiz';
 import { MultipleChoiceExplanation } from './quiz/MultipleChoiceExplanation';
+import { ReportIssueButton } from './quiz/ReportIssueButton';
 import { WordBankUnavailable } from './quiz/WordBankUnavailable';
 import { WrongItemsModal, WrongReviewItem } from './quiz/WrongItemsModal';
 
@@ -110,10 +111,13 @@ export function QuizModal() {
     if (!activeQuiz) return null;
     // Reference sessionSeed so clicking "根據最新記錄重新組題" re-runs the engine with updated PracticeLog
     void sessionSeed;
+    const scopeIds = new Set<string>([activeQuiz.setId]);
+    for (const ws of wordSets) if (ws.parentId === activeQuiz.setId) scopeIds.add(ws.id);
 
     if (activeQuiz.questionType === 'word_bank_cloze') {
       const wbSession = buildWordBankQuizSession({
         setId: activeQuiz.setId,
+        setIds: scopeIds,
         words,
         logs: practiceLogs,
         quizBank,
@@ -126,6 +130,7 @@ export function QuizModal() {
     } else if (activeQuiz.questionType === 'multiple_choice_cloze') {
       const mcSession = buildMultipleChoiceQuizSession({
         setId: activeQuiz.setId,
+        setIds: scopeIds,
         words,
         logs: practiceLogs,
         quizBank,
@@ -140,6 +145,7 @@ export function QuizModal() {
     } else {
       const lhSession = buildLetterHintQuizSession({
         setId: activeQuiz.setId,
+        setIds: scopeIds,
         words,
         logs: practiceLogs,
         quizBank,
@@ -376,7 +382,13 @@ export function QuizModal() {
       <div className="fixed inset-0 z-50 bg-[#000000] overflow-y-auto">
         <div className="max-w-[850px] mx-auto px-3 sm:px-4 py-4 sm:py-8 space-y-4 sm:space-y-6">
           {/* Top Bar */}
-          <div className="flex items-center justify-end">
+          <div className="flex items-center justify-end gap-2">
+            <ReportIssueButton
+              id={quiz.questionHash || quiz.id}
+              setId={quiz.setId}
+              type="word_bank_cloze"
+              sentence={quiz.passage}
+            />
             <button
               onClick={closeQuiz}
               className="p-2 rounded-xl bg-[#222225] hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer"
@@ -1014,7 +1026,7 @@ export function QuizModal() {
 
   if (questions.length === 0) {
     const setQuizzes = quizBank.filter(
-      (q) => activeQuiz.setId === 'all' || q.setId === activeQuiz.setId
+      (q) => activeQuiz.setId === 'all' || q.setId === activeQuiz.setId || wordSets.some((ws) => ws.id === q.setId && ws.parentId === activeQuiz.setId)
     );
     const mcCount = setQuizzes.filter((q) => q.type === 'multiple_choice_cloze').length;
     const wbCount = setQuizzes.filter((q) => q.type === 'word_bank_cloze').length;
@@ -1166,9 +1178,18 @@ export function QuizModal() {
                       </span>
                     )}
                   </div>
-                  <span className="text-xs sm:text-sm px-2.5 py-0.5 rounded-md bg-white/5 text-zinc-400 shrink-0">
-                    {q.pos} {isMultiWord ? '多字片語' : '單字'}
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <ReportIssueButton
+                      id={q.questionHash || q.id}
+                      setId={q.setId}
+                      type="letter_hint_cloze"
+                      targetTerm={q.targetTerm}
+                      sentence={q.sentence}
+                    />
+                    <span className="text-xs sm:text-sm px-2.5 py-0.5 rounded-md bg-white/5 text-zinc-400">
+                      {q.pos} {isMultiWord ? '多字片語' : '單字'}
+                    </span>
+                  </div>
                 </div>
 
                 <p className="text-xl sm:text-2xl [@media(max-height:800px)]:text-lg [@media(max-height:800px)]:leading-snug text-zinc-100 leading-relaxed">

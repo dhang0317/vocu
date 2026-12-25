@@ -18,6 +18,11 @@ export interface WordPriorityAnalysis {
   reasonText: string;
 }
 
+function inScope(p: { setId: string; setIds?: Set<string> }, id: string): boolean {
+  if (p.setId === 'all') return true;
+  return p.setIds ? p.setIds.has(id) : id === p.setId;
+}
+
 export function analyzeWordPriority(
   word: WordItem,
   _logs?: PracticeLog[],
@@ -81,6 +86,7 @@ function isCleanSingleSentence(s: string | undefined): boolean {
  */
 export function buildLetterHintQuizSession(params: {
   setId: string;
+  setIds?: Set<string>;
   words: WordItem[];
   logs: PracticeLog[];
   quizBank: QuizItem[];
@@ -104,7 +110,7 @@ export function buildLetterHintQuizSession(params: {
       .map(([hash]) => hash)
   );
 
-  const setWords = setId === 'all' ? words : words.filter((w) => w.setId === setId);
+  const setWords = setId === 'all' ? words : words.filter((w) => inScope(params, w.setId));
   const setWordIds = new Set(setWords.map((w) => w.id));
   const setWordTerms = new Set(setWords.map((w) => String(w.term || '').trim().toLowerCase()));
 
@@ -119,7 +125,7 @@ export function buildLetterHintQuizSession(params: {
   const candidates = quizBank.filter(
     (q): q is LetterHintClozeQuiz =>
       q.type === 'letter_hint_cloze' &&
-      (setId === 'all' || q.setId === setId) &&
+      inScope(params, q.setId) &&
       !retiredHashes.has(q.questionHash) &&
       isCleanSingleSentence(q.sentence) &&
       matchesComplexity(q, complexity) &&
@@ -145,6 +151,7 @@ export function buildLetterHintQuizSession(params: {
  */
 export function buildWordBankQuizSession(params: {
   setId: string;
+  setIds?: Set<string>;
   words: WordItem[];
   logs: PracticeLog[];
   quizBank: QuizItem[];
@@ -169,7 +176,7 @@ export function buildWordBankQuizSession(params: {
   const availablePassages = quizBank.filter(
     (q): q is WordBankClozeQuiz =>
       q.type === 'word_bank_cloze' &&
-      (setId === 'all' || q.setId === setId) &&
+      inScope(params, q.setId) &&
       !answeredHashes.has(q.questionHash)
   );
 
@@ -232,6 +239,7 @@ export function buildWordBankQuizSession(params: {
  */
 export function buildMultipleChoiceQuizSession(params: {
   setId: string;
+  setIds?: Set<string>;
   words: WordItem[];
   logs: PracticeLog[];
   quizBank: QuizItem[];
@@ -255,7 +263,7 @@ export function buildMultipleChoiceQuizSession(params: {
       .map(([hash]) => hash)
   );
 
-  const setWords = setId === 'all' ? words : words.filter((w) => w.setId === setId);
+  const setWords = setId === 'all' ? words : words.filter((w) => inScope(params, w.setId));
   const wordById = new Map(words.map((w) => [w.id, w]));
   const wordByTerm = new Map(words.map((w) => [String(w.term || '').trim().toLowerCase(), w]));
   const LABELS: Array<'A' | 'B' | 'C' | 'D'> = ['A', 'B', 'C', 'D'];
@@ -441,7 +449,7 @@ export function buildMultipleChoiceQuizSession(params: {
     (q): q is MultipleChoiceClozeQuiz =>
       q.type === 'multiple_choice_cloze' &&
       Boolean(q.targetTerm && String(q.targetTerm).trim()) &&
-      (setId === 'all' || q.setId === setId) &&
+      inScope(params, q.setId) &&
       !retiredHashes.has(q.questionHash) &&
       isCleanSingleSentence(q.sentence) &&
       matchesComplexity(q, complexity)

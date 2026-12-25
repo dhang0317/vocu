@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X, Shuffle, Volume2, Play, Pause } from 'lucide-react';
 import { QuizItem, WordItem } from '@/types/vocu';
 import { cleanSentenceTranslation } from '@/lib/textUtils';
+import { ReportIssueButton } from './quiz/ReportIssueButton';
 import { useVocu } from '@/context/VocuContext';
 
 const shuffle = <T,>(arr: T[]) => [...arr].sort(() => Math.random() - 0.5);
@@ -385,6 +386,15 @@ export function FlashcardQuiz({
               {setTitleMap.get(word.setId)}
             </span>
           )}
+          <div className="absolute bottom-4 right-4" onClick={(e) => e.stopPropagation()}>
+            <ReportIssueButton
+              id={`flashcard-${word.id}`}
+              setId={word.setId}
+              type="flashcard"
+              targetTerm={word.term}
+              sentence={word.definition}
+            />
+          </div>
           <button
             type="button"
             onClick={(e) => {
