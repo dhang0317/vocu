@@ -262,10 +262,11 @@ export async function POST(req: NextRequest) {
 
     if (method === 'tools/call') {
       const rawToolName = params?.name;
-      const rawArgs = (params?.arguments || {}) as Record<string, unknown>;
-      const args =
+      const rawArgs = params?.arguments || {};
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const args: any =
         rawToolName === 'vocu' && rawArgs.params && typeof rawArgs.params === 'object'
-          ? { ...rawArgs, ...(rawArgs.params as Record<string, unknown>) }
+          ? { ...rawArgs, ...rawArgs.params }
           : rawArgs;
 
       // 支援萬能工具 vocu、5 個分組工具與 22 個舊工具名稱
