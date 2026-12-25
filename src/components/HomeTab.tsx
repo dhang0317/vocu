@@ -32,6 +32,7 @@ export function HomeTab() {
   const {
     wordSets,
     words,
+    quizBank,
     practiceLogs,
     settings,
     updateSettings,

@@ -206,7 +206,7 @@ export function QuizModal() {
   // 題型一：文意選填 (Word Bank Cloze) 互動與交卷邏輯
   // ==========================================================
   if (sessionData.type === 'word_bank_cloze') {
-    const { quiz, unavailableReason, selectionSummary } = sessionData;
+    const { quiz, selectionSummary } = sessionData;
 
     if (!quiz) {
       return null;
