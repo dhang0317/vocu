@@ -27,6 +27,7 @@ import { SetIcon } from './SetIcon';
 import { analyzeWordPriority } from '@/lib/quizEngine';
 import { buildTermSet, validateQuizAgainstTerms } from '@/lib/quizValidation';
 import { parseVocabText, extractTextFromPdfFile } from '@/lib/vocabFileParser';
+import { extractTextFromApkgFile } from '@/lib/apkgParser';
 
 export function HomeTab() {
   const {
@@ -141,8 +142,13 @@ export function HomeTab() {
 
       for (const file of files) {
         const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
+        const isApkg = file.name.toLowerCase().endsWith('.apkg');
         const isJson = file.name.toLowerCase().endsWith('.json') || file.type === 'application/json';
-        const extractedText = isPdf ? await extractTextFromPdfFile(file) : await file.text();
+        const extractedText = isApkg
+          ? await extractTextFromApkgFile(file)
+          : isPdf
+            ? await extractTextFromPdfFile(file)
+            : await file.text();
 
         if (
           importMode !== 'words' &&
@@ -879,7 +885,7 @@ export function HomeTab() {
                   multiple
                   accept={
                     importMode === 'words'
-                      ? '.pdf,.txt,.csv,.tsv,.md,.json,application/pdf,text/plain,text/csv,application/json'
+                      ? '.apkg,.pdf,.txt,.csv,.tsv,.md,.json,application/pdf,text/plain,text/csv,application/json'
                       : '.json,application/json'
                   }
                   onChange={handleHomeFileUpload}
