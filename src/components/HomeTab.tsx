@@ -877,17 +877,13 @@ export function HomeTab() {
                 <Upload className="w-3.5 h-3.5" />
                 <span>
                   {importMode === 'words'
-                    ? '選擇檔案（PDF / TXT / CSV / JSON）'
+                    ? '選擇檔案（APKG / PDF / TXT / CSV / JSON）'
                     : '選擇檔案（可多選 JSON）'}
                 </span>
                 <input
                   type="file"
                   multiple
-                  accept={
-                    importMode === 'words'
-                      ? '.apkg,.pdf,.txt,.csv,.tsv,.md,.json,application/pdf,text/plain,text/csv,application/json'
-                      : '.json,application/json'
-                  }
+                  accept={importMode === 'words' ? undefined : '.json,application/json'}
                   onChange={handleHomeFileUpload}
                   className="hidden"
                 />
