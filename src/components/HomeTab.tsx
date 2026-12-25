@@ -23,7 +23,6 @@ import {
 } from 'lucide-react';
 import { useVocu } from '@/context/VocuContext';
 import { QuestionType } from '@/types/vocu';
-import { SetIcon } from './SetIcon';
 import { analyzeWordPriority } from '@/lib/quizEngine';
 import { buildTermSet, validateQuizAgainstTerms } from '@/lib/quizValidation';
 import { parseVocabText, extractTextFromPdfFile } from '@/lib/vocabFileParser';
@@ -332,6 +331,25 @@ export function HomeTab() {
     return wordSets.find((s) => s.id === recentSetId) || null;
   }, [wordSets, recentSetId]);
 
+  const wordCountBySetId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const w of words) {
+      map.set(w.setId, (map.get(w.setId) || 0) + 1);
+    }
+    return map;
+  }, [words]);
+
+  const childSetsByParent = useMemo(() => {
+    const map = new Map<string, (typeof wordSets)[number][]>();
+    for (const s of wordSets) {
+      if (!s.parentId) continue;
+      const list = map.get(s.parentId);
+      if (list) list.push(s);
+      else map.set(s.parentId, [s]);
+    }
+    return map;
+  }, [wordSets]);
+
   // 統計選中單字集各權重狀態的單字數量
   const currentSetStats = useMemo(() => {
     if (!currentSet) {
@@ -471,13 +489,11 @@ export function HomeTab() {
             const isSelected = currentSet?.id === set.id;
             const isDragging = draggingSetId === set.id;
             const isDragOver = dragOverTarget?.id === set.id;
-            const setWords = words.filter((w) => w.setId === set.id);
-            const childSets = wordSets.filter((c) => c.parentId === set.id);
-            const childIdSet = new Set(childSets.map((c) => c.id));
-            const totalWordCount =
-              childSets.length > 0
-                ? words.filter((w) => w.setId === set.id || childIdSet.has(w.setId)).length
-                : setWords.length;
+            const childSets = childSetsByParent.get(set.id) || [];
+            let totalWordCount = wordCountBySetId.get(set.id) || 0;
+            for (const c of childSets) {
+              totalWordCount += wordCountBySetId.get(c.id) || 0;
+            }
             const hasSelectedChild = childSets.some((c) => c.id === currentSet?.id);
             const isExpanded = isSelected || hasSelectedChild;
 
@@ -579,7 +595,7 @@ export function HomeTab() {
                       <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-0.5">
                         {childSets.map((child) => {
                           const childSelected = currentSet?.id === child.id;
-                          const childCount = words.filter((w) => w.setId === child.id).length;
+                          const childCount = wordCountBySetId.get(child.id) || 0;
                           return (
                             <button
                               key={child.id}
