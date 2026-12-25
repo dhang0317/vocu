@@ -162,7 +162,20 @@ export async function extractTextFromApkgFile(
       if (parts.length < 2) continue;
 
       const rawFront = cleanAnkiFront(parts[0]);
-      const rawBack = cleanAnkiBack(parts[1]);
+      // 部分 Anki 牌組的 parts[1] 可能是音標／標籤，自動往後找真正含中文釋義的欄位
+      let rawBack = '';
+      for (let i = 1; i < parts.length; i++) {
+        const plain = stripHtml(parts[i]);
+        if (!plain) continue;
+        // 略過純標籤／音標欄（如 "outstanding [aʊt'stændɪŋ] (高研四六托 4000/2714 -K3)"）
+        const withoutTags = plain
+          .replace(/\[[^\]]*\]/g, ' ')
+          .replace(/[（(][^）)]*(?:研四六|托雅|高研|四六|\d+\/\d+)[^）)]*[）)]/g, ' ')
+          .trim();
+        if (!/[\u4e00-\u9fff]/.test(withoutTags)) continue;
+        rawBack = cleanAnkiBack(parts[i]);
+        if (rawBack && /[\u4e00-\u9fff]/.test(rawBack)) break;
+      }
       if (!rawFront || !rawBack) continue;
 
       const { term, pos } = sanitizeTermAndPos(rawFront, '');
