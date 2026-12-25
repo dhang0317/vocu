@@ -104,3 +104,46 @@ export function sanitizeDefinition(
   d = d.replace(/([\u4e00-\u9fff；，、（）])\s+(?=[\u4e00-\u9fff；，、（）])/g, '$1');
   return d.trim();
 }
+
+const FULL_POS_MAP: Record<string, string> = {
+  noun: 'n.',
+  verb: 'v.',
+  adjective: 'adj.',
+  adverb: 'adv.',
+  preposition: 'prep.',
+  conjunction: 'conj.',
+  pronoun: 'pron.',
+  interjection: 'interj.',
+  phrase: 'phr.',
+  auxiliary: 'aux.',
+};
+
+/** 清理單字標題中混入的詞性（縮寫如 n./v. 或全拼如 noun/verb）與後方中文，並修正預設詞性 */
+export function sanitizeTermAndPos(
+  rawTerm: string,
+  rawPos?: string
+): { term: string; pos: string } {
+  const original = (rawTerm || '').trim();
+  let term = original;
+  let extractedPos = '';
+
+  const posMatch = term.match(
+    /\s+(n\.|v\.|vt\.|vi\.|adj\.|adv\.|prep\.|conj\.|pron\.|phr\.|aux\.|interj\.|noun|verb|adjective|adverb|preposition|conjunction|pronoun|interjection|phrase|auxiliary)(?:\s|$)[\s\S]*$/i
+  );
+  if (posMatch && posMatch.index !== undefined) {
+    const matched = posMatch[1].toLowerCase();
+    extractedPos = FULL_POS_MAP[matched] || matched;
+    term = term.slice(0, posMatch.index).trim();
+  }
+
+  term = term.replace(/\s+[\u4e00-\u9fff][\s\S]*$/, '').trim() || original;
+
+  const existingPos = (rawPos || '').trim();
+  const pos =
+    extractedPos && (!existingPos || existingPos.toLowerCase() === 'n.')
+      ? extractedPos
+      : existingPos;
+
+  return { term, pos };
+}
+

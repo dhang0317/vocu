@@ -1,5 +1,5 @@
 'use client';
-import { sanitizeDefinition } from '@/lib/textUtils';
+import { sanitizeDefinition, sanitizeTermAndPos } from '@/lib/textUtils';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X, Shuffle, Volume2, Play, Pause } from 'lucide-react';
@@ -360,12 +360,10 @@ export function FlashcardQuiz({
           </button>
 
           {(() => {
-            const rawTerm = (word.term || '').trim();
-            // 若舊資料的 term 混入詞性或中文（如「contrast n. 對比 In contrast」），自動擷取前面純英文單字
-            const cleanTerm = rawTerm
-              .replace(/\s+(?:n\.|v\.|vt\.|vi\.|adj\.|adv\.|prep\.|conj\.|pron\.|phr\.|aux\.|interj\.)(?:\s|$)[\s\S]*$/i, '')
-              .replace(/\s+[\u4e00-\u9fff][\s\S]*$/, '')
-              .trim() || rawTerm;
+            const { term: cleanTerm, pos: displayPos } = sanitizeTermAndPos(
+              word.term || '',
+              word.pos
+            );
 
             const rawDef = sanitizeDefinition(word.definition || '');
             // 若釋義內嵌英文例句（如「不貴的 The hotel is clean... 這家飯店...」），自動拆出純釋義與例句
@@ -433,8 +431,8 @@ export function FlashcardQuiz({
                       {cleanTerm}
                     </div>
                   )}
-                  {word.pos && (
-                    <div className="text-base sm:text-lg text-zinc-400">{word.pos}</div>
+                  {displayPos && (
+                    <div className="text-base sm:text-lg text-zinc-400">{displayPos}</div>
                   )}
                 </div>
 
