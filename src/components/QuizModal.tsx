@@ -679,7 +679,7 @@ export function QuizModal() {
           if ((e.target as HTMLElement)?.closest('[data-no-advance="true"]')) return;
           setMcCurrentIndex(Math.min(questions.length - 1, mcCurrentIndex + 1));
         }}
-        className={`fixed inset-0 z-50 bg-[#000000] overflow-y-auto pt-3 sm:pt-5 px-4 pb-10 ${
+        className={`fixed inset-0 z-50 bg-[#000000] overflow-y-auto pt-3 sm:pt-5 px-4 pb-28 ${
           mcViewMode === 'single' && isCurrentMcAnswered && hasNextMcQuestion ? 'cursor-pointer' : ''
         }`}
       >
@@ -930,7 +930,8 @@ export function QuizModal() {
 
                 {/* 單題模式底部導覽：上一題 / 下一題（固定於畫面底部，長題目也看得到） */}
                 {mcViewMode === 'single' && (mcCurrentIndex > 0 || (isAllVisibleAnswered && !isLastQuestion)) && (
-                  <div className="sticky bottom-0 z-20 -mx-4 -mb-10 px-4 pt-3 pb-12 bg-[#000000] border-t border-white/10 flex items-center gap-3">
+                  <div className="fixed bottom-0 inset-x-0 z-30 bg-[#000000] border-t border-white/10 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                    <div className="max-w-[760px] mx-auto flex items-center gap-3">
                     {mcCurrentIndex > 0 && (
                       <button
                         type="button"
@@ -952,6 +953,7 @@ export function QuizModal() {
                         下一題（{mcCurrentIndex + 2} / {questions.length}）→
                       </button>
                     )}
+                    </div>
                   </div>
                 )}
 
