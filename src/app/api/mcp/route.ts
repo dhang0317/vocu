@@ -209,125 +209,48 @@ export async function POST(req: NextRequest) {
           result: {
             tools: [
               {
-                name: 'manage_word_sets',
+                name: 'vocu',
                 description:
-                  '管理 Vocu 單字集。action: list（列出單字集與統計）、create（新增）、update（更新名稱／分界線）、delete（刪除）、merge（合併）、diff（比對差異）。',
+                  'Vocu 萬能工具：透過 action 執行所有單字集、單字、學習狀態、題庫與稽核操作。所有額外參數可直接放在頂層或 params 物件內。',
                 inputSchema: {
                   type: 'object',
                   properties: {
                     action: {
                       type: 'string',
-                      enum: ['list', 'create', 'update', 'delete', 'merge', 'diff'],
-                      description: '操作類型',
+                      enum: [
+                        'get_word_sets',
+                        'create_word_set',
+                        'update_word_set',
+                        'delete_word_set',
+                        'merge_word_sets',
+                        'diff_word_sets',
+                        'find_word',
+                        'add_words',
+                        'update_words',
+                        'delete_words',
+                        'get_weak_words',
+                        'get_used_words',
+                        'check_question_hash',
+                        'get_quiz_items',
+                        'get_archived_quizzes',
+                        'push_quiz_items',
+                        'update_quiz_items',
+                        'move_quiz_items',
+                        'delete_quiz_items',
+                        'audit_quiz_quality',
+                        'audit_quiz_set_assignments',
+                        'migrate_quizzes_to_buckets',
+                      ],
+                      description: '要執行的操作名稱',
                     },
-                    setId: { type: 'string', description: '目標單字集 ID 或名稱' },
-                    title: { type: 'string', description: 'create/update：單字集名稱' },
-                    description: { type: 'string', description: 'create/update：說明' },
-                    belowDivider: { type: 'boolean', description: '是否位於分界線下' },
-                    excludeBelowDivider: { type: 'boolean', description: 'list：是否排除分界線下舊集（預設 true）' },
-                    fields: { type: 'string', enum: ['compact', 'summary', 'full'], description: 'list：回傳精簡度' },
-                    sourceSetIds: { type: 'array', items: { type: 'string' }, description: 'merge/diff：來源單字集 ID 或名稱陣列' },
-                    targetSetId: { type: 'string', description: 'merge/diff：目標單字集 ID 或名稱' },
-                    deleteSource: { type: 'boolean', description: 'merge：合併後是否刪除來源' },
-                    offset: { type: 'number' },
-                    limit: { type: 'number' },
-                    setOffset: { type: 'number' },
-                    setLimit: { type: 'number' },
+                    params: {
+                      type: 'object',
+                      description: '該 action 所需的參數物件（例如 setId, title, words, items, term, offset, limit 等）',
+                      additionalProperties: true,
+                    },
                   },
                   required: ['action'],
-                },
-              },
-              {
-                name: 'manage_words',
-                description:
-                  '管理 Vocu 單字。action: find（查詢單字所在單字集與資料）、add（批次新增，自動去重）、update（批次修改）、delete（批次刪除）。',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    action: {
-                      type: 'string',
-                      enum: ['find', 'add', 'update', 'delete'],
-                      description: '操作類型',
-                    },
-                    setId: { type: 'string', description: '目標單字集 ID 或名稱' },
-                    term: { type: 'string', description: 'find：搜尋關鍵字' },
-                    terms: { type: 'array', items: { type: 'string' }, description: 'delete：要刪除的單字陣列' },
-                    wordIds: { type: 'array', items: { type: 'string' }, description: 'delete：要刪除的 wordId 陣列' },
-                    words: { type: 'array', items: { type: 'object' }, description: 'add/update：單字物件陣列（{ term, pos, definition, id? }）' },
-                    offset: { type: 'number' },
-                    limit: { type: 'number' },
-                  },
-                  required: ['action'],
-                },
-              },
-              {
-                name: 'get_study_status',
-                description:
-                  '出題前狀態查詢。action: weak_words（取得弱項與未出題單字）、used_words（已出字表）、check_hash（檢查題目 questionHash 是否重複）。',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    action: {
-                      type: 'string',
-                      enum: ['weak_words', 'used_words', 'check_hash'],
-                      description: '查詢類型',
-                    },
-                    setId: { type: 'string', description: '單字集 ID 或名稱' },
-                    questionType: { type: 'string', description: '題型（word_bank_cloze | multiple_choice_cloze | letter_hint_cloze）' },
-                    targetPreset: { type: 'string', description: '情境快捷過濾參數' },
-                    unquizzedOnly: { type: 'boolean' },
-                    autoWordBank: { type: 'boolean' },
-                    hashes: { type: 'array', items: { type: 'string' }, description: 'check_hash：要檢查的 hash 陣列' },
-                    offset: { type: 'number' },
-                    limit: { type: 'number' },
-                  },
-                  required: ['action'],
-                },
-              },
-              {
-                name: 'manage_quizzes',
-                description:
-                  '管理 Vocu 題庫。action: list（查詢題目）、archived（查詢已封存題目）、push（寫入新題目）、update（修改）、move（搬移至其他單字集）、delete（刪除）。',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    action: {
-                      type: 'string',
-                      enum: ['list', 'archived', 'push', 'update', 'move', 'delete'],
-                      description: '操作類型',
-                    },
-                    setId: { type: 'string', description: '目標單字集 ID 或名稱' },
-                    targetSetId: { type: 'string', description: 'move：目標單字集 ID 或名稱' },
-                    type: { type: 'string', description: 'list：篩選題型' },
-                    query: { type: 'string', description: 'list：關鍵字搜尋' },
-                    fields: { type: 'string', enum: ['compact', 'full'], description: 'list：回傳精簡度' },
-                    includeDetails: { type: 'boolean' },
-                    items: { type: 'array', items: { type: 'object' }, description: 'push/update：題目物件陣列' },
-                    quizIds: { type: 'array', items: { type: 'string' }, description: 'move/delete：題目 ID 陣列' },
-                    offset: { type: 'number' },
-                    limit: { type: 'number' },
-                  },
-                  required: ['action'],
-                },
-              },
-              {
-                name: 'audit_quizzes',
-                description:
-                  '題庫健康度檢查與維護。action: quality（掃描格式異常）、set_assignments（稽核單字集歸屬錯位）、migrate_buckets（將舊題庫遷移至 quiz_buckets）。',
-                inputSchema: {
-                  type: 'object',
-                  properties: {
-                    action: {
-                      type: 'string',
-                      enum: ['quality', 'set_assignments', 'migrate_buckets'],
-                      description: '維護類型',
-                    },
-                    setId: { type: 'string', description: '選填：限定單字集 ID 或名稱' },
-                    autoFix: { type: 'boolean', description: 'set_assignments：是否自動修復歸屬' },
-                    offset: { type: 'number' },
-                    limit: { type: 'number' },
-                  },
-                  required: ['action'],
+                  additionalProperties: true,
                 },
               },
             ],
@@ -339,9 +262,13 @@ export async function POST(req: NextRequest) {
 
     if (method === 'tools/call') {
       const rawToolName = params?.name;
-      const args = params?.arguments || {};
+      const rawArgs = (params?.arguments || {}) as Record<string, unknown>;
+      const args =
+        rawToolName === 'vocu' && rawArgs.params && typeof rawArgs.params === 'object'
+          ? { ...rawArgs, ...(rawArgs.params as Record<string, unknown>) }
+          : rawArgs;
 
-      // 將 5 個合併工具映射到既有 handler，並保留舊工具名稱相容
+      // 支援萬能工具 vocu、5 個分組工具與 22 個舊工具名稱
       const GROUPED_TOOL_MAP: Record<string, Record<string, string>> = {
         manage_word_sets: {
           list: 'get_word_sets',
@@ -377,8 +304,10 @@ export async function POST(req: NextRequest) {
         },
       };
       const toolName =
-        (rawToolName && GROUPED_TOOL_MAP[rawToolName]?.[String(args.action || '')]) ||
-        rawToolName;
+        rawToolName === 'vocu'
+          ? String(rawArgs.action || '')
+          : (rawToolName && GROUPED_TOOL_MAP[rawToolName]?.[String(rawArgs.action || '')]) ||
+            rawToolName;
 
       const usesOwnTransaction =
         toolName === 'add_words' ||
