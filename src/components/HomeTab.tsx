@@ -727,15 +727,15 @@ export function HomeTab() {
 
         {/* 題型選擇器（全裝置精簡版） */}
         <div className="shrink-0">
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {([
-              ['word_bank_cloze', '文意選填', FileText],
-              ['letter_hint_cloze', '文意字彙', Type],
-              ['multiple_choice_cloze', '單句克漏字', ListChecks],
-              ['zh_to_en_choice', '看中選英', ListChecks],
-              ['en_to_zh_choice', '看英選中', ListChecks],
-              ['flashcard', '單字閃卡', Layers],
-            ] as const).map(([type, label, Icon]) => {
+              ['word_bank_cloze', '文意選填'],
+              ['letter_hint_cloze', '文意字彙'],
+              ['multiple_choice_cloze', '單句克漏字'],
+              ['zh_to_en_choice', '看中選英'],
+              ['en_to_zh_choice', '看英選中'],
+              ['flashcard', '單字閃卡'],
+            ] as const).map(([type, label]) => {
               const active = selectedQuestionType === type;
               return (
                 <button
@@ -743,15 +743,13 @@ export function HomeTab() {
                   id={`select-type-${type}`}
                   type="button"
                   onClick={() => setSelectedQuestionType(type)}
-                  className={`px-3 py-2.5 sm:px-3.5 sm:py-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                  className={`px-2 py-2.5 sm:px-3 sm:py-3 rounded-xl border text-center transition-all cursor-pointer flex items-center justify-center ${
                     active
-                      ? 'bg-[#000000] border-white ring-1 ring-white/30'
-                      : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
+                      ? 'bg-white text-[#000000] border-white font-bold'
+                      : 'bg-white/[0.04] text-zinc-200 border-white/10 hover:border-white/25 font-semibold'
                   }`}
                 >
-                  <div className="flex-1 min-w-0 flex items-center justify-center">
-                    <span className="text-xs sm:text-sm font-bold text-white whitespace-nowrap">{label}</span>
-                  </div>
+                  <span className="text-xs sm:text-sm whitespace-nowrap">{label}</span>
                 </button>
               );
             })}
