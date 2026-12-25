@@ -45,11 +45,16 @@ export async function extractTextFromApkgFile(
   file: File,
   onStatus?: (msg: string) => void
 ): Promise<string> {
-  onStatus?.(`正在讀取 .apkg（${(file.size / 1024 / 1024).toFixed(1)} MB）...`);
+  const report = async (msg: string) => {
+    onStatus?.(msg);
+    await new Promise((r) => setTimeout(r, 16));
+  };
+
+  await report(`正在讀取 .apkg（${(file.size / 1024).toFixed(0)} KB）...`);
   const JSZip = (await import('jszip')).default;
   const arrayBuffer = await file.arrayBuffer();
 
-  onStatus?.('正在解壓縮 .apkg 封包...');
+  await report('正在解壓縮 .apkg 封包...');
   const zip = await JSZip.loadAsync(arrayBuffer);
 
   const dbEntry = zip.file('collection.anki21') || zip.file('collection.anki2');
@@ -62,10 +67,10 @@ export async function extractTextFromApkgFile(
     throw new Error('無法在 .apkg 檔案中找到 Anki 資料庫（collection.anki21 / collection.anki2）。');
   }
 
-  onStatus?.('正在擷取資料庫...');
+  await report('正在擷取資料庫...');
   const dbBytes = await dbEntry.async('uint8array');
 
-  onStatus?.('正在載入 SQLite 解析元件...');
+  await report('正在載入 SQLite 解析元件...');
   const initSqlJs = (await import('sql.js')).default;
 
   const wasmUrls = [
@@ -100,7 +105,7 @@ export async function extractTextFromApkgFile(
     if (!result || result.length === 0) return '';
 
     const rows = result[0].values;
-    onStatus?.(`正在整理 ${rows.length} 筆單字卡...`);
+    await report(`正在整理 ${rows.length} 筆單字卡...`);
     const lines: string[] = [];
     const seen = new Set<string>();
 
