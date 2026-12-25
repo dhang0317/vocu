@@ -23,6 +23,34 @@ function inScope(p: { setId: string; setIds?: Set<string> }, id: string): boolea
   return p.setIds ? p.setIds.has(id) : id === p.setId;
 }
 
+/** 依答案單字分組後輪流穿插（round-robin），避免相同答案的題目連續出現。 */
+function spreadByTargetTerm<T extends { targetTerm?: string }>(items: T[]): T[] {
+  if (items.length <= 2) return items;
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = String(item.targetTerm || '').trim().toLowerCase() || `__${Math.random()}`;
+    const list = groups.get(key);
+    if (list) list.push(item);
+    else groups.set(key, [item]);
+  }
+  const buckets = Array.from(groups.values());
+  // 每組內部先洗牌，再依數量由多到少（同數量隨機）輪流抽題
+  for (const b of buckets) b.sort(() => Math.random() - 0.5);
+  buckets.sort((a, b) => b.length - a.length || Math.random() - 0.5);
+
+  const result: T[] = [];
+  let maxLen = buckets[0]?.length || 0;
+  for (let round = 0; round < maxLen; round++) {
+    const layer: T[] = [];
+    for (const b of buckets) {
+      if (round < b.length) layer.push(b[round]);
+    }
+    layer.sort(() => Math.random() - 0.5);
+    result.push(...layer);
+  }
+  return result;
+}
+
 export function analyzeWordPriority(
   word: WordItem,
   _logs?: PracticeLog[],
@@ -455,7 +483,7 @@ export function buildMultipleChoiceQuizSession(params: {
       matchesComplexity(q, complexity)
   );
 
-  const shuffled = shuffleArr(candidates)
+  const shuffled = spreadByTargetTerm(candidates)
     .map(buildDynamicOptions)
     .filter((q): q is MultipleChoiceClozeQuiz => q !== null)
     .slice(0, questionCount);
