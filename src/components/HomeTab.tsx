@@ -728,31 +728,62 @@ export function HomeTab() {
         {/* 題型選擇器（全裝置精簡版） */}
         <div className="shrink-0">
           <div className="grid grid-cols-3 gap-2">
-            {([
-              ['word_bank_cloze', '文意選填'],
-              ['letter_hint_cloze', '文意字彙'],
-              ['multiple_choice_cloze', '單句克漏字'],
-              ['zh_to_en_choice', '看中選英'],
-              ['en_to_zh_choice', '看英選中'],
-              ['flashcard', '單字閃卡'],
-            ] as const).map(([type, label]) => {
-              const active = selectedQuestionType === type;
-              return (
-                <button
-                  key={type}
-                  id={`select-type-${type}`}
-                  type="button"
-                  onClick={() => setSelectedQuestionType(type)}
-                  className={`px-2 py-2.5 sm:px-3 sm:py-3 rounded-xl border text-center transition-all cursor-pointer flex items-center justify-center ${
-                    active
-                      ? 'bg-white text-[#000000] border-white font-bold'
-                      : 'bg-white/[0.04] text-zinc-200 border-white/10 hover:border-white/25 font-semibold'
-                  }`}
-                >
-                  <span className="text-xs sm:text-sm whitespace-nowrap">{label}</span>
-                </button>
-              );
-            })}
+            {(() => {
+              const scopeIds = new Set<string>();
+              if (currentSet) {
+                scopeIds.add(currentSet.id);
+                const children = childSetsByParent.get(currentSet.id) || [];
+                for (const c of children) scopeIds.add(c.id);
+              }
+              let wbCount = 0;
+              let lhCount = 0;
+              let mcCount = 0;
+              if (currentSet) {
+                for (const q of quizBank) {
+                  if (!scopeIds.has(q.setId)) continue;
+                  if (q.type === 'word_bank_cloze') wbCount++;
+                  else if (q.type === 'letter_hint_cloze') lhCount++;
+                  else if (q.type === 'multiple_choice_cloze') mcCount++;
+                }
+              }
+              const wordCount = currentSet
+                ? Array.from(scopeIds).reduce((sum, id) => sum + (wordCountBySetId.get(id) || 0), 0)
+                : 0;
+
+              const items: Array<readonly [QuestionType, string, boolean]> = [
+                ['word_bank_cloze', '文意選填', Boolean(currentSet) && wbCount === 0],
+                ['letter_hint_cloze', '文意字彙', Boolean(currentSet) && lhCount === 0],
+                ['multiple_choice_cloze', '單句克漏字', Boolean(currentSet) && mcCount === 0],
+                ['zh_to_en_choice', '看中選英', Boolean(currentSet) && wordCount < 4],
+                ['en_to_zh_choice', '看英選中', Boolean(currentSet) && wordCount < 4],
+                ['flashcard', '單字閃卡', Boolean(currentSet) && wordCount === 0],
+              ];
+
+              return items.map(([type, label, isDisabled]) => {
+                const active = !isDisabled && selectedQuestionType === type;
+                return (
+                  <button
+                    key={type}
+                    id={`select-type-${type}`}
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={() => {
+                      if (isDisabled) return;
+                      setSelectedQuestionType(type);
+                    }}
+                    className={`px-2 py-2.5 sm:px-3 sm:py-3 rounded-xl border text-center transition-all flex items-center justify-center ${
+                      isDisabled
+                        ? 'bg-[#000000] text-zinc-600 border-white/5 cursor-not-allowed opacity-60 font-medium'
+                        : active
+                          ? 'bg-white text-[#000000] border-white font-bold cursor-pointer'
+                          : 'bg-white/[0.04] text-zinc-200 border-white/10 hover:border-white/25 font-semibold cursor-pointer'
+                    }`}
+                  >
+                    <span className="text-xs sm:text-sm whitespace-nowrap">{label}</span>
+                  </button>
+                );
+              });
+            })()}
           </div>
         </div>
 

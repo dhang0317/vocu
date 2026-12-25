@@ -26,7 +26,6 @@ import { TranslationChoiceQuiz } from './TranslationChoiceQuiz';
 import { FlashcardQuiz } from './FlashcardQuiz';
 import { MultipleChoiceExplanation } from './quiz/MultipleChoiceExplanation';
 import { ReportIssueButton } from './quiz/ReportIssueButton';
-import { WordBankUnavailable } from './quiz/WordBankUnavailable';
 import { WrongItemsModal, WrongReviewItem } from './quiz/WrongItemsModal';
 
 export function QuizModal() {
