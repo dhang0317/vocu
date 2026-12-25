@@ -57,9 +57,28 @@ export async function extractTextFromApkgFile(file: File): Promise<string> {
 
   const dbBytes = await dbEntry.async('uint8array');
   const initSqlJs = (await import('sql.js')).default;
-  const SQL = await initSqlJs({
-    locateFile: (filename: string) => `https://sql.js.org/dist/${filename}`,
-  });
+
+  const wasmUrls = [
+    'https://cdn.jsdelivr.net/npm/sql.js@1.12.0/dist/sql-wasm.wasm',
+    'https://unpkg.com/sql.js@1.12.0/dist/sql-wasm.wasm',
+  ];
+  let wasmBinary: ArrayBuffer | undefined;
+  for (const url of wasmUrls) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) {
+        wasmBinary = await res.arrayBuffer();
+        break;
+      }
+    } catch {
+      // try next CDN
+    }
+  }
+  if (!wasmBinary) {
+    throw new Error('無法載入 SQLite WASM 解析元件，請確認網路連線後重試。');
+  }
+
+  const SQL = await initSqlJs({ wasmBinary });
 
   const db = new SQL.Database(dbBytes);
   try {
