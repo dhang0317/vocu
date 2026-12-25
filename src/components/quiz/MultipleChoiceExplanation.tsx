@@ -115,21 +115,36 @@ export function MultipleChoiceExplanation({
             {cleanedExp}
           </p>
         )}
-        <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-          選項釋義：
-          {optionGlosses.map((g, idx) => (
-            <span
-              key={g.label}
-              className={g.isCorrectOpt ? 'text-[#8CC4A7] font-medium' : ''}
-            >
-              {idx > 0 ? '；' : ''}
-              {g.label}. {g.term}
-              {g.definition
-                ? `（${g.pos ? `${g.pos} ` : ''}${g.definition}）`
-                : ''}
-            </span>
-          ))}
-        </p>
+        <div className="space-y-1.5 pt-1 border-t border-white/10">
+          <div className="text-[11px] font-medium text-zinc-400">選項釋義</div>
+          <div className="space-y-1 text-xs sm:text-sm text-zinc-300 leading-relaxed">
+            {optionGlosses.map((g) => (
+              <div
+                key={g.label}
+                className={`flex items-baseline gap-2 ${
+                  g.isCorrectOpt ? 'text-[#8CC4A7] font-medium' : 'text-zinc-300'
+                }`}
+              >
+                <span className="shrink-0 font-semibold w-4">{g.label}.</span>
+                <span className="min-w-0 break-words">
+                  <span className={g.isCorrectOpt ? 'text-[#8CC4A7] font-semibold' : 'text-zinc-100 font-medium'}>
+                    {g.term}
+                  </span>
+                  {g.pos && (
+                    <span className={g.isCorrectOpt ? 'text-[#8CC4A7]/70 text-[11px] ml-1.5' : 'text-zinc-500 text-[11px] ml-1.5'}>
+                      {g.pos}
+                    </span>
+                  )}
+                  {g.definition && (
+                    <span className={g.isCorrectOpt ? 'text-[#8CC4A7]/90 ml-1.5' : 'text-zinc-300 ml-1.5'}>
+                      {g.definition}
+                    </span>
+                  )}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
