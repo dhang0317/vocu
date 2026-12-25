@@ -58,6 +58,8 @@ export function MultipleChoiceExplanation({
       targetTerm: q.targetTerm,
       sentence: q.sentence,
       note: note.trim(),
+      isCorrect,
+      correctAnswer: `${q.correctLabel}. ${q.targetTerm}`,
     });
     setReportState(res.ok ? 'done' : 'idle');
   };

@@ -691,6 +691,9 @@ export interface ReportedQuizIssue {
   targetTerm?: string;
   sentence?: string;
   note?: string;
+  isCorrect?: boolean;
+  userAnswer?: string;
+  correctAnswer?: string;
   reportedAt: string;
 }
 

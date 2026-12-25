@@ -11,6 +11,9 @@ export function ReportIssueButton({
   type,
   targetTerm,
   sentence,
+  isCorrect,
+  userAnswer,
+  correctAnswer,
   className = '',
 }: {
   id: string;
@@ -18,6 +21,9 @@ export function ReportIssueButton({
   type: string;
   targetTerm?: string;
   sentence?: string;
+  isCorrect?: boolean;
+  userAnswer?: string;
+  correctAnswer?: string;
   className?: string;
 }) {
   const [state, setState] = useState<'idle' | 'saving' | 'done'>('idle');
@@ -27,7 +33,7 @@ export function ReportIssueButton({
     const note = window.prompt('備註問題（可留空直接送出，例如：詞性不符、例句錯誤）：', '');
     if (note === null) return;
     setState('saving');
-    const res = await reportQuizIssue({
+    const payload: Parameters<typeof reportQuizIssue>[0] = {
       questionHash: id,
       quizId: id,
       setId,
@@ -35,7 +41,11 @@ export function ReportIssueButton({
       targetTerm,
       sentence,
       note: note.trim(),
-    } as Parameters<typeof reportQuizIssue>[0]);
+    };
+    if (isCorrect !== undefined) payload.isCorrect = isCorrect;
+    if (userAnswer !== undefined) payload.userAnswer = userAnswer;
+    if (correctAnswer !== undefined) payload.correctAnswer = correctAnswer;
+    const res = await reportQuizIssue(payload);
     setState(res.ok ? 'done' : 'idle');
   };
   return (
