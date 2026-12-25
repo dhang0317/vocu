@@ -6,6 +6,7 @@ import { QuestionType, WordItem } from '@/types/vocu';
 import { ReportIssueButton } from './quiz/ReportIssueButton';
 import { useVocu } from '@/context/VocuContext';
 import { WrongItemsModal, WrongReviewItem } from './quiz/WrongItemsModal';
+import { sanitizeDefinition, sanitizeTermAndPos } from '@/lib/textUtils';
 
 type Mode = 'zh_to_en_choice' | 'en_to_zh_choice';
 type Entry = {
@@ -35,8 +36,8 @@ const shuffle = <T,>(arr: T[]) => {
 };
 
 function cleanZhDefinition(def: string, term: string): string {
-  // 移除含英文或搭配詞的括號補充（如「（搭配：consolidate market share 鞏固市占率）」）
-  let cleaned = def
+  // 移除含英文或搭配詞的括號補充，並透過 sanitizeDefinition 清掉分級標籤（如初級／中級）與混入條目
+  let cleaned = sanitizeDefinition(def, { stripExample: true })
     .replace(/[（(][^）)]*(?:搭配|例|e\.g\.|ex\.)[^）)]*[）)]/gi, '')
     .replace(/[（(][^）)]*[a-zA-Z]{2,}[^）)]*[）)]/g, '')
     .trim();
@@ -44,7 +45,7 @@ function cleanZhDefinition(def: string, term: string): string {
   if (escaped) {
     cleaned = cleaned.replace(new RegExp(escaped, 'gi'), '___').trim();
   }
-  return cleaned || def.trim();
+  return cleaned || sanitizeDefinition(def, { stripExample: true });
 }
 
 function buildQuestions(mode: Mode, setId: string, words: WordItem[], childIds: Set<string> = new Set()): Question[] {
@@ -63,8 +64,11 @@ function buildQuestions(mode: Mode, setId: string, words: WordItem[], childIds: 
   const getText = (w: WordItem) => {
     const cached = textById.get(w.id);
     if (cached !== undefined) return cached;
+    const cleaned = sanitizeTermAndPos(w.term, w.pos);
     const val =
-      mode === 'zh_to_en_choice' ? w.term.trim() : cleanZhDefinition(w.definition, w.term);
+      mode === 'zh_to_en_choice'
+        ? cleaned.term
+        : cleanZhDefinition(w.definition, cleaned.term);
     textById.set(w.id, val);
     return val;
   };
@@ -101,6 +105,7 @@ function buildQuestions(mode: Mode, setId: string, words: WordItem[], childIds: 
 
   return shuffle(pool)
     .map((word): Question | null => {
+      const cleaned = sanitizeTermAndPos(word.term, word.pos);
       const correct = getText(word);
       const seen = new Set([correct]);
       const distractors: string[] = [];
@@ -118,9 +123,9 @@ function buildQuestions(mode: Mode, setId: string, words: WordItem[], childIds: 
         word,
         prompt:
           mode === 'zh_to_en_choice'
-            ? cleanZhDefinition(word.definition, word.term)
-            : word.term.trim(),
-        promptSub: word.pos,
+            ? cleanZhDefinition(word.definition, cleaned.term)
+            : cleaned.term,
+        promptSub: cleaned.pos,
         options,
       };
     })
@@ -244,7 +249,15 @@ export function TranslationChoiceQuiz({
       }`}
     >
       <div className="w-full max-w-[760px] mx-auto space-y-4">
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {q && wordSets.find((s) => s.id === q.word.setId)?.title && (
+              <span className="truncate px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-zinc-300">
+                {wordSets.find((s) => s.id === q.word.setId)?.title}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
           {q && (
             <ReportIssueButton
               id={`${mode}-${q.word.id}`}
@@ -276,6 +289,7 @@ export function TranslationChoiceQuiz({
           >
             <X className="w-5 h-5" />
           </button>
+          </div>
         </div>
 
         <div className="w-full h-2 rounded-full overflow-hidden border border-white/10">
@@ -290,11 +304,11 @@ export function TranslationChoiceQuiz({
             </div>
             <div className="space-y-2.5">
               {q.options.map((opt) => {
-                let style = 'border-white/10 text-zinc-200 hover:border-[#5F9E7F]/60 hover:bg-white/[0.03]';
+                let style = 'bg-white/[0.06] border-white/25 text-zinc-100 hover:bg-white/[0.12] hover:border-white/40';
                 if (picked) {
-                  if (opt.isCorrect) style = 'border-[#5F9E7F] text-[#5F9E7F] font-bold';
-                  else if (picked === opt.label) style = 'border-[#C46D5E] text-[#C46D5E] font-bold';
-                  else style = 'border-white/10 text-zinc-500';
+                  if (opt.isCorrect) style = 'bg-[#5F9E7F]/20 border-[#5F9E7F]/50 text-[#8CC4A7] font-bold';
+                  else if (picked === opt.label) style = 'bg-[#C46D5E]/20 border-[#C46D5E]/50 text-[#DF9486] font-bold';
+                  else style = 'bg-[#000000] border-white/10 text-zinc-400';
                 }
                 return (
                   <button
