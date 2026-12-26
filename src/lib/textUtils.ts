@@ -1,3 +1,5 @@
+import { toTraditionalTW } from './zhConvert';
+
 /**
  * 從題庫 explanation 欄位中剝除寫死的選項解析、考點說明等測驗用區塊，
  * 只保留乾淨的整句中文翻譯與語境說明，供單字卡與即時生成選項釋義的選擇題共用。
@@ -225,7 +227,7 @@ export function normalizeVocabEntry(input: {
   }
 
   if (!definition) return null;
-  return { term, pos: pos || 'n.', definition };
+  return { term, pos: pos || 'n.', definition: toTraditionalTW(definition) };
 }
 
 
