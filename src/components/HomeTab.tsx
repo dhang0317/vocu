@@ -495,7 +495,7 @@ export function HomeTab() {
                   <h3 className="text-sm font-bold text-white line-clamp-1 min-w-0 flex-1">
                     {set.title}
                   </h3>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-0.5 shrink-0">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -504,10 +504,10 @@ export function HomeTab() {
                       }}
                       title={set.pinned ? '取消釘選' : '釘選置頂'}
                       aria-label={set.pinned ? '取消釘選' : '釘選置頂'}
-                      className={`p-1 sm:p-1.5 rounded-lg border transition cursor-pointer ${
+                      className={`p-1 rounded-md transition cursor-pointer ${
                         set.pinned
-                          ? 'bg-white text-[#000000] border-white'
-                          : 'bg-[#000000] border-white/10 hover:border-white/40 text-zinc-400 hover:text-white'
+                          ? 'bg-white text-[#000000]'
+                          : 'text-zinc-500 hover:text-white hover:bg-white/10'
                       }`}
                     >
                       <Pin className={`w-3.5 h-3.5 ${set.pinned ? 'fill-current' : ''}`} />
@@ -526,7 +526,7 @@ export function HomeTab() {
                       onPointerCancel={handleDragPointerEnd}
                       title="按住拖曳調整順序"
                       aria-label="按住拖曳調整順序"
-                      className="p-1 sm:p-1.5 rounded-lg bg-[#000000] border border-white/10 hover:border-white/40 text-zinc-400 hover:text-white transition cursor-grab active:cursor-grabbing touch-none"
+                      className="p-1 rounded-md text-zinc-500 hover:text-white hover:bg-white/10 transition cursor-grab active:cursor-grabbing touch-none"
                     >
                       <GripVertical className="w-3.5 h-3.5" />
                     </button>
@@ -537,7 +537,7 @@ export function HomeTab() {
                         updateWordSet(set.id, { belowDivider: !isBelow });
                       }}
                       title={isBelow ? '移至分界線之上' : '移至分界線之下'}
-                      className="p-1 sm:p-1.5 rounded-lg bg-[#000000] border border-white/10 hover:border-white/40 text-zinc-400 hover:text-white transition cursor-pointer"
+                      className="p-1 rounded-md text-zinc-500 hover:text-white hover:bg-white/10 transition cursor-pointer"
                     >
                       {isBelow ? (
                         <ChevronUp className="w-3.5 h-3.5" />
@@ -700,7 +700,7 @@ export function HomeTab() {
 
         {/* 題型選擇器（全裝置精簡版） */}
         <div className="shrink-0">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
             {(() => {
               const scopeIds = new Set<string>();
               if (currentSet) {
