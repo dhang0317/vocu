@@ -41,6 +41,9 @@ export interface PracticeLog {
   userAnswer: string;
   isCorrect: boolean;
   answeredAt: string; // ISO string
+  sentence?: string;
+  targetTerm?: string;
+  correctAnswer?: string;
 }
 
 export interface WordBankOption {

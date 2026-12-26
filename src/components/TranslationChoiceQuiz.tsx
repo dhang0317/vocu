@@ -16,6 +16,9 @@ type Entry = {
   questionHash: string;
   userAnswer: string;
   isCorrect: boolean;
+  sentence?: string;
+  targetTerm?: string;
+  correctAnswer?: string;
 };
 
 interface Question {
@@ -230,6 +233,9 @@ export function TranslationChoiceQuiz({
         questionHash: `${mode}-${q.word.id}`,
         userAnswer: `${label}. ${opt.text}`,
         isCorrect: opt.isCorrect,
+        sentence: q.prompt,
+        targetTerm: q.word.term,
+        correctAnswer: correctOpt ? `${correctOpt.label}. ${correctOpt.text}` : q.word.term,
       },
     ]);
     clearPendingTimer();

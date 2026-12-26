@@ -276,6 +276,9 @@ export function QuizModal() {
             ? `(${chosenLetter}) ${chosenOpt.term}`
             : '(未填答)',
           isCorrect,
+          sentence: quiz.passage,
+          targetTerm: correctOpt?.term || '',
+          correctAnswer: correctOpt ? `(${ans.optionLetter}) ${correctOpt.term}` : ans.optionLetter,
         };
       });
 
@@ -656,6 +659,9 @@ export function QuizModal() {
           questionHash: q.questionHash,
           userAnswer: chosenOpt ? `${chosenOpt.label}. ${chosenOpt.term}` : label,
           isCorrect,
+          sentence: q.sentence,
+          targetTerm: q.targetTerm,
+          correctAnswer: `${q.correctLabel}. ${q.targetTerm}`,
         },
       ]);
     };
@@ -1092,6 +1098,9 @@ export function QuizModal() {
         questionHash: q.questionHash,
         userAnswer: userAns || '(未填答)',
         isCorrect,
+        sentence: q.sentence,
+        targetTerm: q.targetTerm,
+        correctAnswer: q.targetTerm,
       },
     ]);
   };

@@ -83,6 +83,9 @@ interface VocuContextType {
       questionHash: string;
       userAnswer: string;
       isCorrect: boolean;
+      sentence?: string;
+      targetTerm?: string;
+      correctAnswer?: string;
     }>
   ) => void;
 
@@ -951,6 +954,9 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         questionHash: string;
         userAnswer: string;
         isCorrect: boolean;
+        sentence?: string;
+        targetTerm?: string;
+        correctAnswer?: string;
       }>
     ) => {
       const nowIso = new Date().toISOString();
@@ -964,6 +970,9 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         userAnswer: entry.userAnswer,
         isCorrect: entry.isCorrect,
         answeredAt: nowIso,
+        ...(entry.sentence ? { sentence: entry.sentence } : {}),
+        ...(entry.targetTerm ? { targetTerm: entry.targetTerm } : {}),
+        ...(entry.correctAnswer ? { correctAnswer: entry.correctAnswer } : {}),
       }));
 
       setPracticeLogs((prev) => [...newLogs, ...prev]);
