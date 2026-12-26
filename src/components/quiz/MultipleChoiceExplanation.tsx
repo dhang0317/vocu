@@ -139,8 +139,12 @@ export function MultipleChoiceExplanation({
                   {g.definition && (
                     <span className={g.isCorrectOpt ? 'text-[#8CC4A7]/90 ml-1.5' : 'text-zinc-300 ml-1.5'}>
                       {g.definition
+                        .replace(/\s*[（(]\s*[＊*]?\s*[a-zA-Z][a-zA-Z\s;,，；\-']*\s*[）)]/g, '')
+                        .replace(/\s*\(\s*([^)]+?)\s*\)\s*/g, '（$1）')
                         .replace(/\s*[,，]\s*/g, '；')
-                        .replace(/\s*\(\s*([a-z./]+)\s*\)\s*/gi, '（$1）')}
+                        .replace(/[；;]{2,}/g, '；')
+                        .replace(/^\s*[；;]+|[；;]+\s*$/g, '')
+                        .trim()}
                     </span>
                   )}
                 </span>
