@@ -22,6 +22,7 @@ import { analyzeWordPriority, getSentenceComplexity } from '@/lib/quizEngine';
 import { computeQuestionHash } from '@/lib/masking';
 import { buildTermSet, validateQuizAgainstTerms } from '@/lib/quizValidation';
 import { getCanonicalPhraseKeys } from '@/lib/textUtils';
+import { toTraditionalTW } from '@/lib/zhConvert';
 import { QuizItem } from '@/types/vocu';
 
 export const maxDuration = 30;
