@@ -466,22 +466,24 @@ export function FlashcardQuiz({
               <div className="space-y-5 max-w-2xl w-full">
                 {/* 固定位置與大小的上方主詞 */}
                 <div className="space-y-2">
-                  {displayMode === 'zh' ? (
-                    renderZhDef(cleanDef, true)
-                  ) : (
-                    <div
-                      className={`${
-                        cleanTerm.length > 18
-                          ? 'text-2xl sm:text-4xl'
-                          : 'text-4xl sm:text-5xl'
-                      } font-bold text-white tracking-tight leading-tight break-words [text-wrap:balance]`}
-                    >
-                      {cleanTerm}
-                    </div>
-                  )}
-                  {displayPos && (
-                    <div className="text-base sm:text-lg text-zinc-400">{displayPos}</div>
-                  )}
+                  <div className="min-h-[3.75rem] sm:min-h-[4.5rem] flex items-center justify-center">
+                    {displayMode === 'zh' ? (
+                      renderZhDef(cleanDef, true)
+                    ) : (
+                      <div
+                        className={`${
+                          cleanTerm.length > 18
+                            ? 'text-2xl sm:text-4xl'
+                            : 'text-4xl sm:text-5xl'
+                        } font-bold text-white tracking-tight leading-tight break-words [text-wrap:balance]`}
+                      >
+                        {cleanTerm}
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-h-[1.75rem] text-base sm:text-lg text-zinc-400">
+                    {displayPos || '\u00A0'}
+                  </div>
                 </div>
 
                 {/* 下方答案與例句區（顯示與否不影響上方主詞位置） */}
