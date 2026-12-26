@@ -308,7 +308,7 @@ export function TranslationChoiceQuiz({
               <div className="text-3xl sm:text-4xl font-bold text-white leading-snug">{q.prompt}</div>
               {q.promptSub && <div className="text-sm sm:text-base text-zinc-500 mt-1.5">{q.promptSub}</div>}
             </div>
-            <div className="space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
               {q.options.map((opt) => {
                 let style = 'bg-white/[0.06] border-white/25 text-zinc-100 hover:bg-white/[0.12] hover:border-white/40';
                 if (picked) {
