@@ -447,43 +447,6 @@ export async function POST(req: NextRequest) {
         let convertedCount = 0;
         const sampleChanges: Array<{ term: string; before: string; after: string }> = [];
 
-        const txRes: { ok: boolean; error?: string } = dryRun
-          ? { ok: true }
-          : await updateWorkspaceTransaction((current) => {
-              scannedCount = 0;
-              convertedCount = 0;
-              sampleChanges.length = 0;
-              const base = current || workspace;
-              const nextWords = base.words.map((w) => {
-                if (targetSetIds && !targetSetIds.has(w.setId)) return w;
-                scannedCount++;
-                const nextDef = toTraditionalTW(w.definition || '');
-                if (nextDef !== (w.definition || '')) {
-                  convertedCount++;
-                  if (sampleChanges.length < 10) {
-                    sampleChanges.push({
-                      term: w.term,
-                      before: w.definition,
-                      after: nextDef,
-                    });
-                  }
-                  return { ...w, definition: nextDef };
-                }
-                return w;
-              });
-              if (convertedCount === 0) {
-                return { next: base, result: { scannedCount, convertedCount } };
-              }
-              return {
-                next: {
-                  ...base,
-                  words: nextWords,
-                  updatedAt: new Date().toISOString(),
-                },
-                result: { scannedCount, convertedCount },
-              };
-            });
-
         if (dryRun) {
           for (const w of workspace.words) {
             if (targetSetIds && !targetSetIds.has(w.setId)) continue;
@@ -500,17 +463,52 @@ export async function POST(req: NextRequest) {
               }
             }
           }
-        }
+        } else {
+          const txRes = await updateWorkspaceTransaction((current) => {
+            scannedCount = 0;
+            convertedCount = 0;
+            sampleChanges.length = 0;
+            const base = current || workspace;
+            const nextWords = base.words.map((w) => {
+              if (targetSetIds && !targetSetIds.has(w.setId)) return w;
+              scannedCount++;
+              const nextDef = toTraditionalTW(w.definition || '');
+              if (nextDef !== (w.definition || '')) {
+                convertedCount++;
+                if (sampleChanges.length < 10) {
+                  sampleChanges.push({
+                    term: w.term,
+                    before: w.definition,
+                    after: nextDef,
+                  });
+                }
+                return { ...w, definition: nextDef };
+              }
+              return w;
+            });
+            return {
+              next:
+                convertedCount === 0
+                  ? base
+                  : {
+                      ...base,
+                      words: nextWords,
+                      updatedAt: new Date().toISOString(),
+                    },
+              result: { scannedCount, convertedCount },
+            };
+          });
 
-        if (!txRes.ok) {
-          return NextResponse.json(
-            {
-              jsonrpc: '2.0',
-              id,
-              error: { code: -32603, message: `Firestore 寫入失敗: ${txRes.error}` },
-            },
-            { status: 500, headers: CORS_HEADERS }
-          );
+          if (!txRes.ok) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                error: { code: -32603, message: `Firestore 寫入失敗: ${txRes.error}` },
+              },
+              { status: 500, headers: CORS_HEADERS }
+            );
+          }
         }
 
         return NextResponse.json(
