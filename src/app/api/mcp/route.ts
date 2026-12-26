@@ -221,7 +221,7 @@ export async function POST(req: NextRequest) {
                   '• 新增／修改／刪除／合併／比較單字集 → create_word_set / update_word_set / delete_word_set / merge_word_sets / diff_word_sets',
                   '• 搜尋／新增／修改／刪除單字 → find_word / add_words / update_words / delete_words',
                   '• 看弱點單字或錯誤紀錄 → get_weak_words；只查已出過題的單字清單與次數 → get_used_words（不含題幹！）',
-                  '• 看完整題幹、選項與答案 → get_quiz_items（務必帶 fields:"full" 或 "review"；要含分界線下帶 excludeBelowDivider:false）',
+                  '• 看完整題幹、選項與答案 → get_quiz_items（務必帶 fields:"full" 或 "review"；要含分界線下帶 excludeBelowDivider:false；可篩 isAnswered:true 與 sortBy:"answeredAt"）',
                   '• 看已封存題目 → get_archived_quizzes；查 questionHash 是否重複 → check_question_hash',
                   '• 新增／修改／搬移／刪除題目 → push_quiz_items / update_quiz_items / move_quiz_items / delete_quiz_items',
                   '• 檢查使用者回報的問題（含答對錯與答案）→ get_reported_issues，修好後 → resolve_reported_issue',
@@ -3533,7 +3533,16 @@ export async function POST(req: NextRequest) {
           });
         }
 
-        const answeredHashes = new Set((workspace.practiceLogs || []).map((l) => l.questionHash).filter((h): h is string => Boolean(h && h.trim())));
+        const answeredHashes = new Set<string>();
+        const lastAnsweredAtByHash = new Map<string, string>();
+        for (const l of workspace.practiceLogs || []) {
+          const h = l.questionHash?.trim();
+          if (!h) continue;
+          answeredHashes.add(h);
+          const ts = l.answeredAt || '';
+          const prev = lastAnsweredAtByHash.get(h) || '';
+          if (ts > prev) lastAnsweredAtByHash.set(h, ts);
+        }
         const archivedHashes = new Set(
           Object.entries(workspace.settings?.questionRatings || {})
             .filter(([, score]) => score >= 4)
@@ -3549,7 +3558,15 @@ export async function POST(req: NextRequest) {
           allQuizzes = allQuizzes.filter((q) => Boolean(q.questionHash && answeredHashes.has(q.questionHash)) === args.isAnswered);
         }
 
-        if (args.random === true) {
+        if (args.sortBy === 'answeredAt' || args.sortBy === 'lastAnsweredAt') {
+          const asc = args.sortOrder === 'asc';
+          allQuizzes.sort((a, b) => {
+            const ta = lastAnsweredAtByHash.get(a.questionHash) || '';
+            const tb = lastAnsweredAtByHash.get(b.questionHash) || '';
+            if (ta === tb) return 0;
+            return asc ? ta.localeCompare(tb) : tb.localeCompare(ta);
+          });
+        } else if (args.random === true) {
           for (let i = allQuizzes.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             [allQuizzes[i], allQuizzes[j]] = [allQuizzes[j], allQuizzes[i]];
@@ -3566,6 +3583,7 @@ export async function POST(req: NextRequest) {
 
         const setTitleById = new Map(workspace.wordSets.map((ws) => [ws.id, ws.title]));
         const items = pageItems.map((q) => {
+          const lastAnsweredAt = lastAnsweredAtByHash.get(q.questionHash);
           const compactBase = {
             id: q.id,
             setId: q.setId,
@@ -3573,6 +3591,7 @@ export async function POST(req: NextRequest) {
             type: q.type,
             targetTerm: q.type === 'word_bank_cloze' ? q.title : q.targetTerm,
             isAnswered: answeredHashes.has(q.questionHash),
+            ...(lastAnsweredAt ? { lastAnsweredAt } : {}),
             isArchived: archivedHashes.has(q.questionHash),
           };
           if (fieldsMode === 'compact') return compactBase;
