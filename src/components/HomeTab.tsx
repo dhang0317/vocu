@@ -351,34 +351,6 @@ export function HomeTab() {
     return map;
   }, [wordSets]);
 
-  // 統計選中單字集各權重狀態的單字數量
-  const currentSetStats = useMemo(() => {
-    if (!currentSet) {
-      return { total: 0, weakness: 0, untested: 0, dueReview: 0, cooldown: 0 };
-    }
-    const setWords = words.filter((w) => w.setId === currentSet.id);
-    let weakness = 0;
-    let untested = 0;
-    let dueReview = 0;
-    let cooldown = 0;
-
-    setWords.forEach((w) => {
-      const analysis = analyzeWordPriority(w, practiceLogs, settings.cooldownThreshold);
-      if (analysis.status === 'weakness') weakness++;
-      else if (analysis.status === 'untested') untested++;
-      else if (analysis.status === 'cooldown') cooldown++;
-      else dueReview++;
-    });
-
-    return {
-      total: setWords.length,
-      weakness,
-      untested,
-      dueReview,
-      cooldown,
-    };
-  }, [currentSet, words, practiceLogs, settings.cooldownThreshold]);
-
   if (wordSets.length === 0) {
     return (
       <div className="bg-[#000000] border border-white/10 rounded-2xl p-10 text-center max-w-xl mx-auto my-12">

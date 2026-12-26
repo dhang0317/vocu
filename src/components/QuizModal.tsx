@@ -266,6 +266,7 @@ export function QuizModal() {
       const entries = quiz.answers.map((ans) => {
         const chosenLetter = wordBankSelections[ans.blankNumber] || '';
         const chosenOpt = optionByLetter.get(chosenLetter);
+        const correctOpt = optionByLetter.get(ans.optionLetter);
         const isCorrect = Boolean(chosenLetter && chosenLetter === ans.optionLetter);
         return {
           wordId: ans.wordId,

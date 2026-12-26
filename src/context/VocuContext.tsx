@@ -148,20 +148,33 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   const [activeQuiz, setActiveQuiz] = useState<ActiveQuizConfig | null>(null);
   const isHydrated = true;
 
-  // Persist lightweight state to LocalStorage (debounced 1500ms; quizBank is loaded from Firestore subcollection)
+  // Persist lightweight state to LocalStorage (debounced 1500ms; large words array uses Firestore IndexedDB cache)
   useEffect(() => {
     if (!isHydrated) return;
     const t = setTimeout(() => {
       try {
         localStorage.setItem(STORAGE_KEYS.SETS, JSON.stringify(wordSets));
-        localStorage.setItem(STORAGE_KEYS.WORDS, JSON.stringify(words));
         localStorage.setItem(STORAGE_KEYS.LOGS, JSON.stringify(practiceLogs));
         localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
         localStorage.setItem(STORAGE_KEYS.RECENT_SET, recentSetId);
       } catch {}
     }, 1500);
     return () => clearTimeout(t);
-  }, [wordSets, words, practiceLogs, settings, recentSetId, isHydrated]);
+  }, [wordSets, practiceLogs, settings, recentSetId, isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    const t = setTimeout(() => {
+      try {
+        if (words.length <= 2000) {
+          localStorage.setItem(STORAGE_KEYS.WORDS, JSON.stringify(words));
+        } else {
+          localStorage.removeItem(STORAGE_KEYS.WORDS);
+        }
+      } catch {}
+    }, 2000);
+    return () => clearTimeout(t);
+  }, [words, isHydrated]);
 
   // Load from Cloud Firestore once on mount (saves 90%+ network traffic vs real-time onSnapshot)
   const isRemoteUpdateRef = React.useRef(false);
