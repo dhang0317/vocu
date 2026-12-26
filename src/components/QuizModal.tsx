@@ -825,7 +825,7 @@ export function QuizModal() {
                     ))}
                   </p>
 
-                  <div className="space-y-2.5 [@media(max-height:800px)]:space-y-1.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 [@media(max-height:800px)]:gap-1.5">
                     {q.options.map((opt) => {
                       const isSelected = chosenLabel === opt.label;
                       const isCorrectOpt = q.correctLabel === opt.label;
