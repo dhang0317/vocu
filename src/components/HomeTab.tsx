@@ -431,23 +431,35 @@ export function HomeTab() {
 
           const handleDragPointerMove = (e: React.PointerEvent) => {
             if (!draggingSetId) return;
+            // 靠近列表上下邊緣時自動捲動，方便跨分界線拖曳
+            const scrollEl = (e.currentTarget as HTMLElement).closest('.overflow-y-auto') as HTMLElement | null;
+            if (scrollEl) {
+              const rect = scrollEl.getBoundingClientRect();
+              const edge = 48;
+              if (e.clientY < rect.top + edge) scrollEl.scrollTop -= 10;
+              else if (e.clientY > rect.bottom - edge) scrollEl.scrollTop += 10;
+            }
             const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
             const cardEl = el?.closest('[data-set-card-id]') as HTMLElement | null;
             if (cardEl) {
               const targetId = cardEl.dataset.setCardId || null;
               const targetBelow = cardEl.dataset.setCardBelow === 'true';
               if (targetId && targetId !== draggingSetId) {
-                setDragOverTarget({ id: targetId, belowDivider: targetBelow });
+                if (dragOverTarget?.id !== targetId || dragOverTarget?.belowDivider !== targetBelow) {
+                  setDragOverTarget({ id: targetId, belowDivider: targetBelow });
+                }
                 return;
               }
             }
             const zoneEl = el?.closest('[data-set-zone]') as HTMLElement | null;
             if (zoneEl) {
               const targetBelow = zoneEl.dataset.setZone === 'below';
-              setDragOverTarget({ id: null, belowDivider: targetBelow });
+              if (dragOverTarget?.id !== null || dragOverTarget?.belowDivider !== targetBelow) {
+                setDragOverTarget({ id: null, belowDivider: targetBelow });
+              }
               return;
             }
-            setDragOverTarget(null);
+            if (dragOverTarget !== null) setDragOverTarget(null);
           };
 
           const handleDragPointerEnd = () => {
@@ -481,9 +493,9 @@ export function HomeTab() {
                 }}
                 className={`text-left p-2.5 sm:p-3 rounded-xl border transition-all duration-150 cursor-pointer relative select-none ${
                   isDragging
-                    ? 'scale-[1.03] -rotate-1 shadow-2xl shadow-black/60 border-white/70 bg-[#26262a] z-20'
+                    ? 'opacity-50 scale-[0.98] border-dashed border-white/60 bg-white/[0.06] z-20'
                     : isDragOver
-                      ? 'bg-white/[0.08] border-white/70 ring-2 ring-white/25 scale-[0.98]'
+                      ? 'bg-white/[0.1] border-white ring-2 ring-white/40 scale-[1.01]'
                       : isSelected
                         ? 'bg-[#000000] border-white ring-1 ring-white/30'
                         : hasSelectedChild
