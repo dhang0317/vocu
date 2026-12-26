@@ -208,13 +208,13 @@ export function TranslationChoiceQuiz({
   const select = (label: string) => {
     if (picked) return;
     const opt = q.options.find((o) => o.label === label)!;
+    const correctOpt = q.options.find((o) => o.isCorrect);
     const currentIndex = index;
     setChosen((p) => ({ ...p, [currentIndex]: label }));
     if (opt.isCorrect) {
       setTotalCorrect((c) => c + 1);
     } else {
       setTotalWrong((w) => w + 1);
-      const correctOpt = q.options.find((o) => o.isCorrect);
       setWrongItems((prev) => [
         {
           id: `${mode}-${q.word.id}-${Date.now()}`,
