@@ -380,6 +380,35 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  // 切回 App 畫面時自動同步雲端（節流 5 秒），讓 MCP 新增的單字集與單字不用手動重整就能馬上看到
+  const lastVisibilitySyncRef = React.useRef<number>(Date.now());
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    let active = true;
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (!workspaceReadyRef.current) return;
+      const now = Date.now();
+      if (now - lastVisibilitySyncRef.current < 5000) return;
+      lastVisibilitySyncRef.current = now;
+      loadWorkspaceFromFirestore().then((remote) => {
+        if (!active || !remote) return;
+        isRemoteUpdateRef.current = true;
+        if (Array.isArray(remote.wordSets)) setWordSets(remote.wordSets);
+        if (Array.isArray(remote.words)) setWords(remote.words);
+        if (Array.isArray(remote.practiceLogs)) setPracticeLogs(remote.practiceLogs);
+        setTimeout(() => {
+          isRemoteUpdateRef.current = false;
+        }, 100);
+      });
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
+
   const loadedQuizSetIdsRef = React.useRef<Set<string>>(new Set());
 
   useEffect(() => {
