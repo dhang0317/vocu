@@ -3051,10 +3051,16 @@ export async function POST(req: NextRequest) {
           belowDivider: false,
         };
 
-        const saveRes = await saveWorkspaceToFirestore({
-          ...workspace,
-          wordSets: [newSet, ...workspace.wordSets],
-          updatedAt: new Date().toISOString(),
+        const saveRes = await updateWorkspaceTransaction((current) => {
+          const baseSets = Array.isArray(current.wordSets) ? current.wordSets : [];
+          return {
+            next: {
+              ...current,
+              wordSets: [newSet, ...baseSets.filter((s) => s.id !== newSet.id)],
+              updatedAt: new Date().toISOString(),
+            },
+            result: newSet,
+          };
         });
 
         if (!saveRes.ok) {
