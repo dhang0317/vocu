@@ -988,6 +988,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         ...(entry.correctAnswer ? { correctAnswer: entry.correctAnswer } : {}),
       }));
 
+      immediateSaveRef.current = true;
       setPracticeLogs((prev) => [...newLogs, ...prev]);
 
       // 同步更新每個單字在 WordItem 的 wrongCount, consecutiveCorrect, lastSeenAt
