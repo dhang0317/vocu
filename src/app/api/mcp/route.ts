@@ -3052,10 +3052,11 @@ export async function POST(req: NextRequest) {
         };
 
         const saveRes = await updateWorkspaceTransaction((current) => {
-          const baseSets = Array.isArray(current.wordSets) ? current.wordSets : [];
+          const baseWorkspace = current || workspace;
+          const baseSets = Array.isArray(baseWorkspace.wordSets) ? baseWorkspace.wordSets : [];
           return {
             next: {
-              ...current,
+              ...baseWorkspace,
               wordSets: [newSet, ...baseSets.filter((s) => s.id !== newSet.id)],
               updatedAt: new Date().toISOString(),
             },
