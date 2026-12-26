@@ -447,8 +447,8 @@ export async function POST(req: NextRequest) {
         let convertedCount = 0;
         const sampleChanges: Array<{ term: string; before: string; after: string }> = [];
 
-        const txRes = dryRun
-          ? { ok: true as const }
+        const txRes: { ok: boolean; error?: string } = dryRun
+          ? { ok: true }
           : await updateWorkspaceTransaction((current) => {
               scannedCount = 0;
               convertedCount = 0;
