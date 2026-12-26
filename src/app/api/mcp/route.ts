@@ -225,6 +225,7 @@ export async function POST(req: NextRequest) {
                   '• 新增／修改／搬移／刪除題目 → push_quiz_items / update_quiz_items / move_quiz_items / delete_quiz_items',
                   '• 檢查使用者回報的問題（含答對錯與答案）→ get_reported_issues，修好後 → resolve_reported_issue',
                   '• 題庫品質／分類稽核 → audit_quiz_quality / audit_quiz_set_assignments',
+                  '• 將單字集釋義批次簡轉繁（台灣正體）→ convert_set_to_traditional（可傳 setId，含子集；不傳則轉全部）',
                 ].join('\n'),
                 inputSchema: {
                   type: 'object',
@@ -242,6 +243,7 @@ export async function POST(req: NextRequest) {
                         'add_words',
                         'update_words',
                         'delete_words',
+                        'convert_set_to_traditional',
                         'get_weak_words',
                         'get_used_words',
                         'check_question_hash',
@@ -408,6 +410,134 @@ export async function POST(req: NextRequest) {
         settings: INITIAL_USER_SETTINGS,
         updatedAt: new Date().toISOString(),
       };
+
+      if (toolName === 'convert_set_to_traditional') {
+        const rawSetId = typeof args.setId === 'string' ? args.setId.trim() : '';
+        const dryRun = args.dryRun === true;
+        let targetSetIds: Set<string> | null = null;
+        let targetTitle = '全部單字集';
+        if (rawSetId) {
+          const matched = resolveWordSet(workspace.wordSets, rawSetId);
+          if (!matched) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                result: {
+                  isError: true,
+                  content: [
+                    {
+                      type: 'text',
+                      text: `找不到單字集：${rawSetId}（請傳入單字集 ID 或精確名稱）`,
+                    },
+                  ],
+                },
+              },
+              { headers: CORS_HEADERS }
+            );
+          }
+          targetTitle = matched.title;
+          targetSetIds = new Set<string>([matched.id]);
+          for (const s of workspace.wordSets) {
+            if (s.parentId === matched.id) targetSetIds.add(s.id);
+          }
+        }
+
+        let scannedCount = 0;
+        let convertedCount = 0;
+        const sampleChanges: Array<{ term: string; before: string; after: string }> = [];
+
+        const txRes = dryRun
+          ? { ok: true as const }
+          : await updateWorkspaceTransaction((current) => {
+              scannedCount = 0;
+              convertedCount = 0;
+              sampleChanges.length = 0;
+              const base = current || workspace;
+              const nextWords = base.words.map((w) => {
+                if (targetSetIds && !targetSetIds.has(w.setId)) return w;
+                scannedCount++;
+                const nextDef = toTraditionalTW(w.definition || '');
+                if (nextDef !== (w.definition || '')) {
+                  convertedCount++;
+                  if (sampleChanges.length < 10) {
+                    sampleChanges.push({
+                      term: w.term,
+                      before: w.definition,
+                      after: nextDef,
+                    });
+                  }
+                  return { ...w, definition: nextDef };
+                }
+                return w;
+              });
+              if (convertedCount === 0) {
+                return { next: base, result: { scannedCount, convertedCount } };
+              }
+              return {
+                next: {
+                  ...base,
+                  words: nextWords,
+                  updatedAt: new Date().toISOString(),
+                },
+                result: { scannedCount, convertedCount },
+              };
+            });
+
+        if (dryRun) {
+          for (const w of workspace.words) {
+            if (targetSetIds && !targetSetIds.has(w.setId)) continue;
+            scannedCount++;
+            const nextDef = toTraditionalTW(w.definition || '');
+            if (nextDef !== (w.definition || '')) {
+              convertedCount++;
+              if (sampleChanges.length < 10) {
+                sampleChanges.push({
+                  term: w.term,
+                  before: w.definition,
+                  after: nextDef,
+                });
+              }
+            }
+          }
+        }
+
+        if (!txRes.ok) {
+          return NextResponse.json(
+            {
+              jsonrpc: '2.0',
+              id,
+              error: { code: -32603, message: `Firestore 寫入失敗: ${txRes.error}` },
+            },
+            { status: 500, headers: CORS_HEADERS }
+          );
+        }
+
+        return NextResponse.json(
+          {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    message: dryRun
+                      ? `預覽完成：「${targetTitle}」掃描 ${scannedCount} 字，其中 ${convertedCount} 字可轉為台灣正體（未寫入）。`
+                      : `轉換完成：「${targetTitle}」掃描 ${scannedCount} 字，已將 ${convertedCount} 字轉為台灣正體。`,
+                    targetTitle,
+                    dryRun,
+                    scannedCount,
+                    convertedCount,
+                    sampleChanges,
+                  }),
+                },
+              ],
+            },
+          },
+          { headers: CORS_HEADERS }
+        );
+      }
 
       if (toolName === 'get_word_sets') {
         let sets = workspace.wordSets;
