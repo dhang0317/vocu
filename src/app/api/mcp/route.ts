@@ -213,8 +213,19 @@ export async function POST(req: NextRequest) {
             tools: [
               {
                 name: 'vocu',
-                description:
-                  'Vocu 萬能工具：透過 action 執行所有單字集、單字、學習狀態、題庫與稽核操作。所有額外參數可直接放在頂層或 params 物件內。',
+                description: [
+                  'Vocu 萬能工具：透過 action 執行所有單字集、單字、學習狀態、題庫與稽核操作。額外參數可直接放頂層或 params 內。',
+                  '【選用指南】',
+                  '• 看單字集清單／釘選(pinned)／分界線(belowDivider)／題數統計 → get_word_sets（預設排除分界線以下，要看全部加 excludeBelowDivider:false）',
+                  '• 新增／修改／刪除／合併／比較單字集 → create_word_set / update_word_set / delete_word_set / merge_word_sets / diff_word_sets',
+                  '• 搜尋／新增／修改／刪除單字 → find_word / add_words / update_words / delete_words',
+                  '• 看弱點單字或錯誤紀錄 → get_weak_words；只查已出過題的單字清單與次數 → get_used_words（不含題幹！）',
+                  '• 看完整題幹、選項與答案 → get_quiz_items（務必帶 fields:"full" 或 "review"；要含分界線下帶 excludeBelowDivider:false）',
+                  '• 看已封存題目 → get_archived_quizzes；查 questionHash 是否重複 → check_question_hash',
+                  '• 新增／修改／搬移／刪除題目 → push_quiz_items / update_quiz_items / move_quiz_items / delete_quiz_items',
+                  '• 檢查使用者回報的問題（含答對錯與答案）→ get_reported_issues，修好後 → resolve_reported_issue',
+                  '• 題庫品質／分類稽核 → audit_quiz_quality / audit_quiz_set_assignments',
+                ].join('\n'),
                 inputSchema: {
                   type: 'object',
                   properties: {
