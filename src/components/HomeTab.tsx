@@ -516,10 +516,10 @@ export function HomeTab() {
                       }}
                       title={set.pinned ? '取消釘選' : '釘選置頂'}
                       aria-label={set.pinned ? '取消釘選' : '釘選置頂'}
-                      className={`p-1 rounded-md transition cursor-pointer ${
+                      className={`p-1 rounded-md border transition cursor-pointer ${
                         set.pinned
-                          ? 'bg-white text-[#000000]'
-                          : 'text-zinc-500 hover:text-white hover:bg-white/10'
+                          ? 'bg-white text-[#000000] border-white'
+                          : 'border-white/15 text-zinc-400 hover:text-white hover:border-white/40 hover:bg-white/10'
                       }`}
                     >
                       <Pin className={`w-3.5 h-3.5 ${set.pinned ? 'fill-current' : ''}`} />
@@ -834,7 +834,18 @@ export function HomeTab() {
                     : !currentSet
                       ? '請先選擇單字集'
                       : '請先選擇題型'
-                  : `開始練習：${currentSet.title}`}
+                  : `開始練習（${currentSet.title}・${
+                      (
+                        {
+                          word_bank_cloze: '文意選填',
+                          letter_hint_cloze: '文意字彙',
+                          multiple_choice_cloze: '單句克漏字',
+                          zh_to_en_choice: '看中選英',
+                          en_to_zh_choice: '看英選中',
+                          flashcard: '單字閃卡',
+                        } as Record<QuestionType, string>
+                      )[selectedQuestionType]
+                    }）`}
             </span>
           </button>
         </div>
