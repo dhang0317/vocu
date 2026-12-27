@@ -359,7 +359,13 @@ export function buildMultipleChoiceQuizSession(params: {
 
   for (const w of words) {
     const term = String(w.term || '').trim();
-    if (!term || hasDictPlaceholder(term)) continue;
+    if (
+      !term ||
+      hasDictPlaceholder(term) ||
+      /[\u4e00-\u9fff+=<>→]|\bp\.p\./i.test(term)
+    ) {
+      continue;
+    }
     const isSingle = !/\s/.test(term);
     const posTags = normalizePosTags(w.pos);
     const entry: DistractorEntry = { term, key: term.toLowerCase(), setId: w.setId, isSingle, posTags };
