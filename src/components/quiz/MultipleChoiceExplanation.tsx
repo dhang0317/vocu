@@ -5,6 +5,7 @@ import { Flag, Check } from 'lucide-react';
 import { MultipleChoiceClozeQuiz, WordItem } from '@/types/vocu';
 import { cleanSentenceTranslation, sanitizeDefinition } from '@/lib/textUtils';
 import { reportQuizIssue } from '@/lib/firestoreSync';
+import { ReportIssueModal } from './ReportIssueModal';
 
 interface MultipleChoiceExplanationProps {
   question: MultipleChoiceClozeQuiz;
@@ -24,6 +25,7 @@ export function MultipleChoiceExplanation({
   onDismissFeed,
 }: MultipleChoiceExplanationProps) {
   const [reportState, setReportState] = useState<'idle' | 'saving' | 'done'>('idle');
+  const [reportOpen, setReportOpen] = useState(false);
   const cleanedExp = cleanSentenceTranslation(q.explanation || '');
 
   const optionGlosses = q.options.map((o) => {
@@ -44,11 +46,13 @@ export function MultipleChoiceExplanation({
     };
   });
 
-  const handleReport = async (e: React.MouseEvent) => {
+  const handleReport = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (reportState !== 'idle') return;
-    const note = window.prompt('備註問題（可留空直接送出，例如：慣用語寫反、詞性不符）：', '');
-    if (note === null) return;
+    setReportOpen(true);
+  };
+
+  const submitReport = async (note: string) => {
     setReportState('saving');
     const res = await reportQuizIssue({
       questionHash: q.questionHash || q.id,
@@ -57,11 +61,15 @@ export function MultipleChoiceExplanation({
       type: q.type,
       targetTerm: q.targetTerm,
       sentence: q.sentence,
-      note: note.trim(),
+      note,
       isCorrect,
       correctAnswer: `${q.correctLabel}. ${q.targetTerm}`,
     });
+    if (!res.ok) {
+      window.alert(`回報失敗：${res.error || '未知錯誤'}`);
+    }
     setReportState(res.ok ? 'done' : 'idle');
+    setReportOpen(false);
   };
 
   return (
@@ -153,6 +161,12 @@ export function MultipleChoiceExplanation({
           </div>
         </div>
       </div>
+      <ReportIssueModal
+        open={reportOpen}
+        submitting={reportState === 'saving'}
+        onCancel={() => setReportOpen(false)}
+        onSubmit={submitReport}
+      />
     </div>
   );
 }

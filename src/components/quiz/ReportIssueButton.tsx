@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Flag, Check } from 'lucide-react';
 import { reportQuizIssue } from '@/lib/firestoreSync';
+import { ReportIssueModal } from './ReportIssueModal';
 
 /** 通用「回報」按鈕：把題目問題寫入 reported_issues，之後由 MCP 讀取修正。 */
 export function ReportIssueButton({
@@ -27,11 +28,15 @@ export function ReportIssueButton({
   className?: string;
 }) {
   const [state, setState] = useState<'idle' | 'saving' | 'done'>('idle');
-  const onClick = async (e: React.MouseEvent) => {
+  const [open, setOpen] = useState(false);
+
+  const onClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (state !== 'idle') return;
-    const note = window.prompt('備註問題（可留空直接送出，例如：詞性不符、例句錯誤）：', '');
-    if (note === null) return;
+    setOpen(true);
+  };
+
+  const handleSubmit = async (note: string) => {
     setState('saving');
     const payload: Parameters<typeof reportQuizIssue>[0] = {
       questionHash: id,
@@ -40,7 +45,7 @@ export function ReportIssueButton({
       type,
       targetTerm,
       sentence,
-      note: note.trim(),
+      note,
     };
     if (isCorrect !== undefined) payload.isCorrect = isCorrect;
     if (userAnswer !== undefined) payload.userAnswer = userAnswer;
@@ -50,26 +55,36 @@ export function ReportIssueButton({
       window.alert(`回報失敗：${res.error || '未知錯誤'}`);
     }
     setState(res.ok ? 'done' : 'idle');
+    setOpen(false);
   };
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={state !== 'idle'}
-      title="回報此題問題給 MCP"
-      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-medium text-zinc-300 transition cursor-pointer disabled:cursor-default disabled:opacity-80 ${className}`}
-    >
-      {state === 'done' ? (
-        <>
-          <Check className="w-3 h-3 text-[#8CC4A7]" />
-          <span className="text-[#8CC4A7]">已回報</span>
-        </>
-      ) : (
-        <>
-          <Flag className="w-3 h-3" />
-          <span>{state === 'saving' ? '送出中' : '回報'}</span>
-        </>
-      )}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={state !== 'idle'}
+        title="回報此題問題給 MCP"
+        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-medium text-zinc-300 transition cursor-pointer disabled:cursor-default disabled:opacity-80 ${className}`}
+      >
+        {state === 'done' ? (
+          <>
+            <Check className="w-3 h-3 text-[#8CC4A7]" />
+            <span className="text-[#8CC4A7]">已回報</span>
+          </>
+        ) : (
+          <>
+            <Flag className="w-3 h-3" />
+            <span>{state === 'saving' ? '送出中' : '回報'}</span>
+          </>
+        )}
+      </button>
+      <ReportIssueModal
+        open={open}
+        submitting={state === 'saving'}
+        onCancel={() => setOpen(false)}
+        onSubmit={handleSubmit}
+      />
+    </>
   );
 }
