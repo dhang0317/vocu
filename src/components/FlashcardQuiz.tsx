@@ -2,7 +2,7 @@
 import { sanitizeDefinition, sanitizeTermAndPos } from '@/lib/textUtils';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X, Shuffle, Volume2, Play, Pause } from 'lucide-react';
+import { X, Shuffle, Volume2, Play, Pause, Star } from 'lucide-react';
 import { QuizItem, WordItem } from '@/types/vocu';
 import { cleanSentenceTranslation } from '@/lib/textUtils';
 import { ReportIssueButton } from './quiz/ReportIssueButton';
@@ -33,8 +33,34 @@ export function FlashcardQuiz({
     [wordSets]
   );
   const [shuffleSeed, setShuffleSeed] = useState(0);
+  const [starredOnly, setStarredOnly] = useState(false);
+  const [starredIds, setStarredIds] = useState<Set<string>>(() => {
+    if (typeof window === 'undefined') return new Set();
+    try {
+      const raw = window.localStorage.getItem('vocu_flashcard_stars');
+      if (!raw) return new Set();
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
 
-  const deck = useMemo(() => {
+  const toggleStar = useCallback((wordId: string) => {
+    setStarredIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(wordId)) next.delete(wordId);
+      else next.add(wordId);
+      try {
+        window.localStorage.setItem('vocu_flashcard_stars', JSON.stringify(Array.from(next)));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const baseDeck = useMemo(() => {
     const valid = words.filter((w) => w.term?.trim() && w.definition?.trim());
     const baseIds = setIds && setIds.length > 0 ? setIds : [setId];
     const targetSetIds = new Set<string>(baseIds);
@@ -50,7 +76,17 @@ export function FlashcardQuiz({
       return true;
     });
     return shuffle(unique);
-  }, [setId, words, wordSets, shuffleSeed]);
+  }, [setId, setIds, words, wordSets, shuffleSeed]);
+
+  const starredInDeckCount = useMemo(
+    () => baseDeck.filter((w) => starredIds.has(w.id)).length,
+    [baseDeck, starredIds]
+  );
+
+  const deck = useMemo(
+    () => (starredOnly ? baseDeck.filter((w) => starredIds.has(w.id)) : baseDeck),
+    [baseDeck, starredOnly, starredIds]
+  );
 
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -235,14 +271,33 @@ export function FlashcardQuiz({
     return (
       <div className="fixed inset-0 z-50 bg-[#000000] flex items-center justify-center p-4">
         <div className="max-w-md w-full border border-white/10 rounded-2xl p-8 text-center space-y-4">
-          <p className="text-base text-zinc-300">此單字集目前沒有可供練習的單字。</p>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-5 py-2.5 rounded-xl bg-white text-[#000000] text-sm font-bold cursor-pointer"
-          >
-            返回
-          </button>
+          <p className="text-base text-zinc-300">
+            {starredOnly
+              ? '目前還沒有標記星星的單字。'
+              : '此單字集目前沒有可供練習的單字。'}
+          </p>
+          <div className="flex items-center justify-center gap-2">
+            {starredOnly && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStarredOnly(false);
+                  setIndex(0);
+                  setFlipped(false);
+                }}
+                className="px-5 py-2.5 rounded-xl border border-white/15 text-zinc-200 hover:bg-white/10 text-sm font-medium cursor-pointer"
+              >
+                顯示全部
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-5 py-2.5 rounded-xl bg-white text-[#000000] text-sm font-bold cursor-pointer"
+            >
+              返回
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -289,6 +344,23 @@ export function FlashcardQuiz({
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setStarredOnly((on) => !on);
+                setIndex(0);
+                setFlipped(false);
+              }}
+              title={starredOnly ? '切換為顯示全部單字' : '只看標記星星的單字'}
+              className={`inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer transition whitespace-nowrap shrink-0 ${
+                starredOnly
+                  ? 'bg-[#000000] border-amber-400 text-amber-400 font-bold'
+                  : 'hover:bg-white/10 text-zinc-300 hover:text-white border-white/10'
+              }`}
+            >
+              <Star className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${starredOnly ? 'fill-amber-400' : ''}`} />
+              <span>{starredInDeckCount}</span>
+            </button>
             <button
               type="button"
               onClick={() => setAutoPlay((on) => !on)}
@@ -405,17 +477,34 @@ export function FlashcardQuiz({
               sentence={word.definition}
             />
           </div>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              speak(word.term);
-            }}
-            title="發音"
-            className="absolute top-5 right-5 p-2.5 rounded-xl border border-white/10 hover:border-white/30 text-zinc-400 hover:text-white transition cursor-pointer"
-          >
-            <Volume2 className="w-5 h-5" />
-          </button>
+          <div className="absolute top-5 right-5 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleStar(word.id);
+              }}
+              title={starredIds.has(word.id) ? '取消星星標記' : '標記星星'}
+              className={`p-2.5 rounded-xl border transition cursor-pointer ${
+                starredIds.has(word.id)
+                  ? 'border-amber-400/70 text-amber-400 bg-[#000000]'
+                  : 'border-white/10 hover:border-white/30 text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Star className={`w-5 h-5 ${starredIds.has(word.id) ? 'fill-amber-400' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                speak(word.term);
+              }}
+              title="發音"
+              className="p-2.5 rounded-xl border border-white/10 hover:border-white/30 text-zinc-400 hover:text-white transition cursor-pointer"
+            >
+              <Volume2 className="w-5 h-5" />
+            </button>
+          </div>
 
           {(() => {
             const { term: cleanTerm, pos: displayPos } = sanitizeTermAndPos(
