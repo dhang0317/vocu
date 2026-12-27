@@ -51,7 +51,6 @@ export async function GET() {
       tools: [
         'get_word_sets',
         'find_word',
-        'get_weak_words',
         'get_used_words',
         'check_question_hash',
         'push_quiz_items',
@@ -121,7 +120,7 @@ export async function POST(req: NextRequest) {
                   '• 看單字集清單／釘選(pinned)／分界線(belowDivider)／題數統計 → get_word_sets（預設排除分界線以下，要看全部加 excludeBelowDivider:false）',
                   '• 新增／修改／刪除／合併／比較單字集 → create_word_set / update_word_set / delete_word_set / merge_word_sets / diff_word_sets',
                   '• 搜尋／新增／修改／刪除單字 → find_word / add_words / update_words / delete_words',
-                  '• 看弱點單字或錯誤紀錄 → get_weak_words；只查已出過題的單字清單與次數 → get_used_words（不含題幹！）',
+                  '• 只查已出過題的單字清單與次數 → get_used_words（不含題幹！）',
                   '• 看完整題幹、選項與答案 → get_quiz_items（務必帶 fields:"full" 或 "review"；要含分界線下帶 excludeBelowDivider:false；可篩 isAnswered:true 與 sortBy:"answeredAt"）',
                   '• 看已封存題目 → get_archived_quizzes；查 questionHash 是否重複 → check_question_hash',
                   '• 新增／修改／搬移／刪除題目 → push_quiz_items / update_quiz_items / move_quiz_items / delete_quiz_items',
@@ -146,7 +145,6 @@ export async function POST(req: NextRequest) {
                         'update_words',
                         'delete_words',
                         'convert_set_to_traditional',
-                        'get_weak_words',
                         'get_used_words',
                         'check_question_hash',
                         'get_quiz_items',
@@ -207,7 +205,6 @@ export async function POST(req: NextRequest) {
           delete: 'delete_words',
         },
         get_study_status: {
-          weak_words: 'get_weak_words',
           used_words: 'get_used_words',
           check_hash: 'check_question_hash',
         },

@@ -261,10 +261,6 @@ export function ProfileTab() {
                 <span className="text-[11px] font-sans text-zinc-500">讀取單字集與字詞</span>
               </li>
               <li className="flex items-center justify-between">
-                <span className="text-zinc-300">vocu.get_weak_words</span>
-                <span className="text-[11px] font-sans text-zinc-500">取得錯題與權重佇列</span>
-              </li>
-              <li className="flex items-center justify-between">
                 <span className="text-zinc-300">vocu.check_question_hash</span>
                 <span className="text-[11px] font-sans text-zinc-500">驗證題幹是否已做過</span>
               </li>
