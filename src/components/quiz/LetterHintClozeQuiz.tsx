@@ -140,7 +140,7 @@ export function LetterHintClozeQuiz({
           >
             × {wrongLhCount}
           </button>
-          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#10B981]/20 text-[#10B981]">
+          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#000000] text-[#10B981]">
             ✓ {correctLhCount}
           </span>
           <button

@@ -159,7 +159,7 @@ export function MultipleChoiceClozeQuiz({
             >
               ✗ {wrongMcCount}
             </button>
-            <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#10B981]/20 text-[#34D399]">
+            <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#000000] text-[#34D399]">
               ✓ {correctMcCount}
             </span>
             <button
@@ -265,7 +265,7 @@ export function MultipleChoiceClozeQuiz({
                         'bg-white/[0.06] border-white/25 text-zinc-100 hover:bg-white/[0.12] hover:border-white/40';
                       if (isAnswered) {
                         if (isCorrectOpt) {
-                          optStyle = 'bg-[#10B981]/20 border-[#10B981]/50 text-[#34D399] font-semibold';
+                          optStyle = 'bg-[#000000] border-[#10B981]/50 text-[#34D399] font-semibold';
                         } else if (isSelected && !isCorrectOpt) {
                           optStyle = 'bg-[#EF4444]/20 border-[#EF4444]/50 text-[#F87171] font-semibold';
                         } else {

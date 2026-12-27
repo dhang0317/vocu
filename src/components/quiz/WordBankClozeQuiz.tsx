@@ -154,13 +154,13 @@ export function WordBankClozeQuiz({
           'border-zinc-500 text-zinc-300 hover:border-zinc-300';
         if (isCurrentActive) {
           buttonStyle =
-            'border-[#10B981] bg-[#10B981]/15 text-[#34D399] rounded-t-md';
+            'border-[#10B981] bg-[#000000] text-[#34D399] rounded-t-md';
         } else if (!isSubmitted && chosenOpt) {
           buttonStyle =
-            'border-[#10B981] bg-[#10B981]/20 text-[#34D399] font-semibold rounded-t-md';
+            'border-[#10B981] bg-[#000000] text-[#34D399] font-semibold rounded-t-md';
         } else if (isSubmitted) {
           buttonStyle = isCorrect
-            ? 'border-[#10B981] bg-[#10B981]/18 text-[#34D399] font-semibold rounded-t-md'
+            ? 'border-[#10B981] bg-[#000000] text-[#34D399] font-semibold rounded-t-md'
             : 'border-[#EF4444] bg-[#EF4444]/18 text-[#F87171] font-semibold rounded-t-md';
         }
 
@@ -270,7 +270,7 @@ export function WordBankClozeQuiz({
                         ? 'bg-[#000000] border-white/10 opacity-90 cursor-default'
                         : isUsed
                           ? 'bg-[#000000]/40 border-white/5 opacity-45 hover:opacity-80 cursor-pointer'
-                          : 'bg-[#000000] border-white/12 hover:bg-[#10B981]/15 hover:border-[#10B981]/60 cursor-pointer'
+                          : 'bg-[#000000] border-white/12 hover:bg-[#000000] hover:border-[#10B981]/60 cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
@@ -283,7 +283,7 @@ export function WordBankClozeQuiz({
                         </span>
                       </div>
                       {isUsed && (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#10B981]/20 text-[#34D399] shrink-0">
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#000000] text-[#34D399] shrink-0">
                           {usedInBlank}
                         </span>
                       )}
