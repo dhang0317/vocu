@@ -1,4 +1,4 @@
-import { sanitizeDefinition, sanitizeTermAndPos } from './textUtils';
+import { normalizeVocabEntry, sanitizeDefinition } from './textUtils';
 
 function stripHtml(raw: string): string {
   return raw
@@ -178,19 +178,9 @@ export async function extractTextFromApkgFile(
       }
       if (!rawFront || !rawBack) continue;
 
-      const { term, pos } = sanitizeTermAndPos(rawFront, '');
-      if (!term || !/[a-zA-Z]/.test(term)) continue;
-
-      // 若 back 開頭帶有詞性縮寫（如 "n. 干早..."），拆出來當 pos
-      let finalPos = pos;
-      let finalDef = rawBack;
-      const backPosMatch = finalDef.match(
-        /^(n\.|v\.|vt\.|vi\.|adj\.|adv\.|prep\.|conj\.|pron\.|phr\.|aux\.|interj\.)\s+([\s\S]+)$/i
-      );
-      if (backPosMatch) {
-        if (!finalPos) finalPos = backPosMatch[1].toLowerCase();
-        finalDef = backPosMatch[2].trim();
-      }
+      const normalized = normalizeVocabEntry({ term: rawFront, pos: '', definition: rawBack });
+      if (!normalized) continue;
+      const { term, pos: finalPos, definition: finalDef } = normalized;
 
       const key = term.toLowerCase();
       if (seen.has(key) || !finalDef) continue;
