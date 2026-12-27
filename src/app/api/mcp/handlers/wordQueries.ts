@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   VocuWorkspaceDoc,
+  loadMcpQuizzesBySetId,
   loadMcpQuizzesFromSubcollection,
 } from '@/lib/firestoreSync';
 import { analyzeWordPriority } from '@/lib/quizEngine';
@@ -169,7 +170,9 @@ export async function handleWordQueryTool(
           letter_hint_cloze: new Map(),
         };
 
-        const subQuizzes = await loadMcpQuizzesFromSubcollection();
+        const subQuizzes = scopedSetId
+          ? await loadMcpQuizzesBySetId(scopedSetId)
+          : await loadMcpQuizzesFromSubcollection();
         const mergedMap = new Map<string, (typeof workspace.quizBank)[number]>();
         [...workspace.quizBank, ...subQuizzes].forEach((q) => mergedMap.set(q.id, q));
 

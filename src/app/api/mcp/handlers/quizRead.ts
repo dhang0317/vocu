@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   VocuWorkspaceDoc,
+  loadMcpQuizzesBySetId,
   loadMcpQuizzesFromSubcollection,
   saveMcpQuizzesToSubcollection,
   deleteMcpQuizzesFromSubcollection,
@@ -108,17 +109,22 @@ export async function handleQuizReadTool(
               ? 'full'
               : 'summary';
         const includeDetails = fieldsMode === 'full';
-        const subQuizzes = await loadMcpQuizzesFromSubcollection();
+        const hasSetId = typeof args.setId === 'string' && args.setId.trim().length > 0;
+        let resolvedSetId: string | null = null;
+        if (hasSetId) {
+          const rawKey = String(args.setId).trim();
+          const matchedSet = resolveWordSet(workspace.wordSets, rawKey);
+          resolvedSetId = matchedSet ? matchedSet.id : rawKey;
+        }
+        const subQuizzes = resolvedSetId
+          ? await loadMcpQuizzesBySetId(resolvedSetId)
+          : await loadMcpQuizzesFromSubcollection();
         const mergedMap = new Map<string, QuizItem>();
         [...workspace.quizBank, ...subQuizzes].forEach((q) => mergedMap.set(q.id, q));
         let allQuizzes = Array.from(mergedMap.values());
         const totalAllQuizzes = allQuizzes.length;
-        const hasSetId = typeof args.setId === 'string' && args.setId.trim().length > 0;
-        if (hasSetId) {
-          const rawKey = String(args.setId).trim();
-          const matchedSet = resolveWordSet(workspace.wordSets, rawKey);
-          const resolvedId = matchedSet ? matchedSet.id : rawKey;
-          allQuizzes = allQuizzes.filter((q) => q.setId === resolvedId);
+        if (resolvedSetId) {
+          allQuizzes = allQuizzes.filter((q) => q.setId === resolvedSetId);
         }
         const excludeBelowDivider =
           typeof args.excludeBelowDivider === 'boolean' ? args.excludeBelowDivider : !hasSetId;
