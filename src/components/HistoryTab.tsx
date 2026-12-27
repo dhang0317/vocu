@@ -193,7 +193,7 @@ export function HistoryTab() {
 
   return (
     <div className="space-y-4 pb-24">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2.5">
+      <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
         <div>
           <div className="flex items-center gap-2.5">
             <h2 className="text-lg font-bold text-white">
@@ -220,8 +220,11 @@ export function HistoryTab() {
               </button>
             </div>
           </div>
-          <p className="text-xs text-zinc-400 mt-0.5">
-            共 {words.length} 筆（不重複 {uniqueWordCount} 字）・{wordSets.length} 個單字集・符合 {filteredAnalyzedWords.length} 筆
+          <p className="text-xs text-zinc-400 mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
+            <span>共 <b className="text-zinc-200 font-semibold">{words.length}</b> 筆</span>
+            <span>不重複 <b className="text-zinc-200 font-semibold">{uniqueWordCount}</b> 字</span>
+            <span><b className="text-zinc-200 font-semibold">{wordSets.length}</b> 個單字集</span>
+            <span>符合 <b className="text-zinc-200 font-semibold">{filteredAnalyzedWords.length}</b> 筆</span>
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
