@@ -19,6 +19,8 @@ import {
 } from '@/lib/seedData';
 import {
   loadWorkspaceFromFirestore,
+  loadWorkspaceMetaFromFirestore,
+  loadWordsFromBuckets,
   saveWorkspaceToFirestore,
   loadMcpQuizzesFromSubcollection,
   loadMcpQuizzesBySetId,
@@ -187,7 +189,19 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    const p1 = loadWorkspaceFromFirestore();
+    const metaPromise = loadWorkspaceMetaFromFirestore();
+    const wordsPromise = loadWordsFromBuckets();
+
+    // 第二階段：背景補齊 2 萬多筆單字，不阻塞首頁顯示單字集清單
+    wordsPromise
+      .then((bucketWords) => {
+        if (!active || !bucketWords) return;
+        isRemoteUpdateRef.current = true;
+        setWords(bucketWords);
+      })
+      .catch(() => {});
+
+    const p1 = metaPromise;
     p1.finally(() => {
       workspaceReadyRef.current = true;
       setWorkspaceReady(true);
@@ -206,7 +220,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
           setTimeout(() => setWordSets((prev) => [...prev]), 150);
         }
       }
-      if (Array.isArray(remote.words)) setWords(remote.words);
+      if (Array.isArray(remote.words) && remote.words.length > 0) setWords(remote.words);
       if (Array.isArray(remote.practiceLogs)) setPracticeLogs(remote.practiceLogs);
       if (Array.isArray(remote.quizBank)) {
         const remoteWords = Array.isArray(remote.words) ? remote.words : [];

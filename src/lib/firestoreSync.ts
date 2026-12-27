@@ -25,7 +25,7 @@ interface WordBucketDoc {
 // 已知雲端 bucket 內容（id -> items JSON），用來只寫入有變動的 bucket、免去每次儲存都重新讀取整個集合
 let knownBuckets: Map<string, string> | null = null;
 
-async function loadWordsFromBuckets(): Promise<WordItem[] | null> {
+export async function loadWordsFromBuckets(): Promise<WordItem[] | null> {
   try {
     const colRef = collection(
       db,
@@ -122,6 +122,19 @@ async function saveWordsToBuckets(words: WordItem[]): Promise<void> {
     }
   }
   knownBuckets = nextKnown;
+}
+
+/** 僅讀取主文件（不含 word_buckets 內 2 萬多個單字），首頁可先秒開顯示單字集清單。 */
+export async function loadWorkspaceMetaFromFirestore(): Promise<VocuWorkspaceDoc | null> {
+  try {
+    const ref = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return null;
+    return snap.data() as VocuWorkspaceDoc;
+  } catch (err) {
+    console.error('Firestore meta load error:', err);
+    return null;
+  }
 }
 
 export async function loadWorkspaceFromFirestore(): Promise<VocuWorkspaceDoc | null> {
