@@ -174,11 +174,11 @@ export function HistoryTab() {
   const shown = filteredAnalyzedWords.slice(0, limit);
   const pillBase = 'px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer whitespace-nowrap';
   const pill = (active: boolean) =>
-    `${pillBase} ${active ? 'bg-white text-[#000000] border-white font-semibold' : 'bg-[#222225] text-zinc-300 border-white/10 hover:border-white/30'}`;
+    `${pillBase} ${active ? 'bg-white text-[#000000] border-white font-semibold' : 'bg-[#000000] text-zinc-300 border-white/10 hover:border-white/30'}`;
 
   return (
     <div className="space-y-5 pb-24">
-      <div className="bg-[#222225] border border-white/10 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+      <div className="bg-[#000000] border border-white/10 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           <Terminal className="w-4 h-4 text-zinc-400 shrink-0" />
           <span className="text-xs text-zinc-400 shrink-0">MCP 網址</span>
@@ -193,7 +193,7 @@ export function HistoryTab() {
         </button>
       </div>
 
-      <div className="flex items-end justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2.5">
         <div>
           <h2 className="text-lg font-bold text-white">單字庫</h2>
           <p className="text-xs text-zinc-400 mt-0.5">
@@ -201,7 +201,7 @@ export function HistoryTab() {
             {filteredAnalyzedWords.length !== words.length && `・符合 ${filteredAnalyzedWords.length} 個`}
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
           <button
             type="button"
             onClick={() => {
@@ -248,7 +248,7 @@ export function HistoryTab() {
               setDedupMessage(`已匯出 ${targetWords.length} 個單字`);
               setTimeout(() => setDedupMessage(null), 3500);
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#222225] border border-white/10 hover:border-white/30 text-xs font-medium text-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#000000] border border-white/10 hover:border-white/30 text-xs font-medium text-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5" />
             匯出 JSON
@@ -263,7 +263,7 @@ export function HistoryTab() {
               setDedupMessage(removed > 0 ? `已移除 ${removed} 個重複單字` : '沒有找到重複單字');
               setTimeout(() => setDedupMessage(null), 3500);
             }}
-            className="px-3 py-1.5 rounded-xl bg-[#222225] border border-white/10 hover:border-white/30 text-xs font-medium text-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
+            className="px-3 py-1.5 rounded-xl bg-[#000000] border border-white/10 hover:border-white/30 text-xs font-medium text-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
           >
             去除重複
           </button>
@@ -290,7 +290,7 @@ export function HistoryTab() {
             setDedupMessage(`已新增「${t}」`);
             setTimeout(() => setDedupMessage(null), 3000);
           }}
-          className="bg-[#222225] border border-white/15 rounded-2xl p-4 space-y-3"
+          className="bg-[#000000] border border-white/15 rounded-2xl p-4 space-y-3"
         >
           <div className="flex items-center justify-between">
             <span className="text-sm font-bold text-white">新增單字</span>
@@ -345,7 +345,7 @@ export function HistoryTab() {
       )}
 
       {dedupMessage && (
-        <div className="rounded-xl bg-[#222225] border border-white/15 px-3.5 py-2 text-xs text-zinc-200">
+        <div className="rounded-xl bg-[#000000] border border-white/15 px-3.5 py-2 text-xs text-zinc-200">
           {dedupMessage}
         </div>
       )}
@@ -356,7 +356,7 @@ export function HistoryTab() {
           value={query}
           onChange={(e) => { setQuery(e.target.value); setLimit(60); }}
           placeholder="搜尋單字或中文"
-          className="w-full bg-[#222225] border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
+          className="w-full bg-[#000000] border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
         />
       </div>
 
@@ -379,7 +379,7 @@ export function HistoryTab() {
           const inlineEx = extractInlineExample(word.definition);
           const hasStats = stats && stats.ok + stats.ng > 0;
           return (
-            <div key={word.id} className="bg-[#222225] border border-white/10 rounded-2xl p-4 flex flex-col gap-2">
+            <div key={word.id} className="bg-[#000000] border border-white/10 rounded-2xl p-4 flex flex-col gap-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-baseline gap-2 flex-wrap min-w-0">
                   <span className="text-base font-bold text-white break-words">{word.term}</span>
@@ -430,7 +430,7 @@ export function HistoryTab() {
       {filteredAnalyzedWords.length > limit && (
         <button
           onClick={() => setLimit((l) => l + 120)}
-          className="w-full py-3 rounded-xl bg-[#222225] border border-white/10 text-sm text-zinc-300 cursor-pointer hover:border-white/30"
+          className="w-full py-3 rounded-xl bg-[#000000] border border-white/10 text-sm text-zinc-300 cursor-pointer hover:border-white/30"
         >
           顯示更多（還有 {filteredAnalyzedWords.length - limit} 個）
         </button>
