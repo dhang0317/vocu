@@ -26,7 +26,7 @@ import { WeightStatusBadge } from './SetIcon';
 import { WordWeightStatus } from '@/types/vocu';
 
 export function HistoryTab() {
-  const { wordSets, words, practiceLogs, settings, startQuiz, deduplicateWords, addWord } = useVocu();
+  const { wordSets, words, practiceLogs, settings, startQuiz, deduplicateWords } = useVocu();
 
   const [viewMode, setViewMode] = useState<'timeline' | 'word_weights'>('word_weights');
   const [logFilter, setLogFilter] = useState<'all' | 'wrong_only' | 'high_error'>('all');
@@ -37,11 +37,7 @@ export function HistoryTab() {
   const [limit, setLimit] = useState(60);
   const [copiedMcp, setCopiedMcp] = useState(false);
   const [dedupMessage, setDedupMessage] = useState<string | null>(null);
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [newTerm, setNewTerm] = useState('');
-  const [newPos, setNewPos] = useState('n.');
-  const [newDef, setNewDef] = useState('');
-  const [newSetId, setNewSetId] = useState('');
+  const [dedupConfirm, setDedupConfirm] = useState<{ targetSet?: string; label: string } | null>(null);
 
   const speakWord = (text: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -231,16 +227,6 @@ export function HistoryTab() {
           <button
             type="button"
             onClick={() => {
-              setNewSetId(selectedSetFilter !== 'all' ? selectedSetFilter : wordSets[0]?.id || '');
-              setShowAddForm((v) => !v);
-            }}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white text-[#000000] hover:bg-zinc-200 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
-          >
-            新增單字
-          </button>
-          <button
-            type="button"
-            onClick={() => {
               const dateStr = new Date().toISOString().slice(0, 10);
               const isAll = selectedSetFilter === 'all';
               const targetSets = isAll
@@ -282,10 +268,7 @@ export function HistoryTab() {
             onClick={() => {
               const targetSet = selectedSetFilter === 'all' ? undefined : selectedSetFilter;
               const label = targetSet ? setMap.get(targetSet)?.title || '此單字集' : '所有單字集';
-              if (!window.confirm(`確定要去除「${label}」內的重複單字嗎？`)) return;
-              const removed = deduplicateWords(targetSet);
-              setDedupMessage(removed > 0 ? `已移除 ${removed} 個重複單字` : '沒有找到重複單字');
-              setTimeout(() => setDedupMessage(null), 3500);
+              setDedupConfirm({ targetSet, label });
             }}
             className="px-3 py-1.5 rounded-xl bg-[#000000] border border-white/10 hover:border-white/30 text-xs font-medium text-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
           >
@@ -294,78 +277,42 @@ export function HistoryTab() {
         </div>
       </div>
 
-      {showAddForm && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const t = newTerm.trim();
-            const d = newDef.trim();
-            const target = newSetId || wordSets[0]?.id;
-            if (!t || !d || !target) return;
-            addWord({
-              setId: target,
-              term: t,
-              pos: newPos.trim() || 'n.',
-              definition: sanitizeDefinition(d),
-            });
-            setNewTerm('');
-            setNewDef('');
-            setShowAddForm(false);
-            setDedupMessage(`已新增「${t}」`);
-            setTimeout(() => setDedupMessage(null), 3000);
-          }}
-          className="bg-[#000000] border border-white/15 rounded-2xl p-4 space-y-3"
+      {dedupConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-4"
+          onClick={() => setDedupConfirm(null)}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-bold text-white">新增單字</span>
-            <button
-              type="button"
-              onClick={() => setShowAddForm(false)}
-              className="p-1 rounded-lg text-zinc-400 hover:text-white cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+          <div
+            className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#000000] p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="text-sm font-medium text-white leading-relaxed">
+              確定要去除「{dedupConfirm.label}」內的重複單字嗎？
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDedupConfirm(null)}
+                className="px-4 py-2 rounded-xl border border-white/15 bg-[#000000] text-xs font-medium text-zinc-300 hover:border-white/30 hover:text-white cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const { targetSet } = dedupConfirm;
+                  setDedupConfirm(null);
+                  const removed = deduplicateWords(targetSet);
+                  setDedupMessage(removed > 0 ? `已移除 ${removed} 個重複單字` : '沒有找到重複單字');
+                  setTimeout(() => setDedupMessage(null), 3500);
+                }}
+                className="px-4 py-2 rounded-xl bg-white text-[#000000] hover:bg-zinc-200 text-xs font-bold cursor-pointer"
+              >
+                確定去除
+              </button>
+            </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-            <input
-              value={newTerm}
-              onChange={(e) => setNewTerm(e.target.value)}
-              placeholder="英文單字或片語"
-              required
-              className="sm:col-span-2 bg-[#000000] border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
-            />
-            <input
-              value={newPos}
-              onChange={(e) => setNewPos(e.target.value)}
-              placeholder="詞性 (n. / v. / adj.)"
-              className="bg-[#000000] border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
-            />
-            <select
-              value={newSetId}
-              onChange={(e) => setNewSetId(e.target.value)}
-              className="bg-[#000000] border border-white/10 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-white/30"
-            >
-              {wordSets.map((s) => (
-                <option key={s.id} value={s.id}>{s.title}</option>
-              ))}
-            </select>
-          </div>
-          <div className="flex gap-2.5">
-            <input
-              value={newDef}
-              onChange={(e) => setNewDef(e.target.value)}
-              placeholder="中文釋義"
-              required
-              className="flex-1 bg-[#000000] border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
-            />
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-[#000000] text-sm font-bold cursor-pointer shrink-0"
-            >
-              新增
-            </button>
-          </div>
-        </form>
+        </div>
       )}
 
       {dedupMessage && (
