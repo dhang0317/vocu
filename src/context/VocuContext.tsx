@@ -189,22 +189,21 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    const metaPromise = loadWorkspaceMetaFromFirestore();
-    const wordsPromise = loadWordsFromBuckets();
-
-    // 第二階段：背景補齊 2 萬多筆單字，不阻塞首頁顯示單字集清單
-    wordsPromise
-      .then((bucketWords) => {
-        if (!active || !bucketWords) return;
-        isRemoteUpdateRef.current = true;
-        setWords(bucketWords);
-      })
-      .catch(() => {});
-
-    const p1 = metaPromise;
+    const p1 = loadWorkspaceMetaFromFirestore();
     p1.finally(() => {
       workspaceReadyRef.current = true;
       setWorkspaceReady(true);
+      // 讓首頁單字集與當前題庫先吃滿頻寬，300ms 後再於背景拉取 2 萬多筆單字
+      setTimeout(() => {
+        if (!active) return;
+        loadWordsFromBuckets()
+          .then((bucketWords) => {
+            if (!active || !bucketWords) return;
+            isRemoteUpdateRef.current = true;
+            setWords(bucketWords);
+          })
+          .catch(() => {});
+      }, 300);
     });
     p1.then((remote) => {
       if (!active || !remote) return;
