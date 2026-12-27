@@ -67,8 +67,8 @@ class VocuErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return (
         <div className="min-h-screen bg-[#000000] text-zinc-100 flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-[#000000] border border-[#C46D5E]/40 rounded-2xl p-6 space-y-4">
-            <h2 className="text-lg font-bold text-[#C46D5E]">畫面發生錯誤</h2>
+          <div className="max-w-md w-full bg-[#000000] border border-[#EF4444]/40 rounded-2xl p-6 space-y-4">
+            <h2 className="text-lg font-bold text-[#EF4444]">畫面發生錯誤</h2>
             <p className="text-xs font-mono text-zinc-300 break-all bg-[#000000] p-3 rounded-xl border border-white/10">
               {this.state.message}
             </p>

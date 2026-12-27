@@ -69,8 +69,8 @@ export function ReportIssueButton({
       >
         {state === 'done' ? (
           <>
-            <Check className="w-3 h-3 text-[#8CC4A7]" />
-            <span className="text-[#8CC4A7]">已回報</span>
+            <Check className="w-3 h-3 text-[#34D399]" />
+            <span className="text-[#34D399]">已回報</span>
           </>
         ) : (
           <>

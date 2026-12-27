@@ -82,11 +82,11 @@ export function MultipleChoiceExplanation({
       <div className="flex items-center justify-between gap-2 text-sm sm:text-base font-semibold">
         <div>
           {isCorrect ? (
-            <span className="text-[#8CC4A7]">
+            <span className="text-[#34D399]">
               ✓ {q.correctLabel}. {q.targetTerm}
             </span>
           ) : (
-            <span className="text-[#DF9486]">
+            <span className="text-[#F87171]">
               × {q.correctLabel}. {q.targetTerm}
             </span>
           )}
@@ -106,8 +106,8 @@ export function MultipleChoiceExplanation({
           >
             {reportState === 'done' ? (
               <>
-                <Check className="w-3 h-3 text-[#8CC4A7]" />
-                <span className="text-[#8CC4A7]">已回報</span>
+                <Check className="w-3 h-3 text-[#34D399]" />
+                <span className="text-[#34D399]">已回報</span>
               </>
             ) : (
               <>
@@ -131,21 +131,21 @@ export function MultipleChoiceExplanation({
               <div
                 key={g.label}
                 className={`flex items-baseline gap-2 ${
-                  g.isCorrectOpt ? 'text-[#8CC4A7] font-medium' : 'text-zinc-300'
+                  g.isCorrectOpt ? 'text-[#34D399] font-medium' : 'text-zinc-300'
                 }`}
               >
                 <span className="shrink-0 font-semibold w-4">{g.label}.</span>
                 <span className="min-w-0 break-words">
-                  <span className={g.isCorrectOpt ? 'text-[#8CC4A7] font-semibold' : 'text-zinc-100 font-medium'}>
+                  <span className={g.isCorrectOpt ? 'text-[#34D399] font-semibold' : 'text-zinc-100 font-medium'}>
                     {g.term}
                   </span>
                   {g.pos && (
-                    <span className={g.isCorrectOpt ? 'text-[#8CC4A7]/70 text-[11px] ml-1.5' : 'text-zinc-500 text-[11px] ml-1.5'}>
+                    <span className={g.isCorrectOpt ? 'text-[#34D399]/70 text-[11px] ml-1.5' : 'text-zinc-500 text-[11px] ml-1.5'}>
                       {g.pos}
                     </span>
                   )}
                   {g.definition && (
-                    <span className={g.isCorrectOpt ? 'text-[#8CC4A7]/90 ml-1.5' : 'text-zinc-300 ml-1.5'}>
+                    <span className={g.isCorrectOpt ? 'text-[#34D399]/90 ml-1.5' : 'text-zinc-300 ml-1.5'}>
                       {g.definition
                         .replace(/\s*[（(]\s*[＊*]?\s*[a-zA-Z][a-zA-Z\s;,，；\-']*\s*[）)]/g, '')
                         .replace(/\s*\(\s*([^)]+?)\s*\)\s*/g, '（$1）')

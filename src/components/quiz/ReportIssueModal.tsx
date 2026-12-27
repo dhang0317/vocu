@@ -76,7 +76,7 @@ export function ReportIssueModal({
                 onClick={() => toggleTag(tag)}
                 className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
                   active
-                    ? 'border-[#8CC4A7]/60 bg-[#5F9E7F]/20 text-[#8CC4A7]'
+                    ? 'border-[#34D399]/60 bg-[#10B981]/20 text-[#34D399]'
                     : 'border-white/15 bg-white/[0.04] text-zinc-300 hover:bg-white/10'
                 }`}
               >

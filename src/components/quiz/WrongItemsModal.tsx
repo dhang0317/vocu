@@ -53,10 +53,10 @@ export function WrongItemsModal({ items, onClose }: WrongItemsModalProps) {
                   {idx + 1}. {item.prompt}
                 </p>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs sm:text-sm">
-                  <span className="text-[#DF9486]">
+                  <span className="text-[#F87171]">
                     你的答案：{item.userAnswer}
                   </span>
-                  <span className="text-[#8CC4A7]">
+                  <span className="text-[#34D399]">
                     正確答案：{item.correctAnswer}
                   </span>
                 </div>

@@ -238,7 +238,7 @@ export function VocabTab() {
                 deleteWordSet(selectedSet.id);
                 setSelectedSetId(null);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#000000] hover:bg-[#C46D5E]/15 border border-white/10 hover:border-[#C46D5E]/40 text-xs text-zinc-400 hover:text-[#C46D5E] transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#000000] hover:bg-[#EF4444]/15 border border-white/10 hover:border-[#EF4444]/40 text-xs text-zinc-400 hover:text-[#EF4444] transition cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>刪除</span>
@@ -523,7 +523,7 @@ export function VocabTab() {
                       </button>
                       <button
                         onClick={() => deleteWord(word.id)}
-                        className="p-2 rounded-xl bg-[#000000] hover:bg-[#C46D5E]/15 text-zinc-400 hover:text-[#C46D5E] border border-white/5 transition cursor-pointer"
+                        className="p-2 rounded-xl bg-[#000000] hover:bg-[#EF4444]/15 text-zinc-400 hover:text-[#EF4444] border border-white/5 transition cursor-pointer"
                         title="刪除單字"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

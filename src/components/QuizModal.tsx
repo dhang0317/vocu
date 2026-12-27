@@ -62,8 +62,8 @@ export function QuizModal() {
           }
           className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
             isArchived
-              ? 'bg-[#5F9E7F]/20 border-[#5F9E7F] text-[#5F9E7F]'
-              : 'bg-[#000000] border-white/15 text-zinc-300 hover:border-[#5F9E7F]/60 hover:text-white'
+              ? 'bg-[#10B981]/20 border-[#10B981] text-[#10B981]'
+              : 'bg-[#000000] border-white/15 text-zinc-300 hover:border-[#10B981]/60 hover:text-white'
           }`}
         >
           {isArchived ? '✓ 已封存（之後不再出現）' : '封存此題（之後不再出現）'}

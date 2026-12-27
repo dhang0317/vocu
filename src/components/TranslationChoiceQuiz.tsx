@@ -303,7 +303,7 @@ export function TranslationChoiceQuiz({
               setShowWrongModal(true);
             }}
             title="查看本次錯題"
-            className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#C46D5E]/20 text-[#DF9486] hover:bg-[#C46D5E]/30 transition cursor-pointer"
+            className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#EF4444]/20 text-[#F87171] hover:bg-[#EF4444]/30 transition cursor-pointer"
           >
             ✗ {totalWrong}
           </button>
@@ -333,7 +333,7 @@ export function TranslationChoiceQuiz({
           >
             {autoPronounce ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
           </button>
-          <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#5F9E7F]/20 text-[#8CC4A7]">✓ {totalCorrect}</span>
+          <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#10B981]/20 text-[#34D399]">✓ {totalCorrect}</span>
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -360,8 +360,8 @@ export function TranslationChoiceQuiz({
               {q.options.map((opt) => {
                 let style = 'bg-white/[0.06] border-white/25 text-zinc-100 hover:bg-white/[0.12] hover:border-white/40';
                 if (picked) {
-                  if (opt.isCorrect) style = 'bg-[#5F9E7F]/20 border-[#5F9E7F]/50 text-[#8CC4A7] font-bold';
-                  else if (picked === opt.label) style = 'bg-[#C46D5E]/20 border-[#C46D5E]/50 text-[#DF9486] font-bold';
+                  if (opt.isCorrect) style = 'bg-[#10B981]/20 border-[#10B981]/50 text-[#34D399] font-bold';
+                  else if (picked === opt.label) style = 'bg-[#EF4444]/20 border-[#EF4444]/50 text-[#F87171] font-bold';
                   else style = 'bg-[#000000] border-white/10 text-zinc-400';
                 }
                 return (

@@ -136,11 +136,11 @@ export function LetterHintClozeQuiz({
             type="button"
             onClick={() => setShowWrongModal(true)}
             title="查看本次錯題"
-            className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#C46D5E]/20 text-[#DF9486] hover:bg-[#C46D5E]/30 transition cursor-pointer"
+            className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#EF4444]/20 text-[#F87171] hover:bg-[#EF4444]/30 transition cursor-pointer"
           >
             × {wrongLhCount}
           </button>
-          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#5F9E7F]/20 text-[#5F9E7F]">
+          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#10B981]/20 text-[#10B981]">
             ✓ {correctLhCount}
           </span>
           <button
@@ -187,8 +187,8 @@ export function LetterHintClozeQuiz({
                   !isQuestionSubmitted
                     ? 'border-white/10'
                     : isCorrect
-                      ? 'border-[#5F9E7F]/50'
-                      : 'border-[#C46D5E]/50'
+                      ? 'border-[#10B981]/50'
+                      : 'border-[#EF4444]/50'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-sm text-zinc-400">
@@ -218,7 +218,7 @@ export function LetterHintClozeQuiz({
 
                 <p className="text-xl sm:text-2xl [@media(max-height:800px)]:text-lg [@media(max-height:800px)]:leading-snug text-zinc-100 leading-relaxed">
                   {parts[0]}
-                  <span className="inline-block mx-1.5 px-3 py-0.5 rounded-lg bg-[#000000] border border-[#5F9E7F]/40 text-[#5F9E7F] font-mono font-bold">
+                  <span className="inline-block mx-1.5 px-3 py-0.5 rounded-lg bg-[#000000] border border-[#10B981]/40 text-[#10B981] font-mono font-bold">
                     {maskedHint}
                   </span>
                   {parts[1]}
@@ -251,10 +251,10 @@ export function LetterHintClozeQuiz({
                     placeholder={isMultiWord ? '輸入完整多字片語' : '輸入完整單字拼字'}
                     className={`flex-1 px-4 py-3 rounded-xl bg-[#000000] border text-base sm:text-lg font-mono text-white focus:outline-none transition ${
                       !isQuestionSubmitted
-                        ? 'border-white/15 focus:border-[#5F9E7F]'
+                        ? 'border-white/15 focus:border-[#10B981]'
                         : isCorrect
-                          ? 'border-[#5F9E7F] text-[#5F9E7F]'
-                          : 'border-[#C46D5E] text-[#C46D5E]'
+                          ? 'border-[#10B981] text-[#10B981]'
+                          : 'border-[#EF4444] text-[#EF4444]'
                     }`}
                   />
                   {!isQuestionSubmitted && (
@@ -272,7 +272,7 @@ export function LetterHintClozeQuiz({
                   <div className="mt-2 p-4 [@media(max-height:800px)]:p-3 rounded-xl bg-[#000000] border border-white/10 space-y-2">
                     <div className="flex flex-wrap items-center gap-2.5 text-sm sm:text-base font-bold">
                       {isCorrect ? (
-                        <span className="text-[#5F9E7F]">
+                        <span className="text-[#10B981]">
                           ✓ 拼字正確！正確拼字：{q.targetTerm}
                         </span>
                       ) : isNearMissSpelling(userVal, q.targetTerm || '', q.baseTerm) ? (
@@ -280,7 +280,7 @@ export function LetterHintClozeQuiz({
                           ≈ 差一點就對了！正確拼字：{q.targetTerm}
                         </span>
                       ) : (
-                        <span className="text-[#C46D5E]">
+                        <span className="text-[#EF4444]">
                           × 答錯，正確拼字：{q.targetTerm}
                         </span>
                       )}
@@ -306,7 +306,7 @@ export function LetterHintClozeQuiz({
                           <div className="flex items-center justify-between text-xs sm:text-sm">
                             <span className="font-semibold text-zinc-300">訂正練習</span>
                             {isCorrected ? (
-                              <span className="font-bold text-[#5F9E7F]">✓ 訂正完成！按 Enter 進入下一題</span>
+                              <span className="font-bold text-[#10B981]">✓ 訂正完成！按 Enter 進入下一題</span>
                             ) : (
                               <span className="text-zinc-500">照著重新輸入一次正確拼字</span>
                             )}
@@ -334,7 +334,7 @@ export function LetterHintClozeQuiz({
                             placeholder={`請輸入正確拼字：${q.targetTerm}`}
                             className={`w-full px-3.5 py-2.5 rounded-xl bg-[#000000] border text-base sm:text-lg font-mono focus:outline-none transition ${
                               isCorrected
-                                ? 'border-[#5F9E7F] text-[#5F9E7F]'
+                                ? 'border-[#10B981] text-[#10B981]'
                                 : 'border-white/20 text-white focus:border-white/50'
                             }`}
                           />
@@ -356,9 +356,9 @@ export function LetterHintClozeQuiz({
               )}
 
               {allLhAnswered && isLastQuestion && (
-                <div className="bg-[#000000] border border-[#5F9E7F]/40 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="bg-[#000000] border border-[#10B981]/40 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
-                    <span className="text-xs font-semibold uppercase tracking-wider text-[#5F9E7F]">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#10B981]">
                       SESSION COMPLETED
                     </span>
                     <h3 className="text-xl font-bold text-white mt-0.5">
@@ -374,7 +374,7 @@ export function LetterHintClozeQuiz({
                       }}
                       className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#000000] border border-white/15 text-xs font-semibold text-white cursor-pointer"
                     >
-                      <History className="w-3.5 h-3.5 text-[#5F9E7F]" />
+                      <History className="w-3.5 h-3.5 text-[#10B981]" />
                       <span>前往單字庫</span>
                     </button>
                     <button

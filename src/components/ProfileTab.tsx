@@ -292,7 +292,7 @@ export function ProfileTab() {
             className={`p-3.5 rounded-xl text-xs font-medium border ${
               backupMessage.type === 'success'
                 ? 'bg-white/10 border-white/20 text-zinc-300'
-                : 'bg-[#C46D5E]/15 border-[#C46D5E]/40 text-[#C46D5E]'
+                : 'bg-[#EF4444]/15 border-[#EF4444]/40 text-[#EF4444]'
             }`}
           >
             {backupMessage.text}
@@ -334,7 +334,7 @@ export function ProfileTab() {
                 text: '已重置為內建範例單字集、題庫與預設作答記錄！',
               });
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#000000] hover:bg-[#C46D5E]/15 border border-white/10 hover:border-[#C46D5E]/40 text-xs font-medium text-zinc-400 hover:text-[#C46D5E] transition cursor-pointer ml-auto"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#000000] hover:bg-[#EF4444]/15 border border-white/10 hover:border-[#EF4444]/40 text-xs font-medium text-zinc-400 hover:text-[#EF4444] transition cursor-pointer ml-auto"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>重置範例資料</span>

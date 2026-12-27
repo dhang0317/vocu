@@ -154,14 +154,14 @@ export function WordBankClozeQuiz({
           'border-zinc-500 text-zinc-300 hover:border-zinc-300';
         if (isCurrentActive) {
           buttonStyle =
-            'border-[#5F9E7F] bg-[#5F9E7F]/15 text-[#8CC4A7] rounded-t-md';
+            'border-[#10B981] bg-[#10B981]/15 text-[#34D399] rounded-t-md';
         } else if (!isSubmitted && chosenOpt) {
           buttonStyle =
-            'border-[#5F9E7F] bg-[#5F9E7F]/20 text-[#8CC4A7] font-semibold rounded-t-md';
+            'border-[#10B981] bg-[#10B981]/20 text-[#34D399] font-semibold rounded-t-md';
         } else if (isSubmitted) {
           buttonStyle = isCorrect
-            ? 'border-[#5F9E7F] bg-[#5F9E7F]/18 text-[#8CC4A7] font-semibold rounded-t-md'
-            : 'border-[#C46D5E] bg-[#C46D5E]/18 text-[#DF9486] font-semibold rounded-t-md';
+            ? 'border-[#10B981] bg-[#10B981]/18 text-[#34D399] font-semibold rounded-t-md'
+            : 'border-[#EF4444] bg-[#EF4444]/18 text-[#F87171] font-semibold rounded-t-md';
         }
 
         parts.push(
@@ -186,7 +186,7 @@ export function WordBankClozeQuiz({
               <span className="w-4 inline-block">&nbsp;</span>
             )}
             {isSubmitted && !isCorrect && ansInfo && (
-              <span className="text-xs text-[#8CC4A7] font-medium ml-0.5">
+              <span className="text-xs text-[#34D399] font-medium ml-0.5">
                 → {ansInfo.optionLetter}. {ansInfo.term}
               </span>
             )}
@@ -270,7 +270,7 @@ export function WordBankClozeQuiz({
                         ? 'bg-[#000000] border-white/10 opacity-90 cursor-default'
                         : isUsed
                           ? 'bg-[#000000]/40 border-white/5 opacity-45 hover:opacity-80 cursor-pointer'
-                          : 'bg-[#000000] border-white/12 hover:bg-[#5F9E7F]/15 hover:border-[#5F9E7F]/60 cursor-pointer'
+                          : 'bg-[#000000] border-white/12 hover:bg-[#10B981]/15 hover:border-[#10B981]/60 cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
@@ -283,7 +283,7 @@ export function WordBankClozeQuiz({
                         </span>
                       </div>
                       {isUsed && (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#5F9E7F]/20 text-[#8CC4A7] shrink-0">
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#10B981]/20 text-[#34D399] shrink-0">
                           {usedInBlank}
                         </span>
                       )}
@@ -313,7 +313,7 @@ export function WordBankClozeQuiz({
                 id="submit-wordbank-quiz-btn"
                 type="button"
                 onClick={handleSubmitWordBank}
-                className="flex-1 sm:flex-initial px-8 py-3.5 rounded-2xl bg-white hover:bg-zinc-200 text-[#000000] font-bold text-sm shadow-lg shadow-[#5F9E7F]/10 inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                className="flex-1 sm:flex-initial px-8 py-3.5 rounded-2xl bg-white hover:bg-zinc-200 text-[#000000] font-bold text-sm shadow-lg shadow-[#10B981]/10 inline-flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <Send className="w-4 h-4" />
                 <span>
@@ -322,10 +322,10 @@ export function WordBankClozeQuiz({
               </button>
             </div>
           ) : (
-            <div className="bg-[#000000] border border-[#5F9E7F]/40 rounded-2xl p-6 space-y-5">
+            <div className="bg-[#000000] border border-[#10B981]/40 rounded-2xl p-6 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/10">
                 <div>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[#5F9E7F]">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#10B981]">
                     QUIZ RESULTS & EXPLANATIONS
                   </span>
                   <h3 className="text-xl font-bold text-white mt-0.5">
@@ -345,7 +345,7 @@ export function WordBankClozeQuiz({
                     }}
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#000000] hover:bg-white/5 border border-white/15 text-xs font-semibold text-white transition cursor-pointer"
                   >
-                    <History className="w-3.5 h-3.5 text-[#5F9E7F]" />
+                    <History className="w-3.5 h-3.5 text-[#10B981]" />
                     <span>前往單字庫</span>
                   </button>
                   <button
@@ -389,8 +389,8 @@ export function WordBankClozeQuiz({
                       key={ans.blankNumber}
                       className={`p-4 rounded-xl border ${
                         isCorrect
-                          ? 'bg-[#000000] border-[#5F9E7F]/30'
-                          : 'bg-[#000000] border-[#C46D5E]/40'
+                          ? 'bg-[#000000] border-[#10B981]/30'
+                          : 'bg-[#000000] border-[#EF4444]/40'
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
@@ -399,12 +399,12 @@ export function WordBankClozeQuiz({
                             第 ({ans.blankNumber}) 格
                           </span>
                           {isCorrect ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#5F9E7F]">
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#10B981]">
                               <CheckCircle2 className="w-4 h-4" />
                               答對：({ans.optionLetter}) {ans.term}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#C46D5E]">
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#EF4444]">
                               <XCircle className="w-4 h-4" />
                               你的答案：
                               {userOpt

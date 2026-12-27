@@ -420,8 +420,8 @@ export function HistoryTab() {
                   </div>
                   {hasStats && (
                     <div className="inline-flex items-center gap-2 shrink-0">
-                      <span className="text-[#8CC4A7]">✓ {stats.ok}</span>
-                      <span className="text-[#DF9486]">× {stats.ng}</span>
+                      <span className="text-[#34D399]">✓ {stats.ok}</span>
+                      <span className="text-[#F87171]">× {stats.ng}</span>
                     </div>
                   )}
                 </div>

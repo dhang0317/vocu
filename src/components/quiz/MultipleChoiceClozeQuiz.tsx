@@ -155,11 +155,11 @@ export function MultipleChoiceClozeQuiz({
                 setShowWrongModal(true);
               }}
               title="查看本次錯題"
-              className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#C46D5E]/20 text-[#DF9486] hover:bg-[#C46D5E]/30 transition cursor-pointer"
+              className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#EF4444]/20 text-[#F87171] hover:bg-[#EF4444]/30 transition cursor-pointer"
             >
               ✗ {wrongMcCount}
             </button>
-            <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#5F9E7F]/20 text-[#8CC4A7]">
+            <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#10B981]/20 text-[#34D399]">
               ✓ {correctMcCount}
             </span>
             <button
@@ -243,8 +243,8 @@ export function MultipleChoiceClozeQuiz({
                               !isAnswered
                                 ? 'border-zinc-400 text-zinc-100'
                                 : isCorrect
-                                  ? 'border-[#5F9E7F] text-[#8CC4A7]'
-                                  : 'border-[#C46D5E] text-[#DF9486]'
+                                  ? 'border-[#10B981] text-[#34D399]'
+                                  : 'border-[#EF4444] text-[#F87171]'
                             }`}
                           >
                             {chosenLabel
@@ -265,9 +265,9 @@ export function MultipleChoiceClozeQuiz({
                         'bg-white/[0.06] border-white/25 text-zinc-100 hover:bg-white/[0.12] hover:border-white/40';
                       if (isAnswered) {
                         if (isCorrectOpt) {
-                          optStyle = 'bg-[#5F9E7F]/20 border-[#5F9E7F]/50 text-[#8CC4A7] font-semibold';
+                          optStyle = 'bg-[#10B981]/20 border-[#10B981]/50 text-[#34D399] font-semibold';
                         } else if (isSelected && !isCorrectOpt) {
-                          optStyle = 'bg-[#C46D5E]/20 border-[#C46D5E]/50 text-[#DF9486] font-semibold';
+                          optStyle = 'bg-[#EF4444]/20 border-[#EF4444]/50 text-[#F87171] font-semibold';
                         } else {
                           optStyle = 'bg-[#000000] border-white/10 text-zinc-400';
                         }
@@ -387,9 +387,9 @@ export function MultipleChoiceClozeQuiz({
                 )}
 
                 {allMcAnswered && isLastQuestion && (
-                  <div className="bg-[#000000] border border-[#5F9E7F]/40 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="bg-[#000000] border border-[#10B981]/40 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
-                      <span className="text-xs font-semibold uppercase tracking-wider text-[#5F9E7F]">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-[#10B981]">
                         SESSION COMPLETED
                       </span>
                       <h3 className="text-xl font-bold text-white mt-0.5">
@@ -405,7 +405,7 @@ export function MultipleChoiceClozeQuiz({
                         }}
                         className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#000000] border border-white/15 text-xs font-semibold text-white cursor-pointer"
                       >
-                        <History className="w-3.5 h-3.5 text-[#5F9E7F]" />
+                        <History className="w-3.5 h-3.5 text-[#10B981]" />
                         <span>前往單字庫</span>
                       </button>
                       <button
