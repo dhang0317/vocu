@@ -172,6 +172,15 @@ export function HistoryTab() {
       .sort((a, b) => a.analysis.priorityTier - b.analysis.priorityTier);
   }, [analyzedWords, libraryMode, selectedSetFilter, childSetIdsByParent, statusFilter, query]);
 
+  const uniqueWordCount = useMemo(() => {
+    const seen = new Set<string>();
+    for (const w of words) {
+      const k = String(w.term || '').trim().toLowerCase();
+      if (k) seen.add(k);
+    }
+    return seen.size;
+  }, [words]);
+
   const totalAttempts = practiceLogs.length;
   const correctAttempts = practiceLogs.filter((l) => l.isCorrect).length;
   const accuracyRate =
@@ -212,7 +221,7 @@ export function HistoryTab() {
             </div>
           </div>
           <p className="text-xs text-zinc-400 mt-0.5">
-            共 {words.length} 筆・{wordSets.length} 個單字集・符合 {filteredAnalyzedWords.length} 筆
+            共 {words.length} 筆（不重複 {uniqueWordCount} 字）・{wordSets.length} 個單字集・符合 {filteredAnalyzedWords.length} 筆
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
