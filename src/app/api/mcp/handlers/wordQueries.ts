@@ -27,6 +27,60 @@ export async function handleWordQueryTool(
           : [];
         const singleTerm = String(args.term || '').trim();
         const queries = batchTerms.length > 0 ? batchTerms : singleTerm ? [singleTerm] : [];
+        const rawSetKey = typeof args.setId === 'string' ? args.setId.trim() : '';
+
+        // 支援直接依 setId 分頁列舉單字集內的詞條（免除一定要給關鍵字的限制）
+        if (queries.length === 0 && rawSetKey) {
+          const matchedSet = resolveWordSet(workspace.wordSets, rawSetKey);
+          if (!matchedSet) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                result: {
+                  isError: true,
+                  content: [{ type: 'text', text: `找不到單字集：${rawSetKey}` }],
+                },
+              },
+              { headers: CORS_HEADERS }
+            );
+          }
+          const offset = typeof args.offset === 'number' && args.offset > 0 ? Math.floor(args.offset) : 0;
+          const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 100;
+          const setWords = workspace.words.filter((w) => w.setId === matchedSet.id);
+          const paged = setWords.slice(offset, offset + limit).map((w) => ({
+            id: w.id,
+            setId: w.setId,
+            term: w.term,
+            pos: w.pos || '',
+            definition: w.definition || '',
+          }));
+          return NextResponse.json(
+            {
+              jsonrpc: '2.0',
+              id,
+              result: {
+                content: [
+                  {
+                    type: 'text',
+                    text: JSON.stringify({
+                      setId: matchedSet.id,
+                      setTitle: matchedSet.title,
+                      total: setWords.length,
+                      offset,
+                      limit,
+                      returned: paged.length,
+                      hasMore: offset + paged.length < setWords.length,
+                      words: paged,
+                    }),
+                  },
+                ],
+              },
+            },
+            { headers: CORS_HEADERS }
+          );
+        }
+
         if (queries.length === 0) {
           return NextResponse.json(
             {
@@ -34,7 +88,7 @@ export async function handleWordQueryTool(
               id,
               result: {
                 isError: true,
-                content: [{ type: 'text', text: '請提供要搜尋的 term 或 terms 陣列。' }],
+                content: [{ type: 'text', text: '請提供要搜尋的 term、terms 陣列，或指定 setId 以分頁列舉詞條。' }],
               },
             },
             { headers: CORS_HEADERS }

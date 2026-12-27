@@ -36,6 +36,7 @@ import { handleWordQueryTool } from './handlers/wordQueries';
 import { handleQuizReadTool } from './handlers/quizRead';
 import { handleQuizWriteTool } from './handlers/quizWrite';
 import { handleMutationTool } from './handlers/mutations';
+import { getCachedWorkspace, setCachedWorkspace, invalidateMcpCache } from './cache';
 
 export const maxDuration = 30;
 
@@ -122,7 +123,7 @@ export async function POST(req: NextRequest) {
                   '【選用指南】',
                   '• 看單字集清單／釘選(pinned)／分界線(belowDivider)／題數統計 → get_word_sets（預設排除分界線以下，要看全部加 excludeBelowDivider:false）',
                   '• 新增／修改／刪除／合併／比較單字集 → create_word_set / update_word_set / delete_word_set / merge_word_sets / diff_word_sets',
-                  '• 搜尋／新增／修改／刪除單字 → find_word / add_words / update_words / delete_words',
+                  '• 搜尋／列舉／新增／修改／刪除單字 → find_word（支援 term/terms 搜尋，或只傳 setId + offset/limit 分頁列舉整個單字集）/ add_words / update_words / delete_words',
                   '• 只查已出過題的單字清單與次數 → get_used_words（不含題幹！）',
                   '• 看完整題幹、選項與答案 → get_quiz_items（務必帶 fields:"full" 或 "review"；要含分界線下帶 excludeBelowDivider:false；可篩 isAnswered:true 與 sortBy:"answeredAt"）',
                   '• 看已封存題目 → get_archived_quizzes；查 questionHash 是否重複 → check_question_hash',
@@ -234,11 +235,36 @@ export async function POST(req: NextRequest) {
       const issueRes = await handleIssueTool(toolName, args, id);
       if (issueRes) return issueRes;
 
+      const isWriteAction =
+        toolName === 'add_words' ||
+        toolName === 'update_words' ||
+        toolName === 'delete_words' ||
+        toolName === 'create_word_set' ||
+        toolName === 'update_word_set' ||
+        toolName === 'delete_word_set' ||
+        toolName === 'merge_word_sets' ||
+        toolName === 'convert_set_to_traditional' ||
+        toolName === 'push_quiz_items' ||
+        toolName === 'update_quiz_items' ||
+        toolName === 'move_quiz_items' ||
+        toolName === 'delete_quiz_items' ||
+        toolName === 'migrate_quizzes_to_buckets';
+      if (isWriteAction) {
+        invalidateMcpCache();
+      }
+
       const usesOwnTransaction =
         toolName === 'add_words' ||
         toolName === 'merge_word_sets' ||
         toolName === 'migrate_quizzes_to_buckets';
-      const workspace = (!usesOwnTransaction && (await loadWorkspaceFromFirestore())) || {
+      let loadedWorkspace = !usesOwnTransaction && !isWriteAction ? getCachedWorkspace() : null;
+      if (!usesOwnTransaction && !loadedWorkspace) {
+        loadedWorkspace = await loadWorkspaceFromFirestore();
+        if (loadedWorkspace && !isWriteAction) {
+          setCachedWorkspace(loadedWorkspace);
+        }
+      }
+      const workspace = loadedWorkspace || {
         wordSets: INITIAL_WORD_SETS,
         words: INITIAL_WORDS,
         practiceLogs: INITIAL_PRACTICE_LOGS,
