@@ -767,6 +767,8 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       id: string,
       data: { title?: string; color?: string; icon?: SetIconKey; belowDivider?: boolean; pinned?: boolean; parentId?: string }
     ) => {
+      isRemoteUpdateRef.current = false;
+      immediateSaveRef.current = true;
       if (!workspaceReadyRef.current) {
         const patch: Partial<WordSet> = {};
         if (data.title !== undefined) patch.title = data.title.trim();
@@ -853,6 +855,8 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   const reorderWordSet = useCallback(
     (draggedId: string, targetId: string | null, targetBelowDivider: boolean) => {
       if (draggedId === targetId) return;
+      isRemoteUpdateRef.current = false;
+      immediateSaveRef.current = true;
       if (!workspaceReadyRef.current) {
         pendingSetEditsRef.current[draggedId] = {
           ...pendingSetEditsRef.current[draggedId],
