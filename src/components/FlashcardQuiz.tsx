@@ -6,6 +6,10 @@ import { X, Shuffle, Volume2, Play, Pause } from 'lucide-react';
 import { QuizItem, WordItem } from '@/types/vocu';
 import { cleanSentenceTranslation } from '@/lib/textUtils';
 import { ReportIssueButton } from './quiz/ReportIssueButton';
+import {
+  lookupEnglishDictionary,
+  type DictionaryEntryResult,
+} from '@/lib/dictionaryApi';
 import { useVocu } from '@/context/VocuContext';
 
 const shuffle = <T,>(arr: T[]) => [...arr].sort(() => Math.random() - 0.5);
@@ -52,6 +56,9 @@ export function FlashcardQuiz({
   const [flipped, setFlipped] = useState(false);
   const [autoPlay, setAutoPlay] = useState(false);
   const [displayMode, setDisplayMode] = useState<'en' | 'zh' | 'both'>('en');
+  const [dictResult, setDictResult] = useState<DictionaryEntryResult | null>(null);
+  const [dictStatus, setDictStatus] = useState<'idle' | 'loading' | 'loaded' | 'empty'>('idle');
+  const [dictTerm, setDictTerm] = useState<string>('');
 
   const cleanFlashcardTranslation = (raw: string): string =>
     cleanSentenceTranslation(raw, { stripPrefix: true });
@@ -514,6 +521,69 @@ export function FlashcardQuiz({
                             {displayExample.translation}
                           </p>
                         )}
+                      </div>
+                    )}
+
+                    {dictTerm === cleanTerm && dictStatus !== 'idle' && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="mt-4 pt-4 border-t border-white/10 text-left space-y-2 text-xs sm:text-sm"
+                      >
+                        {dictStatus === 'loading' && (
+                          <div className="text-zinc-500">查詢英英字典中...</div>
+                        )}
+                        {dictStatus === 'empty' && (
+                          <div className="text-zinc-500">查無此字的英英釋義</div>
+                        )}
+                        {dictStatus === 'loaded' && dictResult && (
+                          <>
+                            {dictResult.phonetic && (
+                              <div className="text-zinc-400 text-xs">{dictResult.phonetic}</div>
+                            )}
+                            {dictResult.meanings.map((m, idx) => (
+                              <div key={idx} className="space-y-1">
+                                <span className="text-zinc-400 font-semibold text-xs mr-1.5">
+                                  {m.partOfSpeech}
+                                </span>
+                                {m.definitions.map((d, dIdx) => (
+                                  <div key={dIdx} className="text-zinc-200 leading-relaxed">
+                                    • {d.definition}
+                                  </div>
+                                ))}
+                              </div>
+                            ))}
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {!/\s/.test(cleanTerm) && (
+                      <div className="pt-2 flex justify-start">
+                        <button
+                          type="button"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            if (dictTerm === cleanTerm && dictStatus === 'loaded') {
+                              setDictStatus('idle');
+                              return;
+                            }
+                            setDictTerm(cleanTerm);
+                            setDictStatus('loading');
+                            const res = await lookupEnglishDictionary(cleanTerm);
+                            if (res) {
+                              setDictResult(res);
+                              setDictStatus('loaded');
+                            } else {
+                              setDictResult(null);
+                              setDictStatus('empty');
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-medium text-zinc-300 transition cursor-pointer"
+                        >
+                          {dictTerm === cleanTerm && dictStatus === 'loaded'
+                            ? '收起英英'
+                            : '英英字典'}
+                        </button>
                       </div>
                     )}
                   </div>
