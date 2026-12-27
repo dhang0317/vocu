@@ -292,11 +292,7 @@ export function HomeTab() {
       setImportRejections([]);
       setImportText('');
       setNewSetName('');
-      setIsImportOpen(false);
       setImportFeedback(`成功匯入 ${accepted.length} 題測驗題目！`);
-      setTimeout(() => {
-        setImportFeedback(null);
-      }, 2500);
       return;
     }
 
@@ -310,11 +306,7 @@ export function HomeTab() {
     if (count > 0) {
       setImportText('');
       setNewSetName('');
-      setIsImportOpen(false);
       setImportFeedback(`成功匯入 ${count} 筆單字／片語！`);
-      setTimeout(() => {
-        setImportFeedback(null);
-      }, 2500);
     } else {
       setImportFeedback('匯入失敗，請檢查內容格式。');
     }
@@ -888,16 +880,29 @@ export function HomeTab() {
       </section>
 
       {isImportOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#000000] border border-white/15 rounded-2xl max-w-lg w-full p-6 space-y-4">
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => {
+            setIsImportOpen(false);
+            setImportFeedback(null);
+          }}
+        >
+          <div
+            className="bg-[#000000] border border-white/15 rounded-2xl max-w-lg w-full p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-white">
                 {importMode === 'words' ? '匯入單字庫' : '匯入題目庫'}
               </h3>
               <button
                 type="button"
-                onClick={() => setIsImportOpen(false)}
-                className="text-zinc-400 hover:text-white cursor-pointer"
+                aria-label="關閉"
+                onClick={() => {
+                  setIsImportOpen(false);
+                  setImportFeedback(null);
+                }}
+                className="p-2 -mr-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
