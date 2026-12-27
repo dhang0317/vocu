@@ -179,13 +179,25 @@ export async function handleQuizReadTool(
 
         const answeredHashes = new Set<string>();
         const lastAnsweredAtByHash = new Map<string, string>();
+        const lastIsCorrectByHash = new Map<string, boolean>();
+        const correctCountByHash = new Map<string, number>();
+        const wrongCountByHash = new Map<string, number>();
         for (const l of workspace.practiceLogs || []) {
           const h = l.questionHash?.trim();
           if (!h) continue;
           answeredHashes.add(h);
+          const isOk = Boolean(l.isCorrect);
+          if (isOk) {
+            correctCountByHash.set(h, (correctCountByHash.get(h) || 0) + 1);
+          } else {
+            wrongCountByHash.set(h, (wrongCountByHash.get(h) || 0) + 1);
+          }
           const ts = l.answeredAt || '';
           const prev = lastAnsweredAtByHash.get(h) || '';
-          if (ts > prev) lastAnsweredAtByHash.set(h, ts);
+          if (ts >= prev || !lastIsCorrectByHash.has(h)) {
+            if (ts >= prev) lastAnsweredAtByHash.set(h, ts);
+            lastIsCorrectByHash.set(h, isOk);
+          }
         }
         const archivedHashes = new Set(
           Object.entries(workspace.settings?.questionRatings || {})
@@ -200,6 +212,9 @@ export async function handleQuizReadTool(
         }
         if (typeof args.isAnswered === 'boolean') {
           allQuizzes = allQuizzes.filter((q) => Boolean(q.questionHash && answeredHashes.has(q.questionHash)) === args.isAnswered);
+        }
+        if (typeof args.isCorrect === 'boolean') {
+          allQuizzes = allQuizzes.filter((q) => lastIsCorrectByHash.get(q.questionHash) === args.isCorrect);
         }
 
         if (args.sortBy === 'answeredAt' || args.sortBy === 'lastAnsweredAt') {
@@ -228,6 +243,7 @@ export async function handleQuizReadTool(
         const setTitleById = new Map(workspace.wordSets.map((ws) => [ws.id, ws.title]));
         const items = pageItems.map((q) => {
           const lastAnsweredAt = lastAnsweredAtByHash.get(q.questionHash);
+          const hasCorrectState = lastIsCorrectByHash.has(q.questionHash);
           const compactBase = {
             id: q.id,
             setId: q.setId,
@@ -236,6 +252,13 @@ export async function handleQuizReadTool(
             targetTerm: q.type === 'word_bank_cloze' ? q.title : q.targetTerm,
             isAnswered: answeredHashes.has(q.questionHash),
             ...(lastAnsweredAt ? { lastAnsweredAt } : {}),
+            ...(hasCorrectState
+              ? {
+                  lastIsCorrect: lastIsCorrectByHash.get(q.questionHash),
+                  correctCount: correctCountByHash.get(q.questionHash) || 0,
+                  wrongCount: wrongCountByHash.get(q.questionHash) || 0,
+                }
+              : {}),
             isArchived: archivedHashes.has(q.questionHash),
           };
           if (fieldsMode === 'compact') return compactBase;
