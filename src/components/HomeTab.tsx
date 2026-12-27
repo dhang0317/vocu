@@ -290,9 +290,10 @@ export function HomeTab() {
       }
 
       setImportRejections([]);
-      setImportFeedback(`成功匯入 ${accepted.length} 題測驗題目！`);
       setImportText('');
       setNewSetName('');
+      setIsImportOpen(false);
+      setImportFeedback(`成功匯入 ${accepted.length} 題測驗題目！`);
       setTimeout(() => {
         setImportFeedback(null);
       }, 2500);
@@ -307,9 +308,10 @@ export function HomeTab() {
 
     const count = batchImportWords(targetId, parsedItems);
     if (count > 0) {
-      setImportFeedback(`成功匯入 ${count} 筆單字／片語！`);
       setImportText('');
       setNewSetName('');
+      setIsImportOpen(false);
+      setImportFeedback(`成功匯入 ${count} 筆單字／片語！`);
       setTimeout(() => {
         setImportFeedback(null);
       }, 2500);
