@@ -736,11 +736,28 @@ export function HomeTab() {
               let lhCount = 0;
               let mcCount = 0;
               if (hasSelection) {
+                const retiredHashes = new Set(
+                  Object.entries(settings.questionRatings || {})
+                    .filter(([, score]) => score >= 4)
+                    .map(([hash]) => hash)
+                );
+                const answeredHashes = new Set(
+                  practiceLogs
+                    .filter((l) => l.questionType === 'word_bank_cloze')
+                    .map((l) => l.questionHash)
+                    .filter(Boolean)
+                );
                 for (const q of quizBank) {
                   if (!scopeIds.has(q.setId)) continue;
-                  if (q.type === 'word_bank_cloze') wbCount++;
-                  else if (q.type === 'letter_hint_cloze') lhCount++;
-                  else if (q.type === 'multiple_choice_cloze') mcCount++;
+                  if (q.questionHash && retiredHashes.has(q.questionHash)) continue;
+                  if (q.type === 'word_bank_cloze') {
+                    if (q.questionHash && answeredHashes.has(q.questionHash)) continue;
+                    wbCount++;
+                  } else if (q.type === 'letter_hint_cloze') {
+                    lhCount++;
+                  } else if (q.type === 'multiple_choice_cloze') {
+                    mcCount++;
+                  }
                 }
               }
               const wordCount = hasSelection
