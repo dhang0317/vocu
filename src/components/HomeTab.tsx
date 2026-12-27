@@ -725,16 +725,17 @@ export function HomeTab() {
         <div className="shrink-0">
           <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
             {(() => {
+              const hasSelection = selectedSetIds.length > 0;
               const scopeIds = new Set<string>();
-              if (currentSet) {
-                scopeIds.add(currentSet.id);
-                const children = childSetsByParent.get(currentSet.id) || [];
+              for (const id of selectedSetIds) {
+                scopeIds.add(id);
+                const children = childSetsByParent.get(id) || [];
                 for (const c of children) scopeIds.add(c.id);
               }
               let wbCount = 0;
               let lhCount = 0;
               let mcCount = 0;
-              if (currentSet) {
+              if (hasSelection) {
                 for (const q of quizBank) {
                   if (!scopeIds.has(q.setId)) continue;
                   if (q.type === 'word_bank_cloze') wbCount++;
@@ -742,17 +743,17 @@ export function HomeTab() {
                   else if (q.type === 'multiple_choice_cloze') mcCount++;
                 }
               }
-              const wordCount = currentSet
+              const wordCount = hasSelection
                 ? Array.from(scopeIds).reduce((sum, id) => sum + (wordCountBySetId.get(id) || 0), 0)
                 : 0;
 
               const items: Array<readonly [QuestionType, string, boolean]> = [
-                ['word_bank_cloze', '文意選填', Boolean(currentSet) && wbCount === 0],
-                ['letter_hint_cloze', '文意字彙', Boolean(currentSet) && lhCount === 0],
-                ['multiple_choice_cloze', '單句克漏字', Boolean(currentSet) && mcCount === 0],
-                ['zh_to_en_choice', '看中選英', Boolean(currentSet) && wordCount < 4],
-                ['en_to_zh_choice', '看英選中', Boolean(currentSet) && wordCount < 4],
-                ['flashcard', '單字閃卡', Boolean(currentSet) && wordCount === 0],
+                ['word_bank_cloze', '文意選填', hasSelection && wbCount === 0],
+                ['letter_hint_cloze', '文意字彙', hasSelection && lhCount === 0],
+                ['multiple_choice_cloze', '單句克漏字', hasSelection && mcCount === 0],
+                ['zh_to_en_choice', '看中選英', hasSelection && wordCount < 4],
+                ['en_to_zh_choice', '看英選中', hasSelection && wordCount < 4],
+                ['flashcard', '單字閃卡', hasSelection && wordCount === 0],
               ];
 
               return items.map(([type, label, isDisabled]) => {
