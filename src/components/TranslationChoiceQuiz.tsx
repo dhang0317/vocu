@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { X, Volume2, VolumeX } from 'lucide-react';
 import { QuestionType, WordItem } from '@/types/vocu';
 import { ReportIssueButton } from './quiz/ReportIssueButton';
 import { useVocu } from '@/context/VocuContext';
@@ -166,6 +166,8 @@ export function TranslationChoiceQuiz({
   const [chosen, setChosen] = useState<Record<number, string>>({});
   const [totalCorrect, setTotalCorrect] = useState(0);
   const [totalWrong, setTotalWrong] = useState(0);
+  const [streak, setStreak] = useState(0);
+  const [autoPronounce, setAutoPronounce] = useState(false);
   const [wrongItems, setWrongItems] = useState<WrongReviewItem[]>([]);
   const [showWrongModal, setShowWrongModal] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -175,6 +177,18 @@ export function TranslationChoiceQuiz({
       if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!autoPronounce || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const current = questions[index];
+    if (!current) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(current.word.term);
+      u.lang = 'en-US';
+      window.speechSynthesis.speak(u);
+    } catch {}
+  }, [autoPronounce, index, questions]);
 
   if (questions.length === 0) {
     return (
@@ -222,8 +236,10 @@ export function TranslationChoiceQuiz({
     setChosen((p) => ({ ...p, [currentIndex]: label }));
     if (opt.isCorrect) {
       setTotalCorrect((c) => c + 1);
+      setStreak((s) => s + 1);
     } else {
       setTotalWrong((w) => w + 1);
+      setStreak(0);
       setWrongItems((prev) => [
         {
           id: `${mode}-${q.word.id}-${Date.now()}`,
@@ -294,6 +310,37 @@ export function TranslationChoiceQuiz({
           >
             ✗ {totalWrong}
           </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setAutoPronounce((prev) => {
+                const next = !prev;
+                if (next && q && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                  try {
+                    window.speechSynthesis.cancel();
+                    const u = new SpeechSynthesisUtterance(q.word.term);
+                    u.lang = 'en-US';
+                    window.speechSynthesis.speak(u);
+                  } catch {}
+                }
+                return next;
+              });
+            }}
+            title={autoPronounce ? '關閉自動發音' : '開啟自動發音'}
+            className={`p-1.5 rounded-full border transition cursor-pointer ${
+              autoPronounce
+                ? 'bg-white text-[#000000] border-white'
+                : 'bg-[#000000] text-zinc-400 border-white/10 hover:text-white'
+            }`}
+          >
+            {autoPronounce ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+          </button>
+          {streak >= 2 && (
+            <span className="px-2 py-1 rounded-full text-xs font-semibold bg-white/10 text-zinc-200 border border-white/15">
+              連對 {streak}
+            </span>
+          )}
           <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#5F9E7F]/20 text-[#8CC4A7]">✓ {totalCorrect}</span>
           <button
             onClick={(e) => {
