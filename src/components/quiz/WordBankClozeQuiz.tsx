@@ -161,7 +161,7 @@ export function WordBankClozeQuiz({
         } else if (isSubmitted) {
           buttonStyle = isCorrect
             ? 'border-[#10B981] bg-[#000000] text-[#34D399] font-semibold rounded-t-md'
-            : 'border-[#EF4444] bg-[#EF4444]/18 text-[#F87171] font-semibold rounded-t-md';
+            : 'border-[#EF4444] bg-[#000000] text-[#F87171] font-semibold rounded-t-md';
         }
 
         parts.push(

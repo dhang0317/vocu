@@ -136,7 +136,7 @@ export function LetterHintClozeQuiz({
             type="button"
             onClick={() => setShowWrongModal(true)}
             title="查看本次錯題"
-            className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#EF4444]/20 text-[#F87171] hover:bg-[#EF4444]/30 transition cursor-pointer"
+            className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#000000] text-[#F87171] hover:bg-white/10 transition cursor-pointer"
           >
             × {wrongLhCount}
           </button>

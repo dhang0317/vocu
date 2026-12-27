@@ -965,7 +965,7 @@ export function HomeTab() {
                 <p className="text-xs text-zinc-300 font-medium">{importFeedback}</p>
               )}
               {importRejections.length > 0 && (
-                <div className="rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/5 p-3 space-y-1.5">
+                <div className="rounded-xl border border-[#EF4444]/40 bg-[#000000] p-3 space-y-1.5">
                   <p className="text-xs font-bold text-[#EF4444]">
                     拒絕原因（共 {importRejections.length} 題）
                   </p>

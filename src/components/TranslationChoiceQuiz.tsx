@@ -303,7 +303,7 @@ export function TranslationChoiceQuiz({
               setShowWrongModal(true);
             }}
             title="查看本次錯題"
-            className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#EF4444]/20 text-[#F87171] hover:bg-[#EF4444]/30 transition cursor-pointer"
+            className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#000000] text-[#F87171] hover:bg-white/10 transition cursor-pointer"
           >
             ✗ {totalWrong}
           </button>
@@ -361,7 +361,7 @@ export function TranslationChoiceQuiz({
                 let style = 'bg-white/[0.06] border-white/25 text-zinc-100 hover:bg-white/[0.12] hover:border-white/40';
                 if (picked) {
                   if (opt.isCorrect) style = 'bg-[#000000] border-[#10B981]/50 text-[#34D399] font-bold';
-                  else if (picked === opt.label) style = 'bg-[#EF4444]/20 border-[#EF4444]/50 text-[#F87171] font-bold';
+                  else if (picked === opt.label) style = 'bg-[#000000] border-[#EF4444]/50 text-[#F87171] font-bold';
                   else style = 'bg-[#000000] border-white/10 text-zinc-400';
                 }
                 return (

@@ -135,7 +135,6 @@ export function MultipleChoiceClozeQuiz({
                   mcViewMode === 'double' ? 'bg-zinc-100 text-[#000000]' : 'text-zinc-300 hover:text-white'
                 }`}
               >
-                <Columns2 className="w-3 h-3" />
                 <span>雙題</span>
               </button>
               <button
@@ -155,7 +154,7 @@ export function MultipleChoiceClozeQuiz({
                 setShowWrongModal(true);
               }}
               title="查看本次錯題"
-              className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#EF4444]/20 text-[#F87171] hover:bg-[#EF4444]/30 transition cursor-pointer"
+              className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#000000] text-[#F87171] hover:bg-white/10 transition cursor-pointer"
             >
               ✗ {wrongMcCount}
             </button>
@@ -267,7 +266,7 @@ export function MultipleChoiceClozeQuiz({
                         if (isCorrectOpt) {
                           optStyle = 'bg-[#000000] border-[#10B981]/50 text-[#34D399] font-semibold';
                         } else if (isSelected && !isCorrectOpt) {
-                          optStyle = 'bg-[#EF4444]/20 border-[#EF4444]/50 text-[#F87171] font-semibold';
+                          optStyle = 'bg-[#000000] border-[#EF4444]/50 text-[#F87171] font-semibold';
                         } else {
                           optStyle = 'bg-[#000000] border-white/10 text-zinc-400';
                         }
