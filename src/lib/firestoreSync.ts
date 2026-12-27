@@ -711,11 +711,14 @@ export async function reportQuizIssue(
       REPORTED_ISSUES_SUBCOLLECTION,
       id
     );
-    await setDoc(ref, {
-      ...issue,
+    const cleanIssue: Record<string, unknown> = {
       id,
       reportedAt: new Date().toISOString(),
-    });
+    };
+    for (const [k, v] of Object.entries(issue)) {
+      if (v !== undefined) cleanIssue[k] = v;
+    }
+    await setDoc(ref, cleanIssue);
     return { ok: true, id };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };

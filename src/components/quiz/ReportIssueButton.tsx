@@ -46,6 +46,9 @@ export function ReportIssueButton({
     if (userAnswer !== undefined) payload.userAnswer = userAnswer;
     if (correctAnswer !== undefined) payload.correctAnswer = correctAnswer;
     const res = await reportQuizIssue(payload);
+    if (!res.ok) {
+      window.alert(`回報失敗：${res.error || '未知錯誤'}`);
+    }
     setState(res.ok ? 'done' : 'idle');
   };
   return (
