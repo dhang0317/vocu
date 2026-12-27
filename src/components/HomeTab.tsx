@@ -49,6 +49,17 @@ export function HomeTab() {
     addCustomQuizItems,
   } = useVocu();
 
+  const [selectedSetIds, setSelectedSetIds] = useState<string[]>(() =>
+    recentSetId ? [recentSetId] : []
+  );
+  const toggleSetSelection = (id: string) => {
+    setSelectedSetIds((prev) => {
+      const exists = prev.includes(id);
+      const next = exists ? prev.filter((x) => x !== id) : [...prev, id];
+      setRecentSetId(next[next.length - 1] || '');
+      return next;
+    });
+  };
   const [selectedQuestionType, setSelectedQuestionType] =
     useState<QuestionType | null>(null);
   const [draggingSetId, setDraggingSetId] = useState<string | null>(null);
@@ -471,7 +482,7 @@ export function HomeTab() {
           };
 
           const renderSetCard = (set: (typeof wordSets)[number], isBelow: boolean) => {
-            const isSelected = currentSet?.id === set.id;
+            const isSelected = selectedSetIds.includes(set.id);
             const isDragging = draggingSetId === set.id;
             const isDragOver = dragOverTarget?.id === set.id;
             const childSets = childSetsByParent.get(set.id) || [];
@@ -480,7 +491,7 @@ export function HomeTab() {
             for (const c of childSets) {
               totalWordCount += wordCountBySetId.get(c.id) || 0;
             }
-            const hasSelectedChild = childSets.some((c) => c.id === currentSet?.id);
+            const hasSelectedChild = childSets.some((c) => selectedSetIds.includes(c.id));
             const isExpanded = isSelected || hasSelectedChild;
 
             return (
@@ -489,7 +500,7 @@ export function HomeTab() {
                 data-set-card-id={set.id}
                 data-set-card-below={String(isBelow)}
                 onClick={() => {
-                  if (!draggingSetId) setRecentSetId(set.id);
+                  if (!draggingSetId) toggleSetSelection(set.id);
                 }}
                 className={`text-left p-2.5 sm:p-3 rounded-xl border transition-all duration-150 cursor-pointer relative select-none ${
                   isDragging
@@ -497,7 +508,7 @@ export function HomeTab() {
                     : isDragOver
                       ? 'bg-white/[0.1] border-white ring-2 ring-white/40 scale-[1.01]'
                       : isSelected
-                        ? 'bg-[#000000] border-white ring-1 ring-white/30'
+                        ? 'bg-[#000000] border-2 border-white ring-1 ring-white/30'
                         : hasSelectedChild
                           ? 'bg-[#000000] border-white/40'
                           : 'bg-[#000000]/60 border-white/10 hover:border-white/25'
@@ -805,17 +816,18 @@ export function HomeTab() {
         <div className="sticky bottom-0 z-20 -mx-1 sm:-mx-8 px-1 sm:px-8 pt-2 pb-2 bg-[#000000]/90 backdrop-blur-md border-t border-white/10">
           <button
             id="start-practice-main-btn"
-            disabled={!isCloudReady || !currentSet || !selectedQuestionType}
+            disabled={!isCloudReady || selectedSetIds.length === 0 || !selectedQuestionType}
             onClick={() => {
-              if (!currentSet || !selectedQuestionType) return;
+              if (selectedSetIds.length === 0 || !selectedQuestionType) return;
               startQuiz({
-                setId: currentSet.id,
+                setId: selectedSetIds[0],
+                setIds: selectedSetIds,
                 questionType: selectedQuestionType,
                 questionCount: selectedQuestionType === 'word_bank_cloze' ? 10 : 5,
               });
             }}
             className={`w-full py-3 px-6 rounded-2xl font-bold text-base shadow-lg shadow-white/5 flex items-center justify-center gap-2.5 transition-all ${
-              isCloudReady && currentSet && selectedQuestionType
+              isCloudReady && selectedSetIds.length > 0 && selectedQuestionType
                 ? 'bg-white hover:bg-zinc-200 active:scale-[0.995] text-[#000000] cursor-pointer'
                 : 'bg-[#000000] border border-white/15 text-zinc-400 cursor-not-allowed'
             }`}
@@ -828,13 +840,17 @@ export function HomeTab() {
             <span className="truncate">
               {!isCloudReady
                 ? '雲端題庫同步中...'
-                : !currentSet || !selectedQuestionType
-                  ? !currentSet && !selectedQuestionType
+                : selectedSetIds.length === 0 || !selectedQuestionType
+                  ? selectedSetIds.length === 0 && !selectedQuestionType
                     ? '請先選擇單字集與題型'
-                    : !currentSet
+                    : selectedSetIds.length === 0
                       ? '請先選擇單字集'
                       : '請先選擇題型'
-                  : `開始練習（${currentSet.title}・${
+                  : `開始練習（${
+                      selectedSetIds.length > 1
+                        ? `已選 ${selectedSetIds.length} 個`
+                        : currentSet?.title || ''
+                    }・${
                       (
                         {
                           word_bank_cloze: '文意選填',

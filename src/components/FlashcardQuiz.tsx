@@ -12,11 +12,13 @@ const shuffle = <T,>(arr: T[]) => [...arr].sort(() => Math.random() - 0.5);
 
 export function FlashcardQuiz({
   setId,
+  setIds,
   words,
   quizBank,
   onClose,
 }: {
   setId: string;
+  setIds?: string[];
   words: WordItem[];
   quizBank: QuizItem[];
   onClose: () => void;
@@ -30,9 +32,10 @@ export function FlashcardQuiz({
 
   const deck = useMemo(() => {
     const valid = words.filter((w) => w.term?.trim() && w.definition?.trim());
-    const targetSetIds = new Set<string>([setId]);
+    const baseIds = setIds && setIds.length > 0 ? setIds : [setId];
+    const targetSetIds = new Set<string>(baseIds);
     for (const s of wordSets) {
-      if (s.parentId === setId) targetSetIds.add(s.id);
+      if (s.parentId && targetSetIds.has(s.parentId)) targetSetIds.add(s.id);
     }
     const rawPool = setId === 'all' ? valid : valid.filter((w) => targetSetIds.has(w.setId));
     const seen = new Set<string>();

@@ -176,9 +176,10 @@ export function QuizModal() {
   ) {
     return (
       <TranslationChoiceQuiz
-        key={`${activeQuiz.setId}-${activeQuiz.questionType}-${sessionSeed}`}
+        key={`${(activeQuiz.setIds || [activeQuiz.setId]).join(',')}-${activeQuiz.questionType}-${sessionSeed}`}
         mode={activeQuiz.questionType}
         setId={activeQuiz.setId}
+        setIds={activeQuiz.setIds}
         words={words}
         onClose={closeQuiz}
         onRecord={recordQuizSubmission}
@@ -189,8 +190,9 @@ export function QuizModal() {
   if (activeQuiz.questionType === 'flashcard') {
     return (
       <FlashcardQuiz
-        key={`${activeQuiz.setId}-flashcard-${sessionSeed}`}
+        key={`${(activeQuiz.setIds || [activeQuiz.setId]).join(',')}-flashcard-${sessionSeed}`}
         setId={activeQuiz.setId}
+        setIds={activeQuiz.setIds}
         words={words}
         quizBank={quizBank}
         onClose={closeQuiz}

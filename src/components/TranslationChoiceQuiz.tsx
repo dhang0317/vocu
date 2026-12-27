@@ -138,12 +138,14 @@ function buildQuestions(mode: Mode, setId: string, words: WordItem[], childIds: 
 export function TranslationChoiceQuiz({
   mode,
   setId,
+  setIds,
   words,
   onClose,
   onRecord,
 }: {
   mode: Mode;
   setId: string;
+  setIds?: string[];
   words: WordItem[];
   onClose: () => void;
   onRecord: (entries: Entry[]) => void;
@@ -152,7 +154,14 @@ export function TranslationChoiceQuiz({
   const [round, setRound] = useState(1);
   // 每輪開始時重新洗牌組題，避免作答中因單字權重更新造成題目跳動
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const questions = useMemo(() => buildQuestions(mode, setId, words, new Set(wordSets.filter((x) => x.parentId === setId).map((x) => x.id))), [mode, setId, round]);
+  const questions = useMemo(() => {
+    const baseIds = setIds && setIds.length > 0 ? setIds : [setId];
+    const scope = new Set<string>(baseIds);
+    for (const x of wordSets) {
+      if (x.parentId && scope.has(x.parentId)) scope.add(x.id);
+    }
+    return buildQuestions(mode, setId, words, scope);
+  }, [mode, setId, round]);
   const [index, setIndex] = useState(0);
   const [chosen, setChosen] = useState<Record<number, string>>({});
   const [totalCorrect, setTotalCorrect] = useState(0);
