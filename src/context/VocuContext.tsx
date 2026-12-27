@@ -958,7 +958,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         addedCount = created.length;
         if (created.length > 0) {
           immediateSaveRef.current = true;
-          return [...created, ...prev];
+          return [...prev, ...created];
         }
         return prev;
       });
