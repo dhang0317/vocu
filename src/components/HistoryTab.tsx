@@ -266,6 +266,38 @@ export function HistoryTab() {
           <button
             type="button"
             onClick={() => {
+              const dateStr = new Date().toISOString().slice(0, 10);
+              const isAll = selectedSetFilter === 'all';
+              const targetWords = isAll
+                ? words
+                : words.filter((w) => w.setId === selectedSetFilter);
+              const safeTitle = isAll
+                ? 'backup'
+                : (setMap.get(selectedSetFilter)?.title || 'set').replace(/[\\/:*?"<>|]/g, '_');
+              const lines = targetWords.map((w) =>
+                `${w.term}${w.pos ? ` (${w.pos})` : ''} - ${w.definition}`
+              );
+              const blob = new Blob([lines.join('\n')], {
+                type: 'text/plain;charset=utf-8',
+              });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `vocu-${safeTitle}-${dateStr}.txt`;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              URL.revokeObjectURL(url);
+              setDedupMessage(`已匯出 ${targetWords.length} 個單字 (TXT)`);
+              setTimeout(() => setDedupMessage(null), 3500);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#000000] border border-white/10 hover:border-white/30 text-xs font-medium text-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            匯出 TXT
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               const targetSet = selectedSetFilter === 'all' ? undefined : selectedSetFilter;
               const label = targetSet ? setMap.get(targetSet)?.title || '此單字集' : '所有單字集';
               setDedupConfirm({ targetSet, label });
