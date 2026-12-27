@@ -33,6 +33,7 @@ export function HistoryTab() {
   const [statusFilter, setStatusFilter] = useState<'all' | WordWeightStatus>('all');
   const [selectedSetFilter, setSelectedSetFilter] = useState<string>('all');
   const [query, setQuery] = useState('');
+  const [libraryMode, setLibraryMode] = useState<'words' | 'sentences'>('words');
   const [limit, setLimit] = useState(60);
   const [copiedMcp, setCopiedMcp] = useState(false);
   const [dedupMessage, setDedupMessage] = useState<string | null>(null);
@@ -155,8 +156,13 @@ export function HistoryTab() {
             selectedSetFilter,
             ...(childSetIdsByParent.get(selectedSetFilter) || []),
           ]);
+    const isSentenceEntry = (term: string) => {
+      const t = (term || '').trim();
+      return /[.?!]$/.test(t) || t.split(/\s+/).length >= 6;
+    };
     return analyzedWords
       .filter((item) => {
+        if (isSentenceEntry(item.word.term) !== (libraryMode === 'sentences')) return false;
         if (allowedSetIds && !allowedSetIds.has(item.word.setId)) return false;
         if (statusFilter !== 'all' && item.analysis.status !== statusFilter) return false;
         const q = query.trim().toLowerCase();
@@ -164,7 +170,7 @@ export function HistoryTab() {
         return true;
       })
       .sort((a, b) => a.analysis.priorityTier - b.analysis.priorityTier);
-  }, [analyzedWords, selectedSetFilter, childSetIdsByParent, statusFilter, query]);
+  }, [analyzedWords, libraryMode, selectedSetFilter, childSetIdsByParent, statusFilter, query]);
 
   const totalAttempts = practiceLogs.length;
   const correctAttempts = practiceLogs.filter((l) => l.isCorrect).length;
@@ -195,10 +201,33 @@ export function HistoryTab() {
 
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2.5">
         <div>
-          <h2 className="text-lg font-bold text-white">單字庫</h2>
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-lg font-bold text-white">
+              {libraryMode === 'sentences' ? '句子庫' : '單字庫'}
+            </h2>
+            <div className="inline-flex items-center rounded-full border border-white/15 bg-[#000000] p-0.5 text-[11px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setLibraryMode('words')}
+                className={`px-2.5 py-0.5 rounded-full transition cursor-pointer ${
+                  libraryMode === 'words' ? 'bg-white text-[#000000]' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                單字
+              </button>
+              <button
+                type="button"
+                onClick={() => setLibraryMode('sentences')}
+                className={`px-2.5 py-0.5 rounded-full transition cursor-pointer ${
+                  libraryMode === 'sentences' ? 'bg-white text-[#000000]' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                句子
+              </button>
+            </div>
+          </div>
           <p className="text-xs text-zinc-400 mt-0.5">
-            共 {words.length} 個單字・{wordSets.length} 個單字集
-            {filteredAnalyzedWords.length !== words.length && `・符合 ${filteredAnalyzedWords.length} 個`}
+            共 {words.length} 筆・{wordSets.length} 個單字集・符合 {filteredAnalyzedWords.length} 筆
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
