@@ -283,10 +283,16 @@ export async function POST(req: NextRequest) {
       if (qrRes) return qrRes;
 
       const qwRes = await handleQuizWriteTool(toolName, args, id, workspace);
-      if (qwRes) return qwRes;
+      if (qwRes) {
+        if (isWriteAction) invalidateMcpCache();
+        return qwRes;
+      }
 
       const mutRes = await handleMutationTool(toolName, args, id, workspace);
-      if (mutRes) return mutRes;
+      if (mutRes) {
+        if (isWriteAction) invalidateMcpCache();
+        return mutRes;
+      }
 
 
       return NextResponse.json(
