@@ -166,7 +166,6 @@ export function TranslationChoiceQuiz({
   const [chosen, setChosen] = useState<Record<number, string>>({});
   const [totalCorrect, setTotalCorrect] = useState(0);
   const [totalWrong, setTotalWrong] = useState(0);
-  const [streak, setStreak] = useState(0);
   const [autoPronounce, setAutoPronounce] = useState(false);
   const [wrongItems, setWrongItems] = useState<WrongReviewItem[]>([]);
   const [showWrongModal, setShowWrongModal] = useState(false);
@@ -236,10 +235,8 @@ export function TranslationChoiceQuiz({
     setChosen((p) => ({ ...p, [currentIndex]: label }));
     if (opt.isCorrect) {
       setTotalCorrect((c) => c + 1);
-      setStreak((s) => s + 1);
     } else {
       setTotalWrong((w) => w + 1);
-      setStreak(0);
       setWrongItems((prev) => [
         {
           id: `${mode}-${q.word.id}-${Date.now()}`,
@@ -336,11 +333,6 @@ export function TranslationChoiceQuiz({
           >
             {autoPronounce ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
           </button>
-          {streak >= 2 && (
-            <span className="px-2 py-1 rounded-full text-xs font-semibold bg-white/10 text-zinc-200 border border-white/15">
-              連對 {streak}
-            </span>
-          )}
           <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#5F9E7F]/20 text-[#8CC4A7]">✓ {totalCorrect}</span>
           <button
             onClick={(e) => {
