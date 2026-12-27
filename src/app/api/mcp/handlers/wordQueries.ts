@@ -45,9 +45,16 @@ export async function handleWordQueryTool(
               { headers: CORS_HEADERS }
             );
           }
+          const includeChildren = args.includeChildren !== false;
+          const targetSetIds = new Set<string>([matchedSet.id]);
+          if (includeChildren) {
+            for (const s of workspace.wordSets) {
+              if (s.parentId === matchedSet.id) targetSetIds.add(s.id);
+            }
+          }
           const offset = typeof args.offset === 'number' && args.offset > 0 ? Math.floor(args.offset) : 0;
           const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 100;
-          const setWords = workspace.words.filter((w) => w.setId === matchedSet.id);
+          const setWords = workspace.words.filter((w) => targetSetIds.has(w.setId));
           const paged = setWords.slice(offset, offset + limit).map((w) => ({
             id: w.id,
             setId: w.setId,
