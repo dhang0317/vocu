@@ -371,14 +371,21 @@ export function HistoryTab() {
         />
       </div>
 
-      <div className="flex flex-nowrap gap-2 overflow-x-auto touch-pan-x overscroll-x-contain pb-1 -mx-1 px-1">
-        <button type="button" onClick={() => { setSelectedSetFilter('all'); setLimit(60); }} className={pill(selectedSetFilter === 'all')}>
+      <div
+        onWheel={(e) => {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            e.currentTarget.scrollLeft += e.deltaY;
+          }
+        }}
+        className="w-full max-w-full min-w-0 flex flex-nowrap gap-2 overflow-x-auto overflow-y-hidden touch-pan-x overscroll-x-contain [-webkit-overflow-scrolling:touch] pb-1.5"
+      >
+        <button type="button" onClick={() => { setSelectedSetFilter('all'); setLimit(60); }} className={`${pill(selectedSetFilter === 'all')} shrink-0 whitespace-nowrap`}>
           全部 ({words.length})
         </button>
         {wordSets
           .filter((s) => (setCountMap.get(s.id) || 0) > 0 || selectedSetFilter === s.id)
           .map((s) => (
-            <button key={s.id} type="button" onClick={() => { setSelectedSetFilter(s.id); setLimit(60); }} className={pill(selectedSetFilter === s.id)}>
+            <button key={s.id} type="button" onClick={() => { setSelectedSetFilter(s.id); setLimit(60); }} className={`${pill(selectedSetFilter === s.id)} shrink-0 whitespace-nowrap`}>
               {s.title} ({setCountMap.get(s.id) || 0})
             </button>
           ))}

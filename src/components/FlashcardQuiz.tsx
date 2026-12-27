@@ -203,16 +203,62 @@ export function FlashcardQuiz({
         window.clearTimeout(autoTimerRef.current);
         autoTimerRef.current = null;
       }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+      }
       return;
     }
-    scheduleAutoAdvance(1000);
+
+    const current = deck[Math.min(index, deck.length - 1)];
+    const { term: cleanTerm } = sanitizeTermAndPos(current?.term || '', current?.pos);
+    const speakText = (cleanTerm || current?.term || '').trim();
+    const fallbackMs = Math.max(2000, Math.min(5000, 1400 + speakText.length * 110));
+    let cancelled = false;
+    let advanced = false;
+
+    const advanceAfterPause = (pauseMs: number) => {
+      if (cancelled || advanced) return;
+      advanced = true;
+      if (autoTimerRef.current !== null) {
+        window.clearTimeout(autoTimerRef.current);
+      }
+      autoTimerRef.current = window.setTimeout(() => {
+        if (cancelled) return;
+        setFlipped(false);
+        setIndex((i) => (i + 1 >= deck.length ? 0 : i + 1));
+      }, pauseMs);
+    };
+
+    // 保底計時：若瀏覽器未觸發 onend，也能依單字長度正常換頁
+    autoTimerRef.current = window.setTimeout(() => {
+      advanceAfterPause(400);
+    }, fallbackMs);
+
+    if (speakText && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(speakText);
+        utter.lang = 'en-US';
+        utter.onend = () => advanceAfterPause(800);
+        utter.onerror = () => advanceAfterPause(1200);
+        window.speechSynthesis.speak(utter);
+      } catch {
+        advanceAfterPause(1800);
+      }
+    }
+
     return () => {
+      cancelled = true;
       if (autoTimerRef.current !== null) {
         window.clearTimeout(autoTimerRef.current);
         autoTimerRef.current = null;
       }
     };
-  }, [autoPlay, deck.length, scheduleAutoAdvance]);
+  }, [autoPlay, deck, index]);
 
   // 自動播放期間請求 Screen Wake Lock，盡可能保持螢幕恆亮
   useEffect(() => {
