@@ -50,6 +50,48 @@ function lemmaCandidates(raw: string): string[] {
   return Array.from(c);
 }
 
+const POS_TOKEN_RE = /\s+(?:n|v|vt|vi|adj|adv|prep|conj|pron|det|art|aux|interj|phr|abbr|num|pl|sb|sth)\.?$/i;
+
+function cleanPollutedTerm(raw: string): string[] {
+  const out = new Set<string>();
+  const base = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[（(][^）)]*[）)]/g, ' ')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!base) return [];
+  out.add(base);
+
+  // Strip trailing POS tags repeatedly (e.g. "abandon v.", "book n. v.")
+  let stripped = base.replace(/\s*(?:[,;/]\s*)?(?:n|v|vt|vi|adj|adv|prep|conj|pron|det|art|aux|interj|phr|abbr|num|pl)\.(?:\s*,?\s*(?:n|v|vt|vi|adj|adv|prep|conj|pron|det|art|aux|interj|phr|abbr|num|pl)\.)*$/i, '').trim();
+  while (POS_TOKEN_RE.test(stripped)) {
+    stripped = stripped.replace(POS_TOKEN_RE, '').trim();
+  }
+  if (stripped) out.add(stripped);
+
+  // Split common separators like "/" or "／"
+  for (const candidate of [base, stripped]) {
+    if (!candidate) continue;
+    if (/[/／]/.test(candidate)) {
+      for (const part of candidate.split(/[/／]/)) {
+        const p = part.trim();
+        if (p) out.add(p);
+      }
+    }
+    const firstToken = candidate.split(/\s+/)[0]?.replace(/[.,;:!?]+$/g, '').trim();
+    if (firstToken && /^[a-z][a-z'-]{1,}$/i.test(firstToken) && candidate.split(/\s+/).length >= 2) {
+      // Only add bare first word when the rest looks like POS/forms/notes (contains ".", ";", ",", or short POS token)
+      const rest = candidate.slice(firstToken.length).trim();
+      if (/[.,;]|^(?:n|v|vt|vi|adj|adv|prep|conj|pron|phr)\b/i.test(rest)) {
+        out.add(firstToken);
+      }
+    }
+  }
+  return Array.from(out);
+}
+
 export function buildTermSet(words: WordItem[]): Set<string> {
   const set = new Set<string>();
   for (const w of words) {
@@ -58,6 +100,11 @@ export function buildTermSet(words: WordItem[]): Set<string> {
     set.add(k);
     const np = normalizePhrase(k);
     if (np) set.add(np);
+    for (const v of cleanPollutedTerm(k)) {
+      set.add(v);
+      const vnp = normalizePhrase(v);
+      if (vnp) set.add(vnp);
+    }
   }
   return set;
 }
