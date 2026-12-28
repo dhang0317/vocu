@@ -1019,6 +1019,8 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         correctAnswer?: string;
       }>
     ) => {
+      isRemoteUpdateRef.current = false;
+      immediateSaveRef.current = true;
       const nowIso = new Date().toISOString();
 
       const newLogs: PracticeLog[] = entries.map((entry, idx) => ({
@@ -1072,6 +1074,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateSettings = useCallback((patch: Partial<UserSettings>) => {
+    isRemoteUpdateRef.current = false;
     setSettings((prev) => ({
       ...prev,
       ...patch,
