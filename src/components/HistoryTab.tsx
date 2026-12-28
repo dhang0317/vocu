@@ -23,6 +23,7 @@ import { useVocu } from '@/context/VocuContext';
 import { analyzeWordPriority, formatRelativeTime } from '@/lib/quizEngine';
 import { sanitizeDefinition } from '@/lib/textUtils';
 import { WeightStatusBadge } from './SetIcon';
+import { ImportControl } from './ImportControl';
 import { WordWeightStatus } from '@/types/vocu';
 
 export function HistoryTab() {
@@ -224,6 +225,7 @@ export function HistoryTab() {
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <ImportControl defaultSetId={selectedSetFilter !== 'all' ? selectedSetFilter : undefined} />
           <button
             type="button"
             onClick={() => {
