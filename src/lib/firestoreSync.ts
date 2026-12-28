@@ -60,11 +60,21 @@ async function saveWordsToBuckets(words: WordItem[]): Promise<void> {
     WORD_BUCKETS_SUBCOLLECTION
   );
   const existingIds = new Set<string>();
+  const compareMap = new Map<string, string>();
   if (knownBuckets) {
-    for (const id of knownBuckets.keys()) existingIds.add(id);
+    for (const [id, json] of knownBuckets.entries()) {
+      existingIds.add(id);
+      compareMap.set(id, json);
+    }
   } else {
     const existingSnap = await getDocs(colRef);
-    existingSnap.forEach((d) => existingIds.add(d.id));
+    existingSnap.forEach((d) => {
+      existingIds.add(d.id);
+      const data = d.data() as WordBucketDoc;
+      if (Array.isArray(data?.items)) {
+        compareMap.set(d.id, JSON.stringify(data.items));
+      }
+    });
   }
 
   // Safety guard: never wipe all cloud word buckets when local state is empty
@@ -85,7 +95,7 @@ async function saveWordsToBuckets(words: WordItem[]): Promise<void> {
     const slice = words.slice(i, i + WORD_BUCKET_SIZE);
     const json = JSON.stringify(slice);
     nextKnown.set(bucketId, json);
-    if (knownBuckets && knownBuckets.get(bucketId) === json) continue; // 沒變動，不重寫
+    if (compareMap.get(bucketId) === json) continue; // 沒變動，不重寫
     ops.push({
       type: 'set',
       id: bucketId,
