@@ -476,8 +476,10 @@ export async function handleQuizReadTool(
               textAvailable: false,
             };
           });
-        const pool =
+        const filterSetId = typeof args.setId === 'string' && args.setId.trim() ? args.setId.trim() : undefined;
+        const poolBase =
           scope === 'withText' ? textItems : scope === 'hashOnly' ? hashOnlyItems : [...textItems, ...hashOnlyItems];
+        const pool = filterSetId ? poolBase.filter((item) => item.setId === filterSetId) : poolBase;
         const end = Number.isFinite(limit) ? offset + limit : pool.length;
         const archivedItems = pool.slice(offset, end);
         const hasMore = end < pool.length;
