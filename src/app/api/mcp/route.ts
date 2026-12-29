@@ -257,10 +257,11 @@ export async function POST(req: NextRequest) {
         toolName === 'add_words' ||
         toolName === 'merge_word_sets' ||
         toolName === 'migrate_quizzes_to_buckets';
-      let loadedWorkspace = !usesOwnTransaction && !isWriteAction ? getCachedWorkspace() : null;
+      const bypassCache = isWriteAction || toolName === 'get_word_sets';
+      let loadedWorkspace = !usesOwnTransaction && !bypassCache ? getCachedWorkspace() : null;
       if (!usesOwnTransaction && !loadedWorkspace) {
         loadedWorkspace = await loadWorkspaceFromFirestore();
-        if (loadedWorkspace && !isWriteAction) {
+        if (loadedWorkspace && !bypassCache) {
           setCachedWorkspace(loadedWorkspace);
         }
       }
