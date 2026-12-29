@@ -10,7 +10,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-noto-serif-tc), "Noto Serif TC", "Songti TC", serif;
   --font-mono: var(--font-geist-mono);
 }
 
@@ -27,7 +27,7 @@ body {
 body {
   background-color: #000000;
   color: #F4F6F5;
-  font-family: var(--font-geist-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-noto-serif-tc), "Noto Serif TC", "Songti TC", "PMingLiU", serif;
   -webkit-tap-highlight-color: transparent;
 }
 
