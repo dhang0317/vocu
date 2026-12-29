@@ -39,7 +39,7 @@ function spreadByTargetTerm<T extends { targetTerm?: string }>(items: T[]): T[] 
   buckets.sort((a, b) => b.length - a.length || Math.random() - 0.5);
 
   const result: T[] = [];
-  let maxLen = buckets[0]?.length || 0;
+  const maxLen = buckets[0]?.length || 0;
   for (let round = 0; round < maxLen; round++) {
     const layer: T[] = [];
     for (const b of buckets) {

@@ -701,7 +701,9 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   }, [wordSets, words, practiceLogs, settings]);
 
   const activeTabRef = React.useRef<NavTab>(activeTab);
-  activeTabRef.current = activeTab;
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;

@@ -21,10 +21,11 @@ export function ReportIssueModal({
   onSubmit: (note: string) => void;
 }) {
   const [note, setNote] = useState('');
-
-  useEffect(() => {
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) setNote('');
-  }, [open]);
+  }
 
   if (!open) return null;
 

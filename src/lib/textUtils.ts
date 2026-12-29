@@ -203,7 +203,7 @@ export function normalizeVocabEntry(input: {
       .replace(/\s+/g, ' ')
       .trim();
 
-  let rawTerm = stripBasicNoise(input.term)
+  const rawTerm = stripBasicNoise(input.term)
     .replace(/^(?:\(\d+\)|\d+[\.\):、]|[•●▪▸\-*])\s+/, '')
     .replace(/\[[^\]]*\]/g, ' ')
     .replace(/\/[^/]*\//g, ' ')
@@ -212,7 +212,7 @@ export function normalizeVocabEntry(input: {
     .replace(/\s+/g, ' ')
     .trim();
 
-  let rawDef = stripBasicNoise(input.definition)
+  const rawDef = stripBasicNoise(input.definition)
     .replace(/(?:分布|分佈)\s*[：:][\s\S]*$/u, '')
     .replace(/[【\[]\s*(?:记|記|助记|助記|例|词源|詞源|辨析|派|同|反)\s*[】\]][\s\S]*$/u, '')
     .replace(/(?:→|->)\s*(?:词源|詞源)[\s\S]*$/u, '')
