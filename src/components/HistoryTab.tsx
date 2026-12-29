@@ -385,33 +385,30 @@ export function HistoryTab() {
         </div>
       )}
 
-      <div className="relative">
+      <div className="flex flex-col sm:flex-row gap-2">
         <input
           value={query}
           onChange={(e) => { setQuery(e.target.value); setLimit(60); }}
           placeholder="搜尋單字或中文"
-          className="w-full bg-[#000000] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
+          className="flex-1 min-w-0 bg-[#000000] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
         />
-      </div>
-
-      <div
-        onWheel={(e) => {
-          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-            e.currentTarget.scrollLeft += e.deltaY;
-          }
-        }}
-        className="w-full max-w-full min-w-0 flex flex-nowrap gap-2 overflow-x-auto overflow-y-hidden touch-pan-x overscroll-x-contain [-webkit-overflow-scrolling:touch] pb-1.5 pr-6 [mask-image:linear-gradient(to_right,black_92%,transparent)]"
-      >
-        <button type="button" onClick={() => { setSelectedSetFilter('all'); setLimit(60); }} className={`${pill(selectedSetFilter === 'all')} shrink-0 whitespace-nowrap`}>
-          全部 ({words.length.toLocaleString()})
-        </button>
-        {wordSets
-          .filter((s) => (setCountMap.get(s.id) || 0) > 0 || selectedSetFilter === s.id)
-          .map((s) => (
-            <button key={s.id} type="button" onClick={() => { setSelectedSetFilter(s.id); setLimit(60); }} className={`${pill(selectedSetFilter === s.id)} shrink-0 whitespace-nowrap`}>
-              {s.title} ({(setCountMap.get(s.id) || 0).toLocaleString()})
-            </button>
-          ))}
+        <select
+          value={selectedSetFilter}
+          onChange={(e) => { setSelectedSetFilter(e.target.value); setLimit(60); }}
+          aria-label="篩選單字集"
+          className="sm:w-56 shrink-0 bg-[#000000] border border-white/10 focus:border-white/30 rounded-xl px-3.5 py-2.5 text-sm text-zinc-200 outline-none cursor-pointer"
+        >
+          <option value="all" className="bg-[#121212] text-zinc-100">
+            全部單字集 ({words.length.toLocaleString()})
+          </option>
+          {wordSets
+            .filter((s) => (setCountMap.get(s.id) || 0) > 0 || selectedSetFilter === s.id)
+            .map((s) => (
+              <option key={s.id} value={s.id} className="bg-[#121212] text-zinc-100">
+                {s.title} ({(setCountMap.get(s.id) || 0).toLocaleString()})
+              </option>
+            ))}
+        </select>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

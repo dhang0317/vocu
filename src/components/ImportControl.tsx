@@ -269,7 +269,7 @@ export function ImportControl({ defaultSetId }: { defaultSetId?: string }) {
         匯入
       </button>
       {isImportMenuOpen && (
-        <div className="absolute right-0 top-full mt-1.5 z-30 min-w-[136px] rounded-xl bg-[#222225] border border-white/15 shadow-xl p-1 flex flex-col">
+        <div className="absolute left-0 lg:left-auto lg:right-0 top-full mt-1.5 z-30 min-w-[136px] rounded-xl bg-[#222225] border border-white/15 shadow-xl p-1 flex flex-col">
           <button
             type="button"
             onClick={() => {
