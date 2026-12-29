@@ -177,7 +177,23 @@ export function HistoryTab() {
         if (q && !item.word.term.toLowerCase().includes(q) && !item.word.definition.toLowerCase().includes(q)) return false;
         return true;
       })
-      .sort((a, b) => a.analysis.priorityTier - b.analysis.priorityTier);
+      .sort((a, b) => {
+        if (q) {
+          const score = (w: typeof a.word) => {
+            const t = w.term.toLowerCase();
+            if (t === q) return 0;
+            if (t.startsWith(q)) return 1;
+            if (t.includes(q)) return 2;
+            return 3;
+          };
+          const diff = score(a.word) - score(b.word);
+          if (diff !== 0) return diff;
+          if (a.word.term.length !== b.word.term.length) {
+            return a.word.term.length - b.word.term.length;
+          }
+        }
+        return a.analysis.priorityTier - b.analysis.priorityTier;
+      });
   }, [analyzedWords, libraryMode, selectedSetFilter, childSetIdsByParent, statusFilter, query]);
 
   const uniqueWordCount = useMemo(() => {
