@@ -8,17 +8,15 @@ import {
 } from 'firebase/firestore';
 
 const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || 'AIzaSyCVN3y5UyDwYoY6-wa_R1nU3cb4HY5YfdM',
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || 'vocu-f0d55.firebaseapp.com',
-  databaseURL:
-    process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL ||
-    'https://vocu-f0d55-default-rtdb.firebaseio.com',
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'vocu-f0d55',
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || 'AIzaSyALN2XulFFEqp27bX9Awk4W4exd-Ps5was',
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || 'vocu-9b4a1.firebaseapp.com',
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'vocu-9b4a1',
   storageBucket:
-    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'vocu-f0d55.firebasestorage.app',
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '565829791151',
+    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'vocu-9b4a1.firebasestorage.app',
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '989029634348',
   appId:
-    process.env.NEXT_PUBLIC_FIREBASE_APP_ID || '1:565829791151:web:9917a2248a07afa157135a',
+    process.env.NEXT_PUBLIC_FIREBASE_APP_ID || '1:989029634348:web:47b7e34367b496232c5c89',
+  measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID || 'G-290CSNPKZH',
 };
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
