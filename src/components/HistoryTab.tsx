@@ -244,11 +244,14 @@ export function HistoryTab() {
               </button>
             </div>
           </div>
-          <p className="text-xs text-zinc-400 mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
-            <span>共 <b className="text-zinc-200 font-semibold">{words.length}</b> 筆</span>
-            <span>不重複 <b className="text-zinc-200 font-semibold">{uniqueWordCount}</b> 字</span>
-            <span><b className="text-zinc-200 font-semibold">{wordSets.length}</b> 個單字集</span>
-            <span>符合 <b className="text-zinc-200 font-semibold">{filteredAnalyzedWords.length}</b> 筆</span>
+          <p className="text-xs text-zinc-400 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+            <span>共 <b className="text-zinc-200 font-semibold">{words.length.toLocaleString()}</b> 筆</span>
+            <span className="text-zinc-600">·</span>
+            <span>不重複 <b className="text-zinc-200 font-semibold">{uniqueWordCount.toLocaleString()}</b> 字</span>
+            <span className="text-zinc-600">·</span>
+            <span><b className="text-zinc-200 font-semibold">{wordSets.length.toLocaleString()}</b> 個單字集</span>
+            <span className="text-zinc-600">·</span>
+            <span>符合 <b className="text-zinc-200 font-semibold">{filteredAnalyzedWords.length.toLocaleString()}</b> 筆</span>
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
@@ -397,27 +400,27 @@ export function HistoryTab() {
             e.currentTarget.scrollLeft += e.deltaY;
           }
         }}
-        className="w-full max-w-full min-w-0 flex flex-nowrap gap-2 overflow-x-auto overflow-y-hidden touch-pan-x overscroll-x-contain [-webkit-overflow-scrolling:touch] pb-1.5"
+        className="w-full max-w-full min-w-0 flex flex-nowrap gap-2 overflow-x-auto overflow-y-hidden touch-pan-x overscroll-x-contain [-webkit-overflow-scrolling:touch] pb-1.5 pr-6 [mask-image:linear-gradient(to_right,black_92%,transparent)]"
       >
         <button type="button" onClick={() => { setSelectedSetFilter('all'); setLimit(60); }} className={`${pill(selectedSetFilter === 'all')} shrink-0 whitespace-nowrap`}>
-          全部 ({words.length})
+          全部 ({words.length.toLocaleString()})
         </button>
         {wordSets
           .filter((s) => (setCountMap.get(s.id) || 0) > 0 || selectedSetFilter === s.id)
           .map((s) => (
             <button key={s.id} type="button" onClick={() => { setSelectedSetFilter(s.id); setLimit(60); }} className={`${pill(selectedSetFilter === s.id)} shrink-0 whitespace-nowrap`}>
-              {s.title} ({setCountMap.get(s.id) || 0})
+              {s.title} ({(setCountMap.get(s.id) || 0).toLocaleString()})
             </button>
           ))}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {shown.map(({ word, set }) => {
           const stats = wordStatsMap.get(word.id);
           const inlineEx = extractInlineExample(word.definition);
           const hasStats = stats && stats.ok + stats.ng > 0;
           return (
-            <div key={word.id} className="bg-[#000000] border border-white/10 rounded-2xl p-4 flex flex-col gap-2">
+            <div key={word.id} className="bg-[#000000] border border-white/10 hover:border-white/25 hover:bg-zinc-950/60 transition-colors rounded-2xl p-3.5 flex flex-col gap-1.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-baseline gap-2 flex-wrap min-w-0">
                   <span className="text-base font-bold text-white break-words">{word.term}</span>
