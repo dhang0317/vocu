@@ -86,14 +86,25 @@ export function HistoryTab() {
   const wordMap = useMemo(() => new Map(words.map((w) => [w.id, w])), [words]);
   const setMap = useMemo(() => new Map(wordSets.map((s) => [s.id, s])), [wordSets]);
 
-  // 計算每個單字目前的系統權重狀態
+  const logsByWordId = useMemo(() => {
+    const map = new Map<string, typeof practiceLogs>();
+    for (const log of practiceLogs) {
+      const list = map.get(log.wordId);
+      if (list) list.push(log);
+      else map.set(log.wordId, [log]);
+    }
+    return map;
+  }, [practiceLogs]);
+
+  // 計算每個單字目前的系統權重狀態（O(N + M)，避免對 29k 單字重複掃描整份 practiceLogs）
   const analyzedWords = useMemo(() => {
+    const empty: typeof practiceLogs = [];
     return words.map((w) => ({
       word: w,
-      analysis: analyzeWordPriority(w, practiceLogs, settings.cooldownThreshold),
+      analysis: analyzeWordPriority(w, logsByWordId.get(w.id) || empty, settings.cooldownThreshold),
       set: setMap.get(w.setId),
     }));
-  }, [words, practiceLogs, settings.cooldownThreshold, setMap]);
+  }, [words, logsByWordId, settings.cooldownThreshold, setMap]);
 
   const weaknessWordsCount = useMemo(
     () => analyzedWords.filter((item) => item.analysis.status === 'weakness').length,
@@ -157,12 +168,12 @@ export function HistoryTab() {
       const t = (term || '').trim();
       return /[.?!]$/.test(t) || t.split(/\s+/).length >= 6;
     };
+    const q = query.trim().toLowerCase();
     return analyzedWords
       .filter((item) => {
         if (isSentenceEntry(item.word.term) !== (libraryMode === 'sentences')) return false;
         if (allowedSetIds && !allowedSetIds.has(item.word.setId)) return false;
         if (statusFilter !== 'all' && item.analysis.status !== statusFilter) return false;
-        const q = query.trim().toLowerCase();
         if (q && !item.word.term.toLowerCase().includes(q) && !item.word.definition.toLowerCase().includes(q)) return false;
         return true;
       })
