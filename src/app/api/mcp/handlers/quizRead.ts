@@ -207,7 +207,10 @@ export async function handleQuizReadTool(
 
         if (typeof args.isArchived === 'boolean') {
           allQuizzes = allQuizzes.filter((q) => archivedHashes.has(q.questionHash) === args.isArchived);
-        } else if (args.includeArchived !== true) {
+        } else if (
+          args.includeArchived === false ||
+          (args.includeArchived !== true && args.isAnswered !== true)
+        ) {
           allQuizzes = allQuizzes.filter((q) => !archivedHashes.has(q.questionHash));
         }
         if (typeof args.isAnswered === 'boolean') {
