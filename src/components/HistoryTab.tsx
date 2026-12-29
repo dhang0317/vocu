@@ -18,6 +18,7 @@ import {
   Volume2,
   Plus,
   X,
+  ChevronDown,
 } from 'lucide-react';
 import { useVocu } from '@/context/VocuContext';
 import { analyzeWordPriority, formatRelativeTime } from '@/lib/quizEngine';
@@ -39,6 +40,8 @@ export function HistoryTab() {
   const [copiedMcp, setCopiedMcp] = useState(false);
   const [dedupMessage, setDedupMessage] = useState<string | null>(null);
   const [dedupConfirm, setDedupConfirm] = useState<{ targetSet?: string; label: string } | null>(null);
+  const [setPickerOpen, setSetPickerOpen] = useState(false);
+  const [setPickerQuery, setSetPickerQuery] = useState('');
 
   const speakWord = (text: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -392,24 +395,112 @@ export function HistoryTab() {
           placeholder="搜尋單字或中文"
           className="flex-1 min-w-0 bg-[#000000] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/30"
         />
-        <select
-          value={selectedSetFilter}
-          onChange={(e) => { setSelectedSetFilter(e.target.value); setLimit(60); }}
-          aria-label="篩選單字集"
-          className="sm:w-56 shrink-0 bg-[#000000] border border-white/10 focus:border-white/30 rounded-xl px-3.5 py-2.5 text-sm text-zinc-200 outline-none cursor-pointer"
+        <button
+          type="button"
+          onClick={() => {
+            setSetPickerQuery('');
+            setSetPickerOpen(true);
+          }}
+          className="sm:w-56 shrink-0 flex items-center justify-between gap-2 bg-[#000000] border border-white/10 hover:border-white/30 rounded-xl px-3.5 py-2.5 text-sm text-zinc-200 outline-none cursor-pointer transition-colors"
         >
-          <option value="all" className="bg-[#121212] text-zinc-100">
-            全部單字集 ({words.length.toLocaleString()})
-          </option>
-          {wordSets
-            .filter((s) => (setCountMap.get(s.id) || 0) > 0 || selectedSetFilter === s.id)
-            .map((s) => (
-              <option key={s.id} value={s.id} className="bg-[#121212] text-zinc-100">
-                {s.title} ({(setCountMap.get(s.id) || 0).toLocaleString()})
-              </option>
-            ))}
-        </select>
+          <span className="truncate">
+            {selectedSetFilter === 'all'
+              ? `全部單字集 (${words.length.toLocaleString()})`
+              : `${setMap.get(selectedSetFilter)?.title || '單字集'} (${(setCountMap.get(selectedSetFilter) || 0).toLocaleString()})`}
+          </span>
+          <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0" />
+        </button>
       </div>
+
+      {setPickerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-4 py-6"
+          onClick={() => setSetPickerOpen(false)}
+        >
+          <div
+            className="w-full max-w-md max-h-[80vh] flex flex-col rounded-2xl border border-white/15 bg-[#121212] overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
+              <h3 className="text-sm font-semibold text-white">選擇單字集</h3>
+              <button
+                type="button"
+                onClick={() => setSetPickerOpen(false)}
+                className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 cursor-pointer"
+                aria-label="關閉"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-3 border-b border-white/10">
+              <div className="relative">
+                <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  value={setPickerQuery}
+                  onChange={(e) => setSetPickerQuery(e.target.value)}
+                  placeholder="搜尋單字集名稱..."
+                  autoFocus
+                  className="w-full bg-[#000000] border border-white/10 focus:border-white/30 rounded-xl pl-9 pr-3 py-2 text-sm text-white placeholder:text-zinc-500 outline-none"
+                />
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
+              {(!setPickerQuery.trim() || '全部單字集'.includes(setPickerQuery.trim())) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedSetFilter('all');
+                    setLimit(60);
+                    setSetPickerOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm text-left transition-colors cursor-pointer ${
+                    selectedSetFilter === 'all'
+                      ? 'bg-white text-[#000000] font-semibold'
+                      : 'text-zinc-200 hover:bg-white/5'
+                  }`}
+                >
+                  <span className="truncate">全部單字集</span>
+                  <span className="flex items-center gap-1.5 shrink-0 tabular-nums text-xs opacity-75">
+                    {words.length.toLocaleString()}
+                    {selectedSetFilter === 'all' && <Check className="w-4 h-4" />}
+                  </span>
+                </button>
+              )}
+              {wordSets
+                .filter((s) => (setCountMap.get(s.id) || 0) > 0 || selectedSetFilter === s.id)
+                .filter((s) => {
+                  const q = setPickerQuery.trim().toLowerCase();
+                  return !q || s.title.toLowerCase().includes(q);
+                })
+                .map((s) => {
+                  const active = selectedSetFilter === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedSetFilter(s.id);
+                        setLimit(60);
+                        setSetPickerOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm text-left transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-white text-[#000000] font-semibold'
+                          : 'text-zinc-200 hover:bg-white/5'
+                      }`}
+                    >
+                      <span className="truncate">{s.title}</span>
+                      <span className="flex items-center gap-1.5 shrink-0 tabular-nums text-xs opacity-75">
+                        {(setCountMap.get(s.id) || 0).toLocaleString()}
+                        {active && <Check className="w-4 h-4" />}
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {shown.map(({ word, set }) => {
