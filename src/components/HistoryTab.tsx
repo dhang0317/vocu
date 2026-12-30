@@ -28,7 +28,7 @@ import { ImportControl } from './ImportControl';
 import { WordWeightStatus } from '@/types/vocu';
 
 export function HistoryTab() {
-  const { wordSets, words, practiceLogs, settings, startQuiz, deduplicateWords } = useVocu();
+  const { wordSets, words, quizBank, practiceLogs, settings, startQuiz, deduplicateWords } = useVocu();
 
   const [viewMode, setViewMode] = useState<'timeline' | 'word_weights'>('word_weights');
   const [logFilter, setLogFilter] = useState<'all' | 'wrong_only' | 'high_error'>('all');
@@ -330,6 +330,45 @@ export function HistoryTab() {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#000000] border border-white/10 hover:border-white/30 text-xs font-medium text-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
           >
             匯出 TXT
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const dateStr = new Date().toISOString().slice(0, 10);
+              const isAll = selectedSetFilter === 'all';
+              const targetSets = isAll
+                ? wordSets
+                : wordSets.filter((s) => s.id === selectedSetFilter);
+              const targetQuizzes = isAll
+                ? quizBank
+                : quizBank.filter((q) => q.setId === selectedSetFilter);
+              const safeTitle = isAll
+                ? 'backup'
+                : (setMap.get(selectedSetFilter)?.title || 'set').replace(/[\\/:*?"<>|]/g, '_');
+              const payload = {
+                exportedAt: new Date().toISOString(),
+                quizCount: targetQuizzes.length,
+                wordSetCount: targetSets.length,
+                wordSets: targetSets,
+                quizzes: targetQuizzes,
+              };
+              const blob = new Blob([JSON.stringify(payload, null, 2)], {
+                type: 'application/json',
+              });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `vocu-quizzes-${safeTitle}-${dateStr}.json`;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              URL.revokeObjectURL(url);
+              setDedupMessage(`已匯出 ${targetQuizzes.length} 題`);
+              setTimeout(() => setDedupMessage(null), 3500);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#000000] border border-white/10 hover:border-white/30 text-xs font-medium text-zinc-200 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            匯出題目
           </button>
           <button
             type="button"
