@@ -42,6 +42,7 @@ export function HistoryTab() {
   const [dedupConfirm, setDedupConfirm] = useState<{ targetSet?: string; label: string } | null>(null);
   const [setPickerOpen, setSetPickerOpen] = useState(false);
   const [setPickerQuery, setSetPickerQuery] = useState('');
+  const [sortMode, setSortMode] = useState<'priority' | 'az' | 'wrong' | 'recent'>('priority');
 
   const speakWord = (text: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -410,6 +411,29 @@ export function HistoryTab() {
           </span>
           <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0" />
         </button>
+      </div>
+
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <span className="text-[11px] text-zinc-500 mr-1">排序</span>
+        {([
+          ['priority', '智慧'],
+          ['wrong', '錯題'],
+          ['recent', '最近'],
+          ['az', 'A–Z'],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => { setSortMode(key); setLimit(60); }}
+            className={`px-2.5 py-1 rounded-full text-xs border transition-colors cursor-pointer ${
+              sortMode === key
+                ? 'bg-white text-[#000000] border-white font-semibold'
+                : 'bg-[#000000] text-zinc-400 border-white/10 hover:border-white/30 hover:text-white'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {setPickerOpen && (
