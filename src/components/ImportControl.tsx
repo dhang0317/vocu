@@ -1,3 +1,4 @@
+import { toTraditionalTW } from '@/lib/zhConvert';
 'use client';
 
 import React, { useState } from 'react';
@@ -210,6 +211,7 @@ export function ImportControl({ defaultSetId }: { defaultSetId?: string }) {
           );
         }
 
+        if (typeof baseItem.explanation === 'string') baseItem.explanation = toTraditionalTW(baseItem.explanation);
         return baseItem as never;
       });
 

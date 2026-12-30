@@ -1,3 +1,4 @@
+import { toTraditionalTW } from '@/lib/zhConvert';
 import { NextResponse } from 'next/server';
 import {
   VocuWorkspaceDoc,
@@ -173,7 +174,7 @@ export async function handleQuizWriteTool(
                 item.answers = extractedTerms.map((term, idx) => {
                   const raw = existingAnswers[idx] as unknown as Record<string, unknown> | string | undefined;
                   const explanation =
-                    raw && typeof raw === 'object' ? String(raw.explanation || '').trim() : '';
+                    raw && typeof raw === 'object' ? toTraditionalTW(String(raw.explanation || '').trim()) : '';
                   return {
                     blankNumber: idx + 1,
                     optionLetter: '',
@@ -237,7 +238,7 @@ export async function handleQuizWriteTool(
                   optionLetter: letterByAnsIdx.get(ansIdx) || letters[ansIdx],
                   wordId: matchedW?.id || `w-auto-${ansIdx}`,
                   term: ansTerm,
-                  explanation: String(obj.explanation || '').trim(),
+                  explanation: toTraditionalTW(String(obj.explanation || '').trim()),
                 };
               });
             }
@@ -349,7 +350,7 @@ export async function handleQuizWriteTool(
             }
           } else {
             // 單句題型 (letter_hint_cloze / multiple_choice_cloze) 嚴格校驗
-            const explanation = String(item.explanation || '').trim();
+            const explanation = toTraditionalTW(String(item.explanation || '').trim());
             if (!explanation) {
               return NextResponse.json(
                 {

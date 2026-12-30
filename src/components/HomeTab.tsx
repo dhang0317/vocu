@@ -1,3 +1,4 @@
+import { toTraditionalTW } from '@/lib/zhConvert';
 'use client';
 
 import React, { useState, useMemo } from 'react';
@@ -262,6 +263,7 @@ export function HomeTab() {
           );
         }
 
+        if (typeof baseItem.explanation === 'string') baseItem.explanation = toTraditionalTW(baseItem.explanation);
         return baseItem as never;
       });
 

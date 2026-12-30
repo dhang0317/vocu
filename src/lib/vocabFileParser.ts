@@ -1,3 +1,4 @@
+import { toTraditionalTW } from '@/lib/zhConvert';
 import { normalizeVocabEntry } from './textUtils';
 
 export interface ParsedVocabEntry {
@@ -65,7 +66,7 @@ export function parseVocabText(rawText: string): ParsedVocabEntry[] {
           const key = term.toLowerCase();
           if (jsonSeen.has(key)) continue;
           jsonSeen.add(key);
-          jsonEntries.push({ term, pos, definition });
+          jsonEntries.push({ term, pos, definition: toTraditionalTW(definition) });
         }
         if (jsonEntries.length > 0) return jsonEntries;
       }

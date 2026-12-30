@@ -1,3 +1,4 @@
+import { toTraditionalTW } from '@/lib/zhConvert';
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
@@ -893,7 +894,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         setId: data.setId,
         term: data.term.trim(),
         pos: data.pos.trim() || 'n.',
-        definition: data.definition.trim(),
+        definition: toTraditionalTW(data.definition.trim()),
         wrongCount: 0,
         consecutiveCorrect: 0,
         lastSeenAt: null,
@@ -913,7 +914,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
                 ...w,
                 term: data.term.trim(),
                 pos: data.pos.trim() || 'n.',
-                definition: data.definition.trim(),
+                definition: toTraditionalTW(data.definition.trim()),
               }
             : w
         )
