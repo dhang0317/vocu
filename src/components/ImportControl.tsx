@@ -1,6 +1,6 @@
-import { toTraditionalTW } from '@/lib/zhConvert';
 'use client';
 
+import { toTraditionalTW } from '@/lib/zhConvert';
 import React, { useState } from 'react';
 import { Upload, X } from 'lucide-react';
 import { useVocu } from '@/context/VocuContext';

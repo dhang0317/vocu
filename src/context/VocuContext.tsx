@@ -1,6 +1,6 @@
-import { toTraditionalTW } from '@/lib/zhConvert';
 'use client';
 
+import { toTraditionalTW } from '@/lib/zhConvert';
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import {
   WordSet,
