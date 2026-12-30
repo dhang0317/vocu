@@ -992,20 +992,86 @@ export async function handleMutationTool(
           );
         }
 
+        const remainingSets = workspace.wordSets.filter((s) => s.id !== targetSet.id);
+        const remainingWords = workspace.words.filter((w) => w.setId !== targetSet.id);
+        const belowDividerSetIds = new Set(
+          remainingSets.filter((s) => s.belowDivider === true).map((s) => s.id)
+        );
+        const wordByTerm = new Map<string, WordItem>();
+        for (const w of remainingWords) {
+          const key = String(w.term || '').trim().toLowerCase();
+          if (!key) continue;
+          const existing = wordByTerm.get(key);
+          if (!existing) {
+            wordByTerm.set(key, w);
+          } else if (belowDividerSetIds.has(existing.setId) && !belowDividerSetIds.has(w.setId)) {
+            wordByTerm.set(key, w);
+          }
+        }
+        const findMatch = (q: QuizItem): WordItem | undefined => {
+          const candidates: string[] = [];
+          if (q.type === 'word_bank_cloze') {
+            for (const a of q.answers || []) {
+              const t = typeof a === 'string' ? a : String((a as unknown as Record<string, unknown>)?.term || '');
+              if (t) candidates.push(t);
+            }
+          } else if (q.targetTerm) {
+            candidates.push(String(q.targetTerm));
+          }
+          for (const c of candidates) {
+            const m = wordByTerm.get(c.trim().toLowerCase());
+            if (m) return m;
+          }
+          return undefined;
+        };
+        const reassignQuiz = (q: QuizItem, match: WordItem): QuizItem =>
+          q.type === 'word_bank_cloze'
+            ? { ...q, setId: match.setId }
+            : { ...q, setId: match.setId, wordId: match.id };
+
         const removedWordsCount = workspace.words.filter((w) => w.setId === targetSet.id).length;
-        const removedMainQuizzesCount = workspace.quizBank.filter(
-          (q) => q.setId === targetSet.id
-        ).length;
 
         const subQuizzes = await loadMcpQuizzesFromSubcollection();
-        const removedSubQuizzes = subQuizzes.filter((q) => q.setId === targetSet.id);
+        const targetSubQuizzes = subQuizzes.filter((q) => q.setId === targetSet.id);
+        const reassignedSubQuizzes: QuizItem[] = [];
+        const removedSubQuizzes: QuizItem[] = [];
+        for (const q of targetSubQuizzes) {
+          const match = findMatch(q);
+          if (match) {
+            reassignedSubQuizzes.push(reassignQuiz(q, match));
+          } else {
+            removedSubQuizzes.push(q);
+          }
+        }
+        if (reassignedSubQuizzes.length > 0) {
+          await saveMcpQuizzesToSubcollection(reassignedSubQuizzes);
+        }
         const subQuizIdsToDelete = removedSubQuizzes.map((q) => q.id);
         if (subQuizIdsToDelete.length > 0) {
           await deleteMcpQuizzesFromSubcollection(subQuizIdsToDelete);
         }
 
+        const nextMainQuizBank: QuizItem[] = [];
+        const removedMainHashes: string[] = [];
+        let reassignedMainQuizzesCount = 0;
+        for (const q of workspace.quizBank) {
+          if (q.setId !== targetSet.id) {
+            nextMainQuizBank.push(q);
+            continue;
+          }
+          const match = findMatch(q);
+          if (match) {
+            nextMainQuizBank.push(reassignQuiz(q, match));
+            reassignedMainQuizzesCount++;
+          } else {
+            removedMainHashes.push(q.questionHash);
+          }
+        }
+        const removedMainQuizzesCount = removedMainHashes.length;
+        const reassignedQuizzesCount = reassignedMainQuizzesCount + reassignedSubQuizzes.length;
+
         const removedHashes = new Set<string>([
-          ...workspace.quizBank.filter((q) => q.setId === targetSet.id).map((q) => q.questionHash),
+          ...removedMainHashes,
           ...removedSubQuizzes.map((q) => q.questionHash),
         ]);
         const nextRatings = workspace.settings?.questionRatings
@@ -1018,10 +1084,10 @@ export async function handleMutationTool(
 
         const updatedWorkspace = {
           ...workspace,
-          wordSets: workspace.wordSets.filter((s) => s.id !== targetSet.id),
-          words: workspace.words.filter((w) => w.setId !== targetSet.id),
+          wordSets: remainingSets,
+          words: remainingWords,
           practiceLogs: workspace.practiceLogs.filter((l) => l.setId !== targetSet.id),
-          quizBank: workspace.quizBank.filter((q) => q.setId !== targetSet.id),
+          quizBank: nextMainQuizBank,
           ...(workspace.settings && nextRatings
             ? { settings: { ...workspace.settings, questionRatings: nextRatings } }
             : {}),
@@ -1052,6 +1118,7 @@ export async function handleMutationTool(
                     deletedSetId: targetSet.id,
                     deletedSetTitle: targetSet.title,
                     removedWordsCount,
+                    reassignedQuizzesCount,
                     removedQuizzesCount: removedMainQuizzesCount + subQuizIdsToDelete.length,
                   }),
                 },
