@@ -46,6 +46,14 @@ function getWordBankAnswerCandidates(answers: unknown): string[] {
   return Array.from(new Set(answers.map(cleanWordBankAnswer).filter(Boolean)));
 }
 
+function getWordBankRequiredTerms(quiz: QuizItem): string[] {
+  if (quiz.type !== 'word_bank_cloze') return [];
+  const source = Array.isArray(quiz.options) && quiz.options.length > 0
+    ? quiz.options
+    : quiz.answers;
+  return getWordBankAnswerCandidates(source);
+}
+
 export async function handleMutationTool(
   toolName: string,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -963,14 +971,15 @@ export async function handleMutationTool(
           const findMatch = (quiz: QuizItem): WordItem | undefined => {
             const candidates: string[] = [];
             if (quiz.type === 'word_bank_cloze') {
-              candidates.push(...getWordBankAnswerCandidates(quiz.answers));
+              candidates.push(...getWordBankRequiredTerms(quiz));
             } else if (quiz.targetTerm) {
               candidates.push(String(quiz.targetTerm).trim().toLowerCase());
             }
             const uniqueCandidates = Array.from(new Set(candidates.map((term) => term.trim().toLowerCase()).filter(Boolean)));
             if (quiz.type === 'word_bank_cloze') {
               if (uniqueCandidates.length === 0) return undefined;
-              const requiredMatches = Math.min(8, uniqueCandidates.length);
+              // Match the complete option/answer set required by quiz validation.
+              const requiredMatches = uniqueCandidates.length;
               for (const set of orderedRemainingSets) {
                 const setTerms = wordByTermBySet.get(set.id);
                 if (!setTerms) continue;
@@ -1094,7 +1103,8 @@ export async function handleMutationTool(
           const uniqueCandidates = Array.from(new Set(candidates.map((term) => term.trim().toLowerCase()).filter(Boolean)));
             if (quiz.type === 'word_bank_cloze') {
               if (uniqueCandidates.length === 0) return undefined;
-              const requiredMatches = Math.min(8, uniqueCandidates.length);
+              // Match the complete option/answer set required by quiz validation.
+              const requiredMatches = uniqueCandidates.length;
               for (const set of orderedRemainingSets) {
                 const setTerms = wordByTermBySet.get(set.id);
                 if (!setTerms) continue;
