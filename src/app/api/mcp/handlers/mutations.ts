@@ -686,7 +686,9 @@ export async function handleMutationTool(
               });
             } else {
               const index = nextWords.findIndex((word) => {
-                if (wordId) return word.id === wordId;
+                if (wordId) {
+                  return word.id === wordId && (!scopedSetId || word.setId === scopedSetId);
+                }
                 if (!term || word.term.trim().toLowerCase() !== term.toLowerCase()) return false;
                 return !scopedSetId || word.setId === scopedSetId;
               });
