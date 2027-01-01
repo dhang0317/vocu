@@ -100,8 +100,8 @@ interface VocuContextType {
 
   // Settings & Data Backup
   updateSettings: (patch: Partial<UserSettings>) => void;
-  exportBackupJson: () => string;
-  importBackupJson: (jsonStr: string) => { success: boolean; message: string };
+  exportBackupJson: () => Promise<string>;
+  importBackupJson: (jsonStr: string) => Promise<{ success: boolean; message: string }>;
   resetToDemoData: () => void;
   isCloudReady: boolean;
 }
@@ -1170,7 +1170,15 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const exportBackupJson = useCallback(() => {
+  const exportBackupJson = useCallback(async () => {
+    // The in-memory quizBank is intentionally scoped to recently used sets.
+    // Read the complete persisted collection so a full backup never omits
+    // quizzes belonging to other word sets.
+    const persistedQuizzes = await loadMcpQuizzesFromSubcollection(true);
+    const allQuizzesById = new Map<string, QuizItem>();
+    quizBank.forEach((q) => allQuizzesById.set(q.id, q));
+    persistedQuizzes.forEach((q) => allQuizzesById.set(q.id, q));
+
     const payload = {
       app: 'Vocu',
       version: '1.0.0',
@@ -1178,40 +1186,142 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       wordSets,
       words,
       practiceLogs,
-      quizBank,
+      quizBank: Array.from(allQuizzesById.values()),
       settings,
     };
     return JSON.stringify(payload, null, 2);
   }, [wordSets, words, practiceLogs, quizBank, settings]);
 
   const importBackupJson = useCallback(
-    (jsonStr: string): { success: boolean; message: string } => {
+    async (jsonStr: string): Promise<{ success: boolean; message: string }> => {
+      let parsed: any;
       try {
-        const parsed = JSON.parse(jsonStr);
-        if (!Array.isArray(parsed.wordSets) || !Array.isArray(parsed.words)) {
-          return {
-            success: false,
-            message: 'JSON 格式不正確：缺少 wordSets 或 words 欄位',
-          };
-        }
-        setWordSets(parsed.wordSets);
-        setWords(parsed.words);
-        if (Array.isArray(parsed.practiceLogs)) setPracticeLogs(parsed.practiceLogs);
-        if (Array.isArray(parsed.quizBank)) setQuizBank(parsed.quizBank);
-        if (parsed.settings) setSettings({ ...INITIAL_USER_SETTINGS, ...parsed.settings });
-        if (parsed.wordSets[0]?.id) setRecentSetId(parsed.wordSets[0].id);
-        return {
-          success: true,
-          message: `成功匯入 ${parsed.wordSets.length} 個單字集、${parsed.words.length} 個單字與 ${parsed.practiceLogs?.length ?? 0} 筆作答記錄！`,
-        };
+        parsed = JSON.parse(jsonStr);
       } catch {
         return {
           success: false,
           message: '無法解析 JSON 檔案，請確認檔案格式是否有效。',
         };
       }
+
+      if (!Array.isArray(parsed.wordSets) || !Array.isArray(parsed.words)) {
+        return {
+          success: false,
+          message: 'JSON 格式不正確：缺少 wordSets 或 words 欄位',
+        };
+      }
+      if (parsed.quizBank !== undefined && !Array.isArray(parsed.quizBank)) {
+        return {
+          success: false,
+          message: 'JSON 格式不正確：quizBank 必須是陣列。',
+        };
+      }
+
+      let importedQuizzes: QuizItem[] | null = null;
+      let existingQuizzes: QuizItem[] = [];
+      if (Array.isArray(parsed.quizBank)) {
+        const validQuizzes = parsed.quizBank.filter(
+          (q: unknown): q is QuizItem =>
+            Boolean(
+              q &&
+              typeof q === 'object' &&
+              typeof (q as Record<string, unknown>).id === 'string' &&
+              String((q as Record<string, unknown>).id).trim() &&
+              typeof (q as Record<string, unknown>).setId === 'string' &&
+              String((q as Record<string, unknown>).setId).trim()
+            )
+        );
+        if (validQuizzes.length !== parsed.quizBank.length) {
+          return {
+            success: false,
+            message: '備份中的題庫包含缺少 id 或 setId 的題目，為避免遺失資料，已取消匯入。',
+          };
+        }
+        importedQuizzes = Array.from(new Map(validQuizzes.map((q) => [q.id, q])).values());
+
+        try {
+          existingQuizzes = await loadMcpQuizzesFromSubcollection(true);
+        } catch (err) {
+          return {
+            success: false,
+            message: `無法讀取雲端題庫，尚未匯入：${err instanceof Error ? err.message : String(err)}`,
+          };
+        }
+
+        const quizSaveRes = await saveMcpQuizzesToSubcollection(importedQuizzes);
+        if (!quizSaveRes.ok) {
+          return {
+            success: false,
+            message: `題庫寫入失敗，尚未完成匯入：${quizSaveRes.error || 'Firestore save failed'}`,
+          };
+        }
+      }
+
+      const nextPracticeLogs = Array.isArray(parsed.practiceLogs)
+        ? parsed.practiceLogs
+        : practiceLogs;
+      const nextSettings = parsed.settings
+        ? { ...INITIAL_USER_SETTINGS, ...parsed.settings }
+        : settings;
+      const workspaceSaveRes = await saveWorkspaceToFirestore({
+        wordSets: parsed.wordSets,
+        words: parsed.words,
+        practiceLogs: nextPracticeLogs,
+        quizBank: [],
+        settings: nextSettings,
+        updatedAt: new Date().toISOString(),
+      });
+
+      if (!workspaceSaveRes.ok) {
+        if (importedQuizzes !== null) {
+          const restoreRes = await saveMcpQuizzesToSubcollection(existingQuizzes);
+          const oldIds = new Set(existingQuizzes.map((q) => q.id));
+          const newOnlyIds = importedQuizzes.filter((q) => !oldIds.has(q.id)).map((q) => q.id);
+          const cleanupRes = await deleteMcpQuizzesFromSubcollection(newOnlyIds);
+          if (!restoreRes.ok || !cleanupRes.ok) {
+            console.error('備份匯入失敗後回復題庫也未完全成功：', {
+              restoreError: restoreRes.error,
+              cleanupError: cleanupRes.error,
+            });
+          }
+        }
+        return {
+          success: false,
+          message: `工作區資料寫入失敗，尚未套用備份：${workspaceSaveRes.error || 'Firestore save failed'}`,
+        };
+      }
+
+      let cleanupWarning = '';
+      if (importedQuizzes !== null) {
+        const importedIds = new Set(importedQuizzes.map((q) => q.id));
+        const obsoleteIds = existingQuizzes
+          .filter((q) => !importedIds.has(q.id))
+          .map((q) => q.id);
+        const cleanupRes = await deleteMcpQuizzesFromSubcollection(obsoleteIds);
+        if (!cleanupRes.ok) {
+          cleanupWarning = '；但舊題庫清理未完全成功，雲端可能仍保留部分舊題目';
+          console.error('備份匯入後舊題庫清理失敗：', cleanupRes.error);
+        }
+      }
+
+      isRemoteUpdateRef.current = true;
+      immediateSaveRef.current = false;
+      setWordSets(parsed.wordSets);
+      setWords(parsed.words);
+      setPracticeLogs(nextPracticeLogs);
+      if (importedQuizzes !== null) setQuizBank(importedQuizzes);
+      if (parsed.settings) setSettings(nextSettings);
+      if (parsed.wordSets[0]?.id) setRecentSetId(parsed.wordSets[0].id);
+      setTimeout(() => {
+        isRemoteUpdateRef.current = false;
+      }, 100);
+
+      return {
+        success: true,
+        message: `成功匯入 ${parsed.wordSets.length} 個單字集、${parsed.words.length} 個單字、${nextPracticeLogs.length} 筆作答記錄與 ${importedQuizzes?.length ?? quizBank.length} 題題庫${cleanupWarning}！`,
+      };
     },
-    []
+    [practiceLogs, settings, quizBank]
   );
 
   const resetToDemoData = useCallback(() => {
