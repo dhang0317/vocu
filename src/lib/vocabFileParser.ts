@@ -79,6 +79,15 @@ export function parseVocabText(rawText: string): ParsedVocabEntry[] {
   const lines = cleanText.split(/\r?\n/);
   const entries: ParsedVocabEntry[] = [];
   const seen = new Set<string>();
+  const pushNormalized = (term: string, pos: string, definition: string) => {
+    const normalized = normalizeVocabEntry({ term, pos, definition });
+    if (!normalized) return;
+    const key = normalized.term.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      entries.push(normalized);
+    }
+  };
 
   // Header-aware multi-column CSV detection (e.g. "level","set","word","pos","zh",...)
   const firstNonEmptyIdx = lines.findIndex((l) => l.trim().length > 0);
@@ -104,11 +113,7 @@ export function parseVocabText(rawText: string): ParsedVocabEntry[] {
         const definition = cols[defIdx] || '';
         const pos = (posIdx >= 0 ? cols[posIdx] : '') || 'n.';
         if (!term || !definition || !/[a-zA-Z]/.test(term)) continue;
-        const key = term.toLowerCase();
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const normalized = normalizeVocabEntry({ term, pos, definition });
-        if (normalized) entries.push(normalized);
+        pushNormalized(term, pos, definition);
       }
       if (entries.length > 0) return entries;
     }
@@ -140,12 +145,7 @@ export function parseVocabText(rawText: string): ParsedVocabEntry[] {
       if (nextLine && /[\u4e00-\u9fff]/.test(nextLine) && !/^[a-zA-Z]/.test(nextLine)) {
         const term = multiLineHeader[1].trim();
         const pos = multiLineHeader[2].trim();
-        const key = term.toLowerCase();
-        if (term && !seen.has(key)) {
-          seen.add(key);
-          const normalized = normalizeVocabEntry({ term, pos, definition: nextLine });
-          if (normalized) entries.push(normalized);
-        }
+        if (term) pushNormalized(term, pos, nextLine);
         idx = nextIdx;
         continue;
       }
@@ -230,16 +230,6 @@ export function parseVocabText(rawText: string): ParsedVocabEntry[] {
     term = term.replace(/^["']|["']$/g, '').trim();
     pos = pos.replace(/^["']|["']$/g, '').trim();
     definition = definition.replace(/^["']|["']$/g, '').trim();
-
-    const pushNormalized = (t: string, p: string, d: string) => {
-      const normalized = normalizeVocabEntry({ term: t, pos: p, definition: d });
-      if (!normalized) return;
-      const key = normalized.term.toLowerCase();
-      if (!seen.has(key)) {
-        seen.add(key);
-        entries.push(normalized);
-      }
-    };
 
     if (term && definition && /[a-zA-Z]/.test(term)) {
       // Split concatenated multi-entry lines while ignoring A / B / sb / sth placeholders
