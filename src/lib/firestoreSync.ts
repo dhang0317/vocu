@@ -85,32 +85,61 @@ export async function loadWorkspaceFromFirestore(): Promise<VocuWorkspaceDoc | n
 export function subscribeWorkspaceFromFirestore(
   onUpdate: (data: VocuWorkspaceDoc) => void
 ): () => void {
-  const ref = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
-  let snapshotSequence = 0;
+  const workspaceRef = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
+  const bucketColRef = collection(
+    db,
+    WORKSPACE_COLLECTION,
+    DEFAULT_DOC_ID,
+    WORD_BUCKETS_SUBCOLLECTION
+  );
   let unsubscribed = false;
-  const unsubscribeSnapshot = onSnapshot(
-    ref,
-    async (snap) => {
-      const sequence = ++snapshotSequence;
-      if (!snap.exists()) return;
-      const data = snap.data() as VocuWorkspaceDoc;
-      if (!Array.isArray(data.words) || data.words.length === 0) {
-        const bucketWords = await loadWordsFromBuckets();
-        if (unsubscribed || sequence !== snapshotSequence) return;
-        if (bucketWords === null) return;
-        onUpdate({ ...data, words: bucketWords });
-        return;
-      }
-      if (!unsubscribed && sequence === snapshotSequence) onUpdate(data);
+  let workspaceData: VocuWorkspaceDoc | null = null;
+  let bucketWords: WordItem[] | null = null;
+  let bucketSnapshotReady = false;
+
+  const publishLatestWorkspace = () => {
+    if (unsubscribed || !workspaceData || !bucketSnapshotReady) return;
+    const words =
+      bucketWords && bucketWords.length > 0
+        ? bucketWords
+        : Array.isArray(workspaceData.words)
+          ? workspaceData.words
+          : [];
+    onUpdate({ ...workspaceData, words });
+  };
+
+  const unsubscribeWorkspace = onSnapshot(
+    workspaceRef,
+    (snap) => {
+      if (unsubscribed) return;
+      workspaceData = snap.exists() ? (snap.data() as VocuWorkspaceDoc) : null;
+      publishLatestWorkspace();
     },
     (err) => {
-      console.error('Firestore snapshot error:', err);
+      console.error('Firestore workspace snapshot error:', err);
     }
   );
+
+  const unsubscribeBuckets = onSnapshot(
+    bucketColRef,
+    (snap) => {
+      if (unsubscribed) return;
+      const buckets = snap.docs
+        .map((bucketDoc) => bucketDoc.data() as WordBucketDoc)
+        .sort((a, b) => (a.bucketIndex ?? 0) - (b.bucketIndex ?? 0));
+      bucketWords = buckets.flatMap((bucket) => Array.isArray(bucket.items) ? bucket.items : []);
+      bucketSnapshotReady = true;
+      publishLatestWorkspace();
+    },
+    (err) => {
+      console.error('Firestore word bucket snapshot error:', err);
+    }
+  );
+
   return () => {
     unsubscribed = true;
-    snapshotSequence += 1;
-    unsubscribeSnapshot();
+    unsubscribeWorkspace();
+    unsubscribeBuckets();
   };
 }
 
