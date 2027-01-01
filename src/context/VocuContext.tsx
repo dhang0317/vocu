@@ -1061,10 +1061,13 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   const deleteWord = useCallback(async (id: string): Promise<boolean> => {
     const targetWord = words.find((w) => w.id === id);
     const targetTerm = targetWord?.term.trim().toLowerCase() || '';
+    const targetSetId = targetWord?.setId || '';
     try {
-      // Remove persisted quizzes linked to this word before removing the word.
-      const allQuizzes = await loadMcpQuizzesFromSubcollection(true);
-      const targetSetId = targetWord?.setId || '';
+      // Restrict the lookup to this word's set instead of downloading every
+      // quiz in the workspace. Fall back to a full lookup only for an orphaned ID.
+      const allQuizzes = targetSetId
+        ? await loadMcpQuizzesBySetId(targetSetId)
+        : await loadMcpQuizzesFromSubcollection(true);
       const quizIds = allQuizzes
         .filter((q) => {
           if ('wordId' in q && q.wordId === id) return true;
