@@ -1531,7 +1531,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         };
       }
       const importedWordSets = parsed.wordSets as WordSet[];
-      const importedWords = parsed.words as WordItem[];
+      let importedWords = parsed.words as WordItem[];
       // Validate identifiers and relationships before any cloud writes. Duplicate IDs
       // can otherwise overwrite records in bucket storage without an obvious error.
       const hasUniqueStringIds = (items: unknown[]): boolean => {
@@ -1584,6 +1584,41 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
+      // Normalize legacy membership data and collapse duplicate dictionary identities
+      // before writing the imported workspace. Keep the first ID as the canonical ID.
+      const importedWordIdRemap = new Map<string, string>();
+      const uniqueImportedWords: WordItem[] = [];
+      const importedIdentityMap = new Map<string, number>();
+      for (const rawWord of importedWords) {
+        const word: WordItem = {
+          ...rawWord,
+          setIds: getWordSetIds(rawWord),
+          pos: String(rawWord.pos || 'n.').trim() || 'n.',
+        };
+        const identityKeys = getCanonicalPhraseKeys(word.term).map(
+          (key) => `${normalizeWordPos(word.pos)}::${key}`
+        );
+        const existingIndex = identityKeys
+          .map((key) => importedIdentityMap.get(key))
+          .find((index) => index !== undefined);
+        if (existingIndex === undefined) {
+          const index = uniqueImportedWords.push(word) - 1;
+          identityKeys.forEach((key) => importedIdentityMap.set(key, index));
+          continue;
+        }
+        const existing = uniqueImportedWords[existingIndex];
+        uniqueImportedWords[existingIndex] = {
+          ...existing,
+          setIds: Array.from(new Set([...getWordSetIds(existing), ...getWordSetIds(word)])),
+          definition: existing.definition?.trim() ? existing.definition : word.definition,
+          wrongCount: Math.max(existing.wrongCount || 0, word.wrongCount || 0),
+          consecutiveCorrect: Math.max(existing.consecutiveCorrect || 0, word.consecutiveCorrect || 0),
+          lastSeenAt: [existing.lastSeenAt, word.lastSeenAt].filter(Boolean).sort().at(-1) || null,
+        };
+        importedWordIdRemap.set(word.id, existing.id);
+      }
+      importedWords = uniqueImportedWords;
+
       if (parsed.quizBank !== undefined && !Array.isArray(parsed.quizBank)) {
         return {
           success: false,
@@ -1627,7 +1662,24 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
             message: '備份題庫包含不存在於此次備份的單字集，已取消匯入。',
           };
         }
-        importedQuizzes = validQuizzes;
+        importedQuizzes = validQuizzes.map((quiz) => {
+          if (quiz.type === 'word_bank_cloze') {
+            return {
+              ...quiz,
+              options: (quiz.options || []).map((entry) => ({
+                ...entry,
+                wordId: importedWordIdRemap.get(entry.wordId) || entry.wordId,
+              })),
+              answers: (quiz.answers || []).map((entry) => ({
+                ...entry,
+                wordId: importedWordIdRemap.get(entry.wordId) || entry.wordId,
+              })),
+            };
+          }
+          return 'wordId' in quiz
+            ? { ...quiz, wordId: importedWordIdRemap.get(quiz.wordId) || quiz.wordId }
+            : quiz;
+        });
 
         try {
           existingQuizzes = await loadMcpQuizzesFromSubcollection(true);
@@ -1647,9 +1699,12 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      const nextPracticeLogs = Array.isArray(parsed.practiceLogs)
+      const nextPracticeLogs = (Array.isArray(parsed.practiceLogs)
         ? (parsed.practiceLogs as PracticeLog[])
-        : practiceLogs;
+        : practiceLogs).map((log) => {
+          const canonicalId = importedWordIdRemap.get(log.wordId);
+          return canonicalId ? { ...log, wordId: canonicalId } : log;
+        });
       const importedSettings =
         parsed.settings && typeof parsed.settings === 'object' && !Array.isArray(parsed.settings)
           ? (parsed.settings as Partial<UserSettings>)
