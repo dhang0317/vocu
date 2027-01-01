@@ -80,13 +80,16 @@ function rebindWordBankCloze(
   }
 
   const optionByLetter = new Map<string, WordBankOption>();
-  for (const option of reboundOptions) {
+  for (let index = 0; index < reboundOptions.length; index++) {
+    const option = reboundOptions[index];
     if (!option) continue;
     const letter = String(option.letter || '').trim().toUpperCase();
     if (!letter || optionByLetter.has(letter)) {
       return { options: [], answers: [], error: `選項代號「${letter || '空白'}」缺漏或重複。` };
     }
-    optionByLetter.set(letter, option);
+    const normalizedOption = { ...option, letter };
+    reboundOptions[index] = normalizedOption;
+    optionByLetter.set(letter, normalizedOption);
   }
 
   const reboundAnswers: WordBankBlankAnswer[] = [];
@@ -1498,6 +1501,13 @@ export async function handleQuizWriteTool(
 
         const targetWords = workspace.words.filter((w) => w.setId === targetSet.id);
         const targetTerms = buildTermSet(targetWords);
+        const targetTermsMap = new Map<string, string>();
+        for (const word of targetWords) {
+          const key = String(word.term || '').trim().toLowerCase();
+          if (key && !targetTermsMap.has(key)) targetTermsMap.set(key, word.id);
+          const normalized = normalizePhraseFormula(key);
+          if (normalized && !targetTermsMap.has(normalized)) targetTermsMap.set(normalized, word.id);
+        }
 
         const subQuizzes = await loadMcpQuizzesFromSubcollection(true);
         const subMap = new Map(subQuizzes.map((q) => [q.id, q]));
