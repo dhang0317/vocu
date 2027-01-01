@@ -68,7 +68,10 @@ export async function loadWorkspaceFromFirestore(): Promise<VocuWorkspaceDoc | n
     const [snap, bucketWords] = await Promise.all([getDoc(ref), loadWordsFromBuckets()]);
     if (!snap.exists()) return null;
     const data = snap.data() as VocuWorkspaceDoc;
-    if (bucketWords !== null && bucketWords.length > 0) {
+    if (bucketWords === null) {
+      throw new Error('Unable to load Firestore word buckets; workspace data is incomplete.');
+    }
+    if (bucketWords.length > 0) {
       return { ...data, words: bucketWords };
     }
     // Preserve legacy main-document words when no bucket documents exist.
@@ -94,10 +97,9 @@ export function subscribeWorkspaceFromFirestore(
       if (!Array.isArray(data.words) || data.words.length === 0) {
         const bucketWords = await loadWordsFromBuckets();
         if (unsubscribed || sequence !== snapshotSequence) return;
-        if (bucketWords !== null) {
-          onUpdate({ ...data, words: bucketWords });
-          return;
-        }
+        if (bucketWords === null) return;
+        onUpdate({ ...data, words: bucketWords });
+        return;
       }
       if (!unsubscribed && sequence === snapshotSequence) onUpdate(data);
     },
