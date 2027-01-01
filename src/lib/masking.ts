@@ -129,13 +129,13 @@ export function isNearMissSpelling(userAnswer: string, targetTerm: string, baseT
   const u = normalize(userAnswer);
   const t = normalize(targetTerm);
   if (!u || !t || u === t) return false;
+  const normalizedBase = baseTerm ? normalize(baseTerm) : '';
+  if (normalizedBase && u === normalizedBase) return false;
   const targetMaxDist = t.length >= 6 ? 2 : t.length >= 4 ? 1 : 0;
   if (targetMaxDist > 0 && levenshteinDistance(u, t) <= targetMaxDist) return true;
-  if (baseTerm) {
-    const b = normalize(baseTerm);
-    if (!b || u === b) return false;
-    const baseMaxDist = b.length >= 6 ? 2 : b.length >= 4 ? 1 : 0;
-    if (baseMaxDist > 0 && levenshteinDistance(u, b) <= baseMaxDist) return true;
+  if (normalizedBase) {
+    const baseMaxDist = normalizedBase.length >= 6 ? 2 : normalizedBase.length >= 4 ? 1 : 0;
+    if (baseMaxDist > 0 && levenshteinDistance(u, normalizedBase) <= baseMaxDist) return true;
   }
   return false;
 }
