@@ -198,7 +198,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true;
     const p1 = loadWorkspaceMetaFromFirestore();
-    p1.finally(() => {
+    p1.then(() => {
       workspaceReadyRef.current = true;
       setWorkspaceReady(true);
       // 讓首頁單字集與當前題庫先吃滿頻寬，300ms 後再於背景拉取 2 萬多筆單字
@@ -210,8 +210,20 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
             isRemoteUpdateRef.current = true;
             setWords(bucketWords);
           })
-          .catch(() => {});
+          .catch((err) => {
+            if (!active) return;
+            const message = err instanceof Error ? err.message : String(err);
+            setWorkspaceSyncError(`單字資料載入失敗，請確認網路後重新開啟：${message}`);
+            console.error('Vocu 單字分桶載入失敗：', err);
+          });
       }, 300);
+    }, (err) => {
+      if (!active) return;
+      workspaceReadyRef.current = true;
+      setWorkspaceReady(true);
+      const message = err instanceof Error ? err.message : String(err);
+      setWorkspaceSyncError(`雲端工作區載入失敗，將在網路恢復或重新開啟時重試：${message}`);
+      console.error('Vocu 初始工作區載入失敗：', err);
     });
     p1.then((remote) => {
       if (!active || !remote) return;
@@ -396,6 +408,11 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       setTimeout(() => {
         isRemoteUpdateRef.current = false;
       }, 100);
+    }, (err) => {
+      if (!active) return;
+      const message = err instanceof Error ? err.message : String(err);
+      setWorkspaceSyncError(`雲端資料處理失敗：${message}`);
+      console.error('Vocu 初始工作區資料處理失敗：', err);
     });
     return () => {
       active = false;
