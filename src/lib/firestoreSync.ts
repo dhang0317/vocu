@@ -556,18 +556,26 @@ export async function deleteMcpQuizzesFromSubcollection(
     });
 
     // Remove legacy copies as well, otherwise deleted quizzes could reappear
-    // when old and bucketed storage coexist during migration.
+    // when old and bucketed storage coexist during migration. Older records may
+    // use a Firestore document ID that differs from the embedded quiz ID.
     const legacyColRef = collection(
       db,
       WORKSPACE_COLLECTION,
       DEFAULT_DOC_ID,
       LEGACY_QUIZZES_SUBCOLLECTION
     );
+    const legacySnap = await getDocs(legacyColRef);
+    const legacyDocIds = legacySnap.docs
+      .filter((legacyDoc) => {
+        const data = legacyDoc.data() as Partial<QuizItem> | null;
+        return idSet.has(legacyDoc.id) || Boolean(data?.id && idSet.has(data.id));
+      })
+      .map((legacyDoc) => legacyDoc.id);
     const BATCH_LIMIT = 450;
-    for (let i = 0; i < ids.length; i += BATCH_LIMIT) {
+    for (let i = 0; i < legacyDocIds.length; i += BATCH_LIMIT) {
       const batch = writeBatch(db);
-      for (const id of ids.slice(i, i + BATCH_LIMIT)) {
-        batch.delete(doc(legacyColRef, id));
+      for (const docId of legacyDocIds.slice(i, i + BATCH_LIMIT)) {
+        batch.delete(doc(legacyColRef, docId));
       }
       await batch.commit();
     }
