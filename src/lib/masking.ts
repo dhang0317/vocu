@@ -36,7 +36,7 @@ export function maskWordToken(token: string): string {
     return `${prefix}${word[0]}___${word[1]}${suffix}`;
   }
 
-  // 若單字結尾為常見複數詞形變化 "rs" / "es" 且長度 >= 6 (如 factors -> f_____rs)
+  // 若單字結尾為常見詞尾變化 "rs" / "ed" 且長度 >= 6 (如 factors -> f_____rs)
   if (word.length >= 6 && (word.toLowerCase().endsWith('rs') || word.toLowerCase().endsWith('ed'))) {
     const first = word[0];
     const tail = word.slice(-2);
