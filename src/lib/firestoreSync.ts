@@ -412,8 +412,10 @@ export function subscribeMcpQuizzesFromSubcollection(
   );
 }
 
-export async function loadMcpQuizzesFromSubcollection(): Promise<QuizItem[]> {
-  if (mcpQuizzesCache && Date.now() < mcpQuizzesCache.expiresAt) {
+export async function loadMcpQuizzesFromSubcollection(
+  forceRefresh = false
+): Promise<QuizItem[]> {
+  if (!forceRefresh && mcpQuizzesCache && Date.now() < mcpQuizzesCache.expiresAt) {
     return mcpQuizzesCache.items;
   }
   try {
