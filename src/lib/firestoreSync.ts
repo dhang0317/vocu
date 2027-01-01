@@ -985,53 +985,58 @@ export async function deleteQuizzesBySetId(
     );
     const workspaceRef = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
 
-    // Re-query after each round so retries continue from remaining documents.
-    // Every deletion also advances the workspace revision in the same
-    // transaction, serializing it with quiz writes that use that revision.
+    // Delete bucket and legacy records together. Splitting these phases lets
+    // a legacy migration recreate a bucket after the bucket-only phase ends.
     for (let round = 0; round < 20; round++) {
-      const bucketSnap = await getDocs(query(bucketColRef, where('setId', '==', setId)));
-      for (const bucketDoc of bucketSnap.docs) {
-        const removed = await runTransaction(db, async (tx) => {
-          const [currentSnap, workspaceSnap] = await Promise.all([
-            tx.get(bucketDoc.ref),
-            tx.get(workspaceRef),
-          ]);
-          if (!currentSnap.exists()) return false;
-          const current = currentSnap.data() as Partial<QuizBucketDoc>;
-          if (current.setId !== setId) return false;
-          tx.delete(bucketDoc.ref);
-          if (workspaceSnap.exists()) {
-            const previousUpdatedAt = Date.parse(
-              (workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || ''
-            );
-            const nowIso = new Date(
-              Math.max(Date.now(), Number.isFinite(previousUpdatedAt) ? previousUpdatedAt + 1 : 0)
-            ).toISOString();
-            tx.update(workspaceRef, { updatedAt: nowIso });
-          }
-          return true;
-        });
-        if (removed) deletedCount++;
-      }
+      const removedThisRound = await retryStaleSnapshot(async () => {
+        // Bind both query results to one workspace revision. If a migration
+        // or quiz writer commits while these queries run, retry the queries.
+        const workspaceBeforeQuery = await getDoc(workspaceRef);
+        const expectedUpdatedAt = workspaceBeforeQuery.exists()
+          ? (workspaceBeforeQuery.data() as VocuWorkspaceDoc).updatedAt || null
+          : null;
+        const [bucketSnap, legacySnap] = await Promise.all([
+          getDocs(query(bucketColRef, where('setId', '==', setId))),
+          getDocs(query(legacyColRef, where('setId', '==', setId))),
+        ]);
 
-      const legacySnap = await getDocs(query(legacyColRef, where('setId', '==', setId)));
-      const legacyRefs = legacySnap.docs.map((legacyDoc) => legacyDoc.ref);
-      for (let i = 0; i < legacyRefs.length; i += 449) {
-        const chunk = legacyRefs.slice(i, i + 449);
-        const removedCount = await runTransaction(db, async (tx) => {
-          const [workspaceSnap, ...legacyDocs] = await Promise.all([
+        const refs = [
+          ...bucketSnap.docs.map((snapshot) => ({ kind: 'bucket' as const, ref: snapshot.ref })),
+          ...legacySnap.docs.map((snapshot) => ({ kind: 'legacy' as const, ref: snapshot.ref })),
+        ].slice(0, 400);
+
+        return runTransaction(db, async (tx) => {
+          const transactionDocs = await Promise.all([
             tx.get(workspaceRef),
-            ...chunk.map((ref) => tx.get(ref)),
+            ...refs.map((entry) => tx.get(entry.ref)),
           ]);
+          const workspaceSnap = transactionDocs[0];
+          const actualUpdatedAt = workspaceSnap.exists()
+            ? (workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || null
+            : null;
+          if (actualUpdatedAt !== expectedUpdatedAt) {
+            throw new Error(STALE_QUIZ_SNAPSHOT_ERROR);
+          }
+
           let removed = 0;
-          legacyDocs.forEach((legacyDoc, index) => {
-            if (!legacyDoc.exists()) return;
-            const data = legacyDoc.data() as Partial<QuizItem>;
-            if (data.setId !== setId) return;
-            tx.delete(chunk[index]);
-            removed++;
+          refs.forEach((entry, index) => {
+            const snapshot = transactionDocs[index + 1];
+            if (!snapshot.exists()) return;
+            if (entry.kind === 'bucket') {
+              const data = snapshot.data() as Partial<QuizBucketDoc>;
+              if (data.setId !== setId) return;
+            } else {
+              const data = snapshot.data() as Partial<QuizItem>;
+              if (data.setId !== setId) return;
+            }
+            tx.delete(entry.ref);
+            removed += 1;
           });
-          if (removed > 0 && workspaceSnap.exists()) {
+
+          // Also advance the revision when the query is empty. This acts as
+          // a finalization barrier: migrations based on an older revision
+          // cannot commit a stale legacy snapshot after deletion completes.
+          if (workspaceSnap.exists()) {
             const previousUpdatedAt = Date.parse(
               (workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || ''
             );
@@ -1042,10 +1047,10 @@ export async function deleteQuizzesBySetId(
           }
           return removed;
         });
-        deletedCount += removedCount;
-      }
+      }, STALE_QUIZ_SNAPSHOT_ERROR);
 
-      if (bucketSnap.empty && legacySnap.empty) {
+      deletedCount += removedThisRound;
+      if (removedThisRound === 0) {
         invalidateMcpQuizzesCache();
         return { ok: true, deletedCount };
       }
@@ -1060,11 +1065,11 @@ export async function deleteQuizzesBySetId(
     return {
       ok: false,
       deletedCount,
-      error: `單字集題庫分批刪除未完成；已完成的批次不會回復，請安全重試。 ${err instanceof Error ? err.message : String(err)}`,
+      error: '單字集題庫分批刪除未完成；已完成的批次不會回復，請安全重試。 ' +
+        (err instanceof Error ? err.message : String(err)),
     };
   }
 }
-
 export async function migrateLegacyQuizzesToBuckets(
   deleteLegacy = true,
   batchLimit = 500
