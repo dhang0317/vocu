@@ -1120,9 +1120,19 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       const allQuizzes = targetSetId
         ? await loadMcpQuizzesBySetId(targetSetId)
         : await loadMcpQuizzesFromSubcollection(true);
-      const quizIds = allQuizzes
-        .filter(referencesTargetWord)
-        .map((q) => q.id);
+      const removedQuizzes = allQuizzes.filter(referencesTargetWord);
+      const quizIds = removedQuizzes.map((quiz) => quiz.id);
+      const retainedQuestionHashes = new Set(
+        allQuizzes
+          .filter((quiz) => !referencesTargetWord(quiz))
+          .map((quiz) => quiz.questionHash)
+          .filter(Boolean)
+      );
+      const questionHashesToRemove = new Set(
+        removedQuizzes
+          .map((quiz) => quiz.questionHash)
+          .filter((hash) => Boolean(hash) && !retainedQuestionHashes.has(hash))
+      );
       const deleteRes = await deleteMcpQuizzesFromSubcollection(quizIds);
       if (!deleteRes.ok) {
         console.error('刪除單字關聯題庫失敗：', deleteRes.error);
@@ -1136,6 +1146,15 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     setWords((prev) => prev.filter((w) => w.id !== id));
     setPracticeLogs((prev) => prev.filter((l) => l.wordId !== id));
     setQuizBank((prev) => prev.filter((quiz) => !referencesTargetWord(quiz)));
+    if (questionHashesToRemove.size > 0) {
+      setSettings((prev) => {
+        if (!prev.questionRatings) return prev;
+        const questionRatings = Object.fromEntries(
+          Object.entries(prev.questionRatings).filter(([hash]) => !questionHashesToRemove.has(hash))
+        );
+        return { ...prev, questionRatings };
+      });
+    }
     return true;
   }, [words]);
 
