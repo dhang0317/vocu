@@ -312,14 +312,10 @@ export async function updateWorkspaceTransaction<T>(
     // The Web SDK Transaction.get accepts document references, not queries.
     // Re-read the workspace version and bucket refs after a stale snapshot.
     const txResult = await retryStaleSnapshot(async () => {
-    const workspaceBeforeQuery =
-      expectedWorkspaceUpdatedAt === undefined ? await getDoc(workspaceRef) : null;
-    const expectedUpdatedAt =
-      expectedWorkspaceUpdatedAt !== undefined
-        ? expectedWorkspaceUpdatedAt
-        : workspaceBeforeQuery?.exists()
-          ? (workspaceBeforeQuery.data() as VocuWorkspaceDoc).updatedAt || null
-          : null;
+    const workspaceBeforeQuery = await getDoc(workspaceRef);
+    const expectedUpdatedAt = workspaceBeforeQuery.exists()
+      ? (workspaceBeforeQuery.data() as VocuWorkspaceDoc).updatedAt || null
+      : null;
     const bucketQuerySnap = await getDocs(bucketColRef);
     const bucketRefs = bucketQuerySnap.docs.map((bucketDoc) => bucketDoc.ref);
     return await runTransaction(db, async (tx) => {
@@ -472,10 +468,14 @@ export async function saveMcpQuizzesToSubcollection(
     // document references first, then perform all document reads transactionally.
     const workspaceRef = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
     await retryStaleSnapshot(async () => {
-    const workspaceBeforeQuery = await getDoc(workspaceRef);
-    const expectedUpdatedAt = workspaceBeforeQuery.exists()
-      ? (workspaceBeforeQuery.data() as VocuWorkspaceDoc).updatedAt || null
-      : null;
+    const workspaceBeforeQuery =
+      expectedWorkspaceUpdatedAt === undefined ? await getDoc(workspaceRef) : null;
+    const expectedUpdatedAt =
+      expectedWorkspaceUpdatedAt !== undefined
+        ? expectedWorkspaceUpdatedAt
+        : workspaceBeforeQuery?.exists()
+          ? (workspaceBeforeQuery.data() as VocuWorkspaceDoc).updatedAt || null
+          : null;
     const bucketQuerySnap = await getDocs(bucketColRef);
     const bucketRefs = bucketQuerySnap.docs.map((bucketDoc) => bucketDoc.ref);
     return await runTransaction(db, async (tx) => {
