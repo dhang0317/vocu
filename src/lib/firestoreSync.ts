@@ -853,20 +853,79 @@ export async function deleteMcpQuizzesFromSubcollection(
         })
         .map((legacyDoc) => legacyDoc.ref);
 
-      for (let i = 0; i < legacyRefs.length; i += 449) {
-        const workspaceSnap = await getDoc(workspaceRef);
-        const batch = writeBatch(db);
-        legacyRefs.slice(i, i + 449).forEach((ref) => batch.delete(ref));
-        if (workspaceSnap.exists()) {
-          const previousUpdatedAt = Date.parse(
-            (workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || ''
-          );
-          const nowIso = new Date(
-            Math.max(Date.now(), Number.isFinite(previousUpdatedAt) ? previousUpdatedAt + 1 : 0)
-          ).toISOString();
-          batch.update(workspaceRef, { updatedAt: nowIso });
-        }
-        await batch.commit();
+      for (let i = 0; i < legacyRefs.length; i += 100) {
+        const legacyChunk = legacyRefs.slice(i, i + 100);
+        await retryStaleSnapshot(async () => {
+          // Capture a revision before listing buckets. If any quiz writer
+          // changes the workspace while this query is in flight, retry with
+          // a fresh bucket list instead of missing a newly-created bucket.
+          const workspaceBeforeQuery = await getDoc(workspaceRef);
+          const expectedUpdatedAt = workspaceBeforeQuery.exists()
+            ? (workspaceBeforeQuery.data() as VocuWorkspaceDoc).updatedAt || null
+            : null;
+          const currentBuckets = await getDocs(bucketColRef);
+          return runTransaction(db, async (tx) => {
+            const [currentWorkspace, ...legacyDocs, ...bucketDocs] = await Promise.all([
+              tx.get(workspaceRef),
+              ...legacyChunk.map((ref) => tx.get(ref)),
+              ...currentBuckets.docs.map((bucketDoc) => tx.get(bucketDoc.ref)),
+            ]);
+            const actualUpdatedAt = currentWorkspace.exists()
+              ? (currentWorkspace.data() as VocuWorkspaceDoc).updatedAt || null
+              : null;
+            if (actualUpdatedAt !== expectedUpdatedAt) {
+              throw new Error(STALE_QUIZ_SNAPSHOT_ERROR);
+            }
+
+            const idsToDelete = new Set<string>();
+            legacyDocs.forEach((legacyDoc, index) => {
+              if (!legacyDoc.exists()) return;
+              const data = legacyDoc.data() as Partial<QuizItem>;
+              if (data.id && idSet.has(data.id)) idsToDelete.add(data.id);
+              if (idSet.has(legacyChunk[index].id)) idsToDelete.add(legacyChunk[index].id);
+            });
+
+            const bucketUpdates: Array<{ ref: typeof bucketColRef; data: QuizBucketDoc }> = [];
+            let changedBucketCount = 0;
+            bucketDocs.forEach((bucketDoc, index) => {
+              if (!bucketDoc.exists()) return;
+              const data = bucketDoc.data() as QuizBucketDoc;
+              if (!Array.isArray(data.items)) return;
+              const remaining = data.items.filter((quiz) => !quiz?.id || !idsToDelete.has(quiz.id));
+              if (remaining.length === data.items.length) return;
+              changedBucketCount += 1;
+              bucketUpdates.push({
+                ref: currentBuckets.docs[index].ref as unknown as typeof bucketColRef,
+                data: { ...data, items: remaining, updatedAt: new Date().toISOString() },
+              });
+            });
+
+            const legacyDeleteCount = legacyDocs.filter((legacyDoc) => legacyDoc.exists()).length;
+            const totalWrites = legacyDeleteCount + changedBucketCount + (currentWorkspace.exists() ? 1 : 0);
+            if (totalWrites > 450) {
+              throw new Error(
+                `Quiz deletion requires ${totalWrites} Firestore writes; maximum safe transaction size is 450.`
+              );
+            }
+
+            legacyDocs.forEach((legacyDoc, index) => {
+              if (legacyDoc.exists()) tx.delete(legacyChunk[index]);
+            });
+            bucketUpdates.forEach(({ ref, data }) => {
+              if (data.items.length === 0) tx.delete(ref as never);
+              else tx.set(ref as never, data);
+            });
+            if (totalWrites > 0 && currentWorkspace.exists()) {
+              const previousUpdatedAt = Date.parse(
+                (currentWorkspace.data() as VocuWorkspaceDoc).updatedAt || ''
+              );
+              const nowIso = new Date(
+                Math.max(Date.now(), Number.isFinite(previousUpdatedAt) ? previousUpdatedAt + 1 : 0)
+              ).toISOString();
+              tx.update(workspaceRef, { updatedAt: nowIso });
+            }
+          });
+        }, STALE_QUIZ_SNAPSHOT_ERROR);
       }
 
       if (!foundInBuckets && legacyRefs.length === 0) {
