@@ -149,6 +149,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     ...readStorage(STORAGE_KEYS.SETTINGS, INITIAL_USER_SETTINGS),
   }));
   const [recentSetId, setRecentSetId] = useState<string>('');
+  const [quizLoadRetryToken, setQuizLoadRetryToken] = useState(0);
 
   const [activeQuiz, setActiveQuiz] = useState<ActiveQuizConfig | null>(null);
   const isHydrated = true;
@@ -674,7 +675,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       active = false;
       clearTimeout(fallbackTimer);
     };
-  }, [workspaceReady, wordSets, recentSetId]);
+  }, [workspaceReady, wordSets, recentSetId, quizLoadRetryToken]);
 
   useEffect(() => {
     if (!hasMountedRef.current) {
@@ -743,6 +744,8 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     if (config.setId !== 'all') {
       setRecentSetId(config.setId);
     }
+    // Re-run the loader when the user retries the same set after a failed read.
+    setQuizLoadRetryToken((value) => value + 1);
     setActiveQuiz(config);
     if (typeof window !== 'undefined') {
       window.history.pushState({ vocu: true, tab: activeTabRef.current, quiz: true }, '');
