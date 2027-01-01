@@ -1221,36 +1221,55 @@ export async function deleteWordsWithQuizCleanup(
         (requestedIds.has(word.id) || requestedTerms.has(word.term.trim().toLowerCase())) &&
         (!scopedSetId || wordBelongsToSet(word, scopedSetId))
       );
+      const detachedWords = scopedSetId
+        ? matchedWords
+            .filter((word) => getWordSetIds(word).length > 1)
+            .map((word) => ({ id: word.id, setId: scopedSetId!, term: word.term.trim() }))
+        : [];
+      const detachedIds = new Set(detachedWords.map((word) => word.id));
+      const fullDeleteWords = matchedWords.filter((word) => !detachedIds.has(word.id));
       const matchedExistingTombstones = (current.deletingWords || []).filter((word) =>
         (requestedIds.has(word.id) || requestedTerms.has(word.term.trim().toLowerCase())) &&
         (!scopedSetId || word.setId === scopedSetId)
       );
       const deletingById = new Map<string, { id: string; setId: string; term: string }>();
-      matchedWords.forEach((word) => deletingById.set(word.id, {
-        id: word.id, setId: word.setId, term: word.term.trim(),
+      fullDeleteWords.forEach((word) => deletingById.set(word.id, {
+        id: word.id, setId: scopedSetId || word.setId, term: word.term.trim(),
       }));
       matchedExistingTombstones.forEach((word) => deletingById.set(word.id, word));
       const deletingWords = Array.from(deletingById.values());
-      if (deletingWords.length === 0) {
+      const deletedWords = [...deletingWords, ...detachedWords];
+      if (deletedWords.length === 0) {
         return {
           next: current,
-          result: { deletedWords: [], mainRemoved: [] as QuizItem[], mainRetained: current.quizBank },
+          result: {
+            deletedWords: [],
+            fullDeleteIds: [] as string[],
+            scopedWordKeys: [] as string[],
+            mainRemoved: [] as QuizItem[],
+            mainRetained: current.quizBank,
+          },
         };
       }
       const tombstones = new Map(
         (current.deletingWords || []).map((word) => [word.id, word])
       );
       deletingWords.forEach((word) => tombstones.set(word.id, word));
-      const ids = new Set(deletingWords.map((word) => word.id));
-      const terms = new Set(deletingWords.map((word) => `${word.setId}::${word.term.toLowerCase()}`));
+      const fullDeleteIds = new Set(deletingWords.map((word) => word.id));
+      const scopedWordKeys = new Set(detachedWords.map((word) => `${word.setId}::${word.id}`));
+      const terms = new Set(deletedWords.map((word) => `${word.setId}::${word.term.toLowerCase()}`));
       const references = (quiz: QuizItem) => {
-        if ('wordId' in quiz && ids.has(quiz.wordId)) return true;
+        if ('wordId' in quiz && fullDeleteIds.has(quiz.wordId)) return true;
+        if ('wordId' in quiz && scopedWordKeys.has(`${quiz.setId}::${quiz.wordId}`)) return true;
         const termKey = (value: unknown) => `${quiz.setId}::${String(value || '').trim().toLowerCase()}`;
         if ('targetTerm' in quiz && terms.has(termKey(quiz.targetTerm))) return true;
         if (quiz.type === 'word_bank_cloze') {
-          return [...(quiz.options || []), ...(quiz.answers || [])].some((entry) =>
-            (extractClozeEntryWordId(entry) && ids.has(extractClozeEntryWordId(entry))) || terms.has(termKey(extractClozeEntryTerm(entry)))
-          );
+          return [...(quiz.options || []), ...(quiz.answers || [])].some((entry) => {
+            const entryId = extractClozeEntryWordId(entry);
+            return (entryId && fullDeleteIds.has(entryId)) ||
+              (entryId && scopedWordKeys.has(`${quiz.setId}::${entryId}`)) ||
+              terms.has(termKey(extractClozeEntryTerm(entry)));
+          });
         }
         return false;
       };
@@ -1259,12 +1278,25 @@ export async function deleteWordsWithQuizCleanup(
       return {
         next: {
           ...current,
-          words: current.words.filter((word) => !ids.has(word.id)),
+          words: current.words.flatMap((word) => {
+            if (fullDeleteIds.has(word.id)) return [];
+            if (detachedIds.has(word.id) && scopedSetId) {
+              const memberships = getWordSetIds(word).filter((membershipId) => membershipId !== scopedSetId);
+              return memberships.length > 0 ? [{ ...word, setIds: memberships }] : [];
+            }
+            return [word];
+          }),
           quizBank: mainRetained,
           deletingWords: Array.from(tombstones.values()),
           updatedAt: new Date().toISOString(),
         },
-        result: { deletedWords: deletingWords, mainRemoved, mainRetained },
+        result: {
+          deletedWords,
+          fullDeleteIds: Array.from(fullDeleteIds),
+          scopedWordKeys: Array.from(scopedWordKeys),
+          mainRemoved,
+          mainRetained,
+        },
       };
     }, true);
 
@@ -1274,16 +1306,21 @@ export async function deleteWordsWithQuizCleanup(
       return { ok: true, result: { deletedWords: [], deletedQuizzesCount: 0 } };
     }
 
-    const ids = new Set(deletedWords.map((word) => word.id));
+    const ids = new Set(begin.result.fullDeleteIds);
+    const scopedWordKeys = new Set(begin.result.scopedWordKeys);
     const terms = new Set(deletedWords.map((word) => `${word.setId}::${word.term.trim().toLowerCase()}`));
     const references = (quiz: QuizItem) => {
       if ('wordId' in quiz && ids.has(quiz.wordId)) return true;
+      if ('wordId' in quiz && scopedWordKeys.has(`${quiz.setId}::${quiz.wordId}`)) return true;
       const termKey = (value: unknown) => `${quiz.setId}::${String(value || '').trim().toLowerCase()}`;
       if ('targetTerm' in quiz && terms.has(termKey(quiz.targetTerm))) return true;
       if (quiz.type === 'word_bank_cloze') {
-        return [...(quiz.options || []), ...(quiz.answers || [])].some((entry) =>
-          (extractClozeEntryWordId(entry) && ids.has(extractClozeEntryWordId(entry))) || terms.has(termKey(extractClozeEntryTerm(entry)))
-        );
+        return [...(quiz.options || []), ...(quiz.answers || [])].some((entry) => {
+          const entryId = extractClozeEntryWordId(entry);
+          return (entryId && ids.has(entryId)) ||
+            (entryId && scopedWordKeys.has(`${quiz.setId}::${entryId}`)) ||
+            terms.has(termKey(extractClozeEntryTerm(entry)));
+        });
       }
       return false;
     };
