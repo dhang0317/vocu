@@ -210,20 +210,8 @@ export function QuizModal() {
     );
   }
 
-  if (!sessionData) {
-    return (
-      <div className="fixed inset-0 z-50 bg-[#000000] flex items-center justify-center p-4">
-        <div className="flex flex-col items-center gap-4 text-center">
-          <div
-            className="w-8 h-8 rounded-full border-2 border-white/20 border-t-white animate-spin"
-            role="status"
-            aria-label="正在載入題庫"
-          />
-          <p className="text-sm text-zinc-300">正在載入所選單字集的題庫…</p>
-        </div>
-      </div>
-    );
-  }
+  // 題庫尚未就緒時暫不顯示載入遮罩；資料就緒後直接呈現題目。
+  if (!sessionData) return null;
 
   const currentSet = wordSets.find((s) => s.id === activeQuiz.setId);
 
