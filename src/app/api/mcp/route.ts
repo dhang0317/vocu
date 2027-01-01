@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { firebaseProjectId } from '@/lib/firebase';
 import {
   loadWorkspaceFromFirestore,
   saveWorkspaceToFirestore,
@@ -50,7 +51,7 @@ export async function GET() {
       name: 'vocu-mcp-server',
       version: '1.4.0',
       protocol: 'Model Context Protocol (JSON-RPC 2.0 over HTTP)',
-      firebaseProjectId: 'vocu-f0d55',
+      firebaseProjectId,
       status: 'ready',
       tools: [
         'get_word_sets',
