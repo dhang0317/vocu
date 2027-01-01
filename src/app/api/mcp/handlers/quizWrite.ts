@@ -1155,8 +1155,14 @@ export async function handleQuizWriteTool(
       }
 
       if (toolName === 'delete_quiz_items') {
-        let quizIds = Array.isArray(args.quizIds)
-          ? Array.from(new Set(args.quizIds.map((x: unknown) => String(x).trim()).filter(Boolean)))
+        let quizIds: string[] = Array.isArray(args.quizIds)
+          ? Array.from(
+              new Set<string>(
+                args.quizIds
+                  .map((x: unknown) => String(x ?? '').trim())
+                  .filter((value: string) => value.length > 0)
+              )
+            )
           : [];
         const filterObj =
           args.filter && typeof args.filter === 'object' ? (args.filter as Record<string, unknown>) : null;
