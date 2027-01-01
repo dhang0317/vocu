@@ -152,6 +152,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   }));
   const [recentSetId, setRecentSetId] = useState<string>('');
   const [quizLoadRetryToken, setQuizLoadRetryToken] = useState(0);
+  const [workspaceRetryToken, setWorkspaceRetryToken] = useState(0);
 
   const [activeQuiz, setActiveQuiz] = useState<ActiveQuizConfig | null>(null);
   const isHydrated = true;
@@ -187,6 +188,8 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   // Load from Cloud Firestore once on mount (saves 90%+ network traffic vs real-time onSnapshot)
   const isRemoteUpdateRef = React.useRef(false);
   const immediateSaveRef = React.useRef(false);
+  // Serialize workspace writes: an older in-flight snapshot must never finish after a newer save.
+  const workspaceSaveQueueRef = React.useRef<Promise<void>>(Promise.resolve());
   const hasMountedRef = React.useRef(false);
   // 雲端載入完成前使用者對單字集的修改（例如移到分界線下），載入後需套回，避免被雲端舊資料蓋掉而「彈回去」
   const workspaceReadyRef = React.useRef(false);
@@ -723,13 +726,21 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     const persist = async () => {
       if (!active) return;
       try {
-        const result = await saveWorkspaceToFirestore(snapshot);
+        // Queue writes in order. If this effect becomes stale while waiting, skip its snapshot.
+        const saveTask = workspaceSaveQueueRef.current
+          .catch(() => undefined)
+          .then(async () => {
+            if (!active) return null;
+            return saveWorkspaceToFirestore(snapshot);
+          });
+        workspaceSaveQueueRef.current = saveTask.then(() => undefined, () => undefined);
+        const result = await saveTask;
         if (!active) return;
-        if (result.ok) {
+        if (result?.ok) {
           setWorkspaceSyncError(null);
           return;
         }
-        throw new Error(result.error || 'Firestore save failed');
+        throw new Error(result?.error || 'Firestore save failed');
       } catch (err) {
         if (!active) return;
         const message = err instanceof Error ? err.message : String(err);
@@ -749,7 +760,22 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [wordSets, words, practiceLogs, settings]);
+  }, [wordSets, words, practiceLogs, settings, workspaceRetryToken]);
+
+  // Retry the latest in-memory workspace when connectivity returns or the app becomes visible.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const retryLatestWorkspace = () => {
+      if (!workspaceReadyRef.current) return;
+      setWorkspaceRetryToken((value) => value + 1);
+    };
+    window.addEventListener('online', retryLatestWorkspace);
+    document.addEventListener('visibilitychange', retryLatestWorkspace);
+    return () => {
+      window.removeEventListener('online', retryLatestWorkspace);
+      document.removeEventListener('visibilitychange', retryLatestWorkspace);
+    };
+  }, []);
 
   const activeTabRef = React.useRef<NavTab>(activeTab);
   useEffect(() => {
