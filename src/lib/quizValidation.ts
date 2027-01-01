@@ -127,10 +127,16 @@ function optionTerm(o: unknown): string {
 /** 回傳錯誤訊息；null 代表通過。 */
 export function validateQuizAgainstTerms(q: Record<string, unknown>, terms: Set<string>): string | null {
   if (q.type === 'word_bank_cloze') {
-    const opts = Array.isArray(q.options) && q.options.length > 0 ? q.options : Array.isArray(q.answers) ? q.answers : [];
-    const missing = opts.map(optionTerm).filter((t) => t && !termInSet(terms, t));
-    if (missing.length > 0) {
-      return `文意選填有 ${missing.length} 個選項不在目標單字集：${missing.slice(0, 5).join(', ')}`;
+    const options = Array.isArray(q.options) ? q.options : [];
+    const answers = Array.isArray(q.answers) ? q.answers : [];
+    const missingOptions = options.map(optionTerm).filter((term) => term && !termInSet(terms, term));
+    if (missingOptions.length > 0) {
+      return `文意選填有 ${missingOptions.length} 個選項不在目標單字集：${missingOptions.slice(0, 5).join(', ')}`;
+    }
+
+    const missingAnswers = answers.map(optionTerm).filter((term) => term && !termInSet(terms, term));
+    if (missingAnswers.length > 0) {
+      return `文意選填有 ${missingAnswers.length} 個答案不在目標單字集：${missingAnswers.slice(0, 5).join(', ')}`;
     }
     return null;
   }
