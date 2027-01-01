@@ -57,7 +57,8 @@ export async function loadWorkspaceMetaFromFirestore(): Promise<VocuWorkspaceDoc
     return snap.data() as VocuWorkspaceDoc;
   } catch (err) {
     console.error('Firestore meta load error:', err);
-    return null;
+    // Let the caller distinguish a missing workspace (null) from a failed read.
+    throw err;
   }
 }
 
