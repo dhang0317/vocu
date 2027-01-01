@@ -51,3 +51,46 @@ select {
   width: 0;
   height: 0;
 }
+
+/* Pure-CSS Segmented Control Indicator (CSS Anchor Positioning) */
+.segmented-control {
+  position: relative;
+  anchor-scope: --active-segment;
+}
+
+.segmented-control > button {
+  position: relative;
+  z-index: 1;
+}
+
+.segmented-control > button[data-active='true'] {
+  anchor-name: --active-segment;
+}
+
+.segmented-indicator {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  position-anchor: --active-segment;
+  inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+  transition: inset 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@supports not (anchor-name: --active-segment) {
+  .segmented-indicator {
+    display: none;
+  }
+
+  .segmented-control > button[data-active='true'] {
+    background-color: #ffffff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .segmented-indicator {
+    transition: none;
+  }
+}
+

@@ -231,21 +231,24 @@ export function HistoryTab() {
             <h2 className="text-lg font-bold text-white">
               {libraryMode === 'sentences' ? '句子庫' : '單字庫'}
             </h2>
-            <div className="inline-flex items-center rounded-full border border-white/15 bg-[#000000] p-0.5 text-[11px] font-semibold">
+            <div className="segmented-control inline-flex items-center rounded-full border border-white/15 bg-[#000000] p-0.5 text-[11px] font-semibold">
+              <div className="segmented-indicator" aria-hidden="true" />
               <button
                 type="button"
+                data-active={libraryMode === 'words' ? 'true' : undefined}
                 onClick={() => setLibraryMode('words')}
-                className={`px-2.5 py-0.5 rounded-full transition cursor-pointer ${
-                  libraryMode === 'words' ? 'bg-white text-[#000000]' : 'text-zinc-400 hover:text-white'
+                className={`px-2.5 py-0.5 rounded-full transition-colors duration-200 cursor-pointer ${
+                  libraryMode === 'words' ? 'text-[#000000]' : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 單字
               </button>
               <button
                 type="button"
+                data-active={libraryMode === 'sentences' ? 'true' : undefined}
                 onClick={() => setLibraryMode('sentences')}
-                className={`px-2.5 py-0.5 rounded-full transition cursor-pointer ${
-                  libraryMode === 'sentences' ? 'bg-white text-[#000000]' : 'text-zinc-400 hover:text-white'
+                className={`px-2.5 py-0.5 rounded-full transition-colors duration-200 cursor-pointer ${
+                  libraryMode === 'sentences' ? 'text-[#000000]' : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 句子
