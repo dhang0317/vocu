@@ -1349,18 +1349,19 @@ export async function handleQuizWriteTool(
 
           if ('targetTerm' in nextItem && existing.type !== 'word_bank_cloze' &&
               (nextItem.setId !== existing.setId || nextItem.targetTerm !== existing.targetTerm)) {
-            const targetTerms = new Map<string, string>();
-            for (const word of workspace.words) {
-              if (word.setId !== nextItem.setId) continue;
-              const key = String(word.term || '').trim().toLowerCase();
-              if (key && !targetTerms.has(key)) targetTerms.set(key, word.id);
-              const normalized = normalizePhraseFormula(key);
-              if (normalized && !targetTerms.has(normalized)) targetTerms.set(normalized, word.id);
-            }
-            const reboundWordId = matchTermInMap(
-              targetTerms,
-              String(nextItem.targetTerm || ''),
-              'baseTerm' in nextItem ? String(nextItem.baseTerm || '') : ''
+            const targetWords = workspace.words.filter((word) => word.setId === nextItem.setId);
+            const sourceWord = workspace.words.find((word) => word.id === existing.wordId);
+            const targetPos = 'pos' in nextItem
+              ? String(nextItem.pos || '')
+              : String(sourceWord?.pos || '');
+            const lookupTerm = 'baseTerm' in nextItem && String(nextItem.baseTerm || '').trim()
+              ? String(nextItem.baseTerm)
+              : String(nextItem.targetTerm || '');
+            const reboundWordId = findWordIdForClozeOption(
+              targetWords,
+              lookupTerm,
+              targetPos,
+              existing.setId === nextItem.setId ? existing.wordId : undefined
             );
             if (!reboundWordId) {
               return NextResponse.json(
@@ -1650,14 +1651,6 @@ export async function handleQuizWriteTool(
 
         const targetWords = workspace.words.filter((w) => w.setId === targetSet.id);
         const targetTerms = buildTermSet(targetWords);
-        const targetTermsMap = new Map<string, string>();
-        for (const word of targetWords) {
-          const key = String(word.term || '').trim().toLowerCase();
-          if (key && !targetTermsMap.has(key)) targetTermsMap.set(key, word.id);
-          const normalized = normalizePhraseFormula(key);
-          if (normalized && !targetTermsMap.has(normalized)) targetTermsMap.set(normalized, word.id);
-        }
-
         const subQuizzes = await loadMcpQuizzesFromSubcollection(true);
         const subMap = new Map(subQuizzes.map((q) => [q.id, q]));
         const mainIndexMap = new Map(workspace.quizBank.map((q, idx) => [q.id, idx]));
@@ -1699,8 +1692,18 @@ export async function handleQuizWriteTool(
               answers: rebound.answers,
             };
           } else {
-            const baseTerm = 'baseTerm' in existing ? String(existing.baseTerm || '') : '';
-            const reboundWordId = matchTermInMap(targetTermsMap, String(existing.targetTerm || ''), baseTerm);
+            const sourceWord = workspace.words.find((word) => word.id === existing.wordId);
+            const targetPos = 'pos' in existing
+              ? String(existing.pos || '')
+              : String(sourceWord?.pos || '');
+            const lookupTerm = 'baseTerm' in existing && String(existing.baseTerm || '').trim()
+              ? String(existing.baseTerm)
+              : String(existing.targetTerm || '');
+            const reboundWordId = findWordIdForClozeOption(
+              targetWords,
+              lookupTerm,
+              targetPos
+            );
             if (!reboundWordId) {
               return NextResponse.json(
                 {
@@ -1715,6 +1718,27 @@ export async function handleQuizWriteTool(
               );
             }
             updated = { ...existing, setId: targetSet.id, wordId: reboundWordId };
+          }
+
+          if (updated.type === 'multiple_choice_cloze') {
+            const choiceError = validateMultipleChoiceCloze(
+              updated.options,
+              updated.correctLabel,
+              updated.targetTerm
+            );
+            if (choiceError) {
+              return NextResponse.json(
+                {
+                  jsonrpc: '2.0',
+                  id,
+                  error: {
+                    code: -32602,
+                    message: `題目「${updated.id}」無法搬移：${choiceError}，未搬移題目。`,
+                  },
+                },
+                { headers: CORS_HEADERS }
+              );
+            }
           }
 
           const validationError = validateQuizAgainstTerms(
