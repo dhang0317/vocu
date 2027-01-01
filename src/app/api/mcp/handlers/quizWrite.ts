@@ -6,6 +6,7 @@ import {
   saveMcpQuizzesToSubcollection,
   deleteMcpQuizzesFromSubcollection,
   saveWorkspaceToFirestore,
+  updateWorkspaceTransaction,
 } from '@/lib/firestoreSync';
 import { computeQuestionHash } from '@/lib/masking';
 import { getSentenceComplexity } from '@/lib/quizEngine';
@@ -1598,11 +1599,45 @@ export async function handleQuizWriteTool(
             );
           }
         }
-        const deletedCount = new Set(
-          [...allSubQuizzes, ...workspace.quizBank]
-            .filter((quiz) => deleteIdSet.has(quiz.id))
-            .map((quiz) => quiz.id)
-        ).size;
+        const allStoredQuizzes = Array.from(
+          new Map([...allSubQuizzes, ...workspace.quizBank].map((quiz) => [quiz.id, quiz])).values()
+        );
+        const deletedQuizzes = allStoredQuizzes.filter((quiz) => deleteIdSet.has(quiz.id));
+        const retainedQuestionHashes = new Set(
+          allStoredQuizzes
+            .filter((quiz) => !deleteIdSet.has(quiz.id))
+            .map((quiz) => quiz.questionHash)
+            .filter(Boolean)
+        );
+        const questionHashesToRemove = new Set(
+          deletedQuizzes
+            .map((quiz) => quiz.questionHash)
+            .filter((hash) => Boolean(hash) && !retainedQuestionHashes.has(hash))
+        );
+        if (questionHashesToRemove.size > 0) {
+          const ratingsRes = await updateWorkspaceTransaction((current) => {
+            if (!current) return { error: '找不到工作區資料。' };
+            if (!current.settings?.questionRatings) return { next: current, result: undefined };
+            const questionRatings = Object.fromEntries(
+              Object.entries(current.settings.questionRatings).filter(([hash]) => !questionHashesToRemove.has(hash))
+            );
+            return {
+              next: { ...current, settings: { ...current.settings, questionRatings }, updatedAt: new Date().toISOString() },
+              result: undefined,
+            };
+          });
+          if (!ratingsRes.ok) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                error: { code: -32603, message: `題目已刪除，但評分紀錄清理失敗，請重試：${ratingsRes.error || 'Firestore transaction failed'}` },
+              },
+              { status: 500, headers: CORS_HEADERS }
+            );
+          }
+        }
+        const deletedCount = new Set(deletedQuizzes.map((quiz) => quiz.id)).size;
 
         return NextResponse.json(
           {
