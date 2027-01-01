@@ -943,8 +943,24 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     try {
       // Remove persisted quizzes linked to this word before removing the word.
       const allQuizzes = await loadMcpQuizzesFromSubcollection(true);
+      const targetWord = words.find((w) => w.id === id);
+      const targetTerm = targetWord?.term.trim().toLowerCase() || '';
       const quizIds = allQuizzes
-        .filter((q) => 'wordId' in q && q.wordId === id)
+        .filter((q) => {
+          if ('wordId' in q && q.wordId === id) return true;
+          if (!targetTerm) return false;
+          if (String(q.targetTerm || '').trim().toLowerCase() === targetTerm) return true;
+          if (q.type === 'word_bank_cloze') {
+            return (q.answers || []).some((answer) => {
+              const answerTerm =
+                typeof answer === 'string'
+                  ? answer
+                  : String((answer as unknown as Record<string, unknown>)?.term || '');
+              return answerTerm.trim().toLowerCase() === targetTerm;
+            });
+          }
+          return false;
+        })
         .map((q) => q.id);
       const deleteRes = await deleteMcpQuizzesFromSubcollection(quizIds);
       if (!deleteRes.ok) {
