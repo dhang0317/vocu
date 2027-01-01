@@ -888,29 +888,71 @@ export async function deleteQuizzesBySetId(
       DEFAULT_DOC_ID,
       LEGACY_QUIZZES_SUBCOLLECTION
     );
-    // Re-query after each round so a retry continues from the remaining
-    // documents. Bucket documents are per-set, so deleting them cannot affect
-    // another set's questions.
+    const workspaceRef = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
+
+    // Re-query after each round so retries continue from remaining documents.
+    // Every deletion also advances the workspace revision in the same
+    // transaction, serializing it with quiz writes that use that revision.
     for (let round = 0; round < 20; round++) {
-      const [bucketSnap, legacySnap] = await Promise.all([
-        getDocs(query(bucketColRef, where('setId', '==', setId))),
-        getDocs(query(legacyColRef, where('setId', '==', setId))),
-      ]);
-      const refs = [
-        ...bucketSnap.docs.map((d) => d.ref),
-        ...legacySnap.docs.map((d) => d.ref),
-      ];
-      if (refs.length === 0) {
-        invalidateMcpQuizzesCache();
-        return { ok: true, deletedCount };
+      const bucketSnap = await getDocs(query(bucketColRef, where('setId', '==', setId)));
+      for (const bucketDoc of bucketSnap.docs) {
+        const removed = await runTransaction(db, async (tx) => {
+          const [currentSnap, workspaceSnap] = await Promise.all([
+            tx.get(bucketDoc.ref),
+            tx.get(workspaceRef),
+          ]);
+          if (!currentSnap.exists()) return false;
+          const current = currentSnap.data() as Partial<QuizBucketDoc>;
+          if (current.setId !== setId) return false;
+          tx.delete(bucketDoc.ref);
+          if (workspaceSnap.exists()) {
+            const previousUpdatedAt = Date.parse(
+              (workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || ''
+            );
+            const nowIso = new Date(
+              Math.max(Date.now(), Number.isFinite(previousUpdatedAt) ? previousUpdatedAt + 1 : 0)
+            ).toISOString();
+            tx.update(workspaceRef, { updatedAt: nowIso });
+          }
+          return true;
+        });
+        if (removed) deletedCount++;
       }
 
-      for (let i = 0; i < refs.length; i += 450) {
-        const chunk = refs.slice(i, i + 450);
-        const batch = writeBatch(db);
-        chunk.forEach((ref) => batch.delete(ref));
-        await batch.commit();
-        deletedCount += chunk.length;
+      const legacySnap = await getDocs(query(legacyColRef, where('setId', '==', setId)));
+      const legacyRefs = legacySnap.docs.map((legacyDoc) => legacyDoc.ref);
+      for (let i = 0; i < legacyRefs.length; i += 449) {
+        const chunk = legacyRefs.slice(i, i + 449);
+        const removedCount = await runTransaction(db, async (tx) => {
+          const [workspaceSnap, ...legacyDocs] = await Promise.all([
+            tx.get(workspaceRef),
+            ...chunk.map((ref) => tx.get(ref)),
+          ]);
+          let removed = 0;
+          legacyDocs.forEach((legacyDoc, index) => {
+            if (!legacyDoc.exists()) return;
+            const data = legacyDoc.data() as Partial<QuizItem>;
+            if (data.setId !== setId) return;
+            tx.delete(chunk[index]);
+            removed++;
+          });
+          if (removed > 0 && workspaceSnap.exists()) {
+            const previousUpdatedAt = Date.parse(
+              (workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || ''
+            );
+            const nowIso = new Date(
+              Math.max(Date.now(), Number.isFinite(previousUpdatedAt) ? previousUpdatedAt + 1 : 0)
+            ).toISOString();
+            tx.update(workspaceRef, { updatedAt: nowIso });
+          }
+          return removed;
+        });
+        deletedCount += removedCount;
+      }
+
+      if (bucketSnap.empty && legacySnap.empty) {
+        invalidateMcpQuizzesCache();
+        return { ok: true, deletedCount };
       }
     }
 
