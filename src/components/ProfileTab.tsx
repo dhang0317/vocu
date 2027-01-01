@@ -82,33 +82,47 @@ export function ProfileTab() {
     }
   };
 
-  const handleExportJson = () => {
-    const jsonStr = exportBackupJson();
-    const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `vocu-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    setBackupMessage({
-      type: 'success',
-      text: '已成功匯出 JSON 備份檔案！',
-    });
+  const handleExportJson = async () => {
+    try {
+      const jsonStr = await exportBackupJson();
+      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `vocu-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setBackupMessage({
+        type: 'success',
+        text: '已成功匯出完整 JSON 備份（包含所有雲端題庫）！',
+      });
+    } catch (err) {
+      setBackupMessage({
+        type: 'error',
+        text: `備份失敗，未產生不完整檔案：${err instanceof Error ? err.message : String(err)}`,
+      });
+    }
   };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       const content = String(reader.result || '');
-      const res = importBackupJson(content);
+      const res = await importBackupJson(content);
       setBackupMessage({
         type: res.success ? 'success' : 'error',
         text: res.message,
+      });
+      e.target.value = '';
+    };
+    reader.onerror = () => {
+      setBackupMessage({
+        type: 'error',
+        text: '無法讀取備份檔案，請重新選擇檔案。',
       });
     };
     reader.readAsText(file);
