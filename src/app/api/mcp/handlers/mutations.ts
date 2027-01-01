@@ -23,6 +23,29 @@ import {
   CORS_HEADERS,
 } from '../helpers';
 
+const WORD_BANK_OPTION_PREFIX = /^(?:\([A-J]\)\s*|[A-J][\.\)\:：]\s*|[A-J]\s+)/;
+
+function cleanWordBankAnswer(answer: unknown): string {
+  const raw = typeof answer === 'string'
+    ? answer
+    : answer && typeof answer === 'object'
+      ? String(
+          (answer as Record<string, unknown>).term ||
+          (answer as Record<string, unknown>).word ||
+          (answer as Record<string, unknown>).answer ||
+          (answer as Record<string, unknown>).text ||
+          (answer as Record<string, unknown>).value ||
+          ''
+        )
+      : '';
+  return raw.replace(WORD_BANK_OPTION_PREFIX, '').trim().toLowerCase();
+}
+
+function getWordBankAnswerCandidates(answers: unknown): string[] {
+  if (!Array.isArray(answers)) return [];
+  return Array.from(new Set(answers.map(cleanWordBankAnswer).filter(Boolean)));
+}
+
 export async function handleMutationTool(
   toolName: string,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -465,32 +488,6 @@ export async function handleMutationTool(
       if (toolName === 'create_word_set') {
         const title = String(args.title || '新單字集').trim();
         const allowDuplicate = args.allowDuplicate === true;
-        const existingSet = workspace.wordSets.find(
-          (s) => s.title.trim().toLowerCase() === title.toLowerCase()
-        );
-        if (existingSet && !allowDuplicate) {
-          return NextResponse.json(
-            {
-              jsonrpc: '2.0',
-              id,
-              result: {
-                content: [
-                  {
-                    type: 'text',
-                    text: JSON.stringify({
-                      message: `單字集「${existingSet.title}」已存在，直接回傳既有 setId（若確定要建立同名單字集請傳入 allowDuplicate: true）。`,
-                      alreadyExisted: true,
-                      setId: existingSet.id,
-                      wordSet: existingSet,
-                    }),
-                  },
-                ],
-              },
-            },
-            { headers: CORS_HEADERS }
-          );
-        }
-
         const color = String(args.color || '#FFFFFF').trim();
         const icon = String(args.icon || 'book').trim() as
           | 'book'
@@ -900,14 +897,6 @@ export async function handleMutationTool(
 
         // Resolve and mutate the workspace only inside the transaction so
         // concurrent word/set changes cannot be overwritten by this request.
-        const initialSet = resolveWordSet(workspace.wordSets, rawKey);
-        if (!initialSet) {
-          return NextResponse.json(
-            { jsonrpc: '2.0', id, error: { code: -32602, message: `找不到單字集：${rawKey}` } },
-            { headers: CORS_HEADERS }
-          );
-        }
-
         const txRes = await updateWorkspaceTransaction((current) => {
           if (!current) return { error: '找不到工作區資料。' };
           const targetSet = resolveWordSet(current.wordSets, rawKey);
@@ -949,14 +938,9 @@ export async function handleMutationTool(
           const findMatch = (quiz: QuizItem): WordItem | undefined => {
             const candidates: string[] = [];
             if (quiz.type === 'word_bank_cloze') {
-              for (const answer of quiz.answers || []) {
-                const term = typeof answer === 'string'
-                  ? answer
-                  : String((answer as unknown as Record<string, unknown>)?.term || '');
-                if (term) candidates.push(term);
-              }
+              candidates.push(...getWordBankAnswerCandidates(quiz.answers));
             } else if (quiz.targetTerm) {
-              candidates.push(String(quiz.targetTerm));
+              candidates.push(String(quiz.targetTerm).trim().toLowerCase());
             }
             const uniqueCandidates = Array.from(new Set(candidates.map((term) => term.trim().toLowerCase()).filter(Boolean)));
             if (quiz.type === 'word_bank_cloze') {
@@ -1070,14 +1054,9 @@ export async function handleMutationTool(
         const findSubQuizMatch = (quiz: QuizItem): WordItem | undefined => {
           const candidates: string[] = [];
           if (quiz.type === 'word_bank_cloze') {
-            for (const answer of quiz.answers || []) {
-              const term = typeof answer === 'string'
-                ? answer
-                : String((answer as unknown as Record<string, unknown>)?.term || '');
-              if (term) candidates.push(term);
-            }
+            candidates.push(...getWordBankAnswerCandidates(quiz.answers));
           } else if (quiz.targetTerm) {
-            candidates.push(String(quiz.targetTerm));
+            candidates.push(String(quiz.targetTerm).trim().toLowerCase());
           }
           const uniqueCandidates = Array.from(new Set(candidates.map((term) => term.trim().toLowerCase()).filter(Boolean)));
             if (quiz.type === 'word_bank_cloze') {
@@ -1087,7 +1066,11 @@ export async function handleMutationTool(
                 const setTerms = wordByTermBySet.get(set.id);
                 if (!setTerms) continue;
                 const matches = uniqueCandidates
-                  .map((candidate) => setTerms.get(candidate))
+                  .map((candidate) =>
+                    getLemmaCandidates(candidate)
+                      .map((lemma) => setTerms.get(lemma))
+                      .find(Boolean)
+                  )
                   .filter((word): word is WordItem => Boolean(word));
                 if (matches.length >= requiredMatches) return matches[0];
               }
