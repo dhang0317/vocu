@@ -428,6 +428,7 @@ export function buildMultipleChoiceQuizSession(params: {
     const isSingle = !/\s/.test(answerTerm);
     const targetTags = normalizePosTags(targetWord?.pos);
     const seen = new Set<string>([answerKey]);
+    if (targetWord?.term) seen.add(targetWord.term.trim().toLowerCase());
     const distractors: string[] = [];
 
     const bySetPosMap = isSingle ? singleBySetPos : anyBySetPos;
