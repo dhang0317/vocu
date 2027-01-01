@@ -5,7 +5,6 @@ import {
   loadMcpQuizzesBySetId,
   saveMcpQuizzesToSubcollection,
   deleteMcpQuizzesFromSubcollection,
-  saveWorkspaceToFirestore,
   updateWorkspaceTransaction,
   migrateLegacyQuizzesToBuckets,
 } from '@/lib/firestoreSync';
@@ -16,8 +15,8 @@ import {
   INITIAL_WORD_SETS,
   INITIAL_WORDS,
 } from '@/lib/seedData';
-import { getCanonicalPhraseKeys, normalizeVocabEntry } from '@/lib/textUtils';
-import { QuizItem, WordItem, WordSet } from '@/types/vocu';
+import { getCanonicalPhraseKeys } from '@/lib/textUtils';
+import { QuizItem, WordItem } from '@/types/vocu';
 import {
   getLemmaCandidates,
   resolveWordSet,
