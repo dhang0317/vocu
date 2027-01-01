@@ -76,7 +76,7 @@ interface VocuContextType {
   // WordItem CRUD & Batch Import
   addWord: (data: { setId: string; term: string; pos: string; definition: string }) => WordItem;
   updateWord: (id: string, data: { term: string; pos: string; definition: string }) => void;
-  deleteWord: (id: string) => Promise<boolean>;
+  deleteWord: (id: string, setId: string) => Promise<boolean>;
   batchImportWords: (
     setId: string,
     items: Array<{ term: string; pos: string; definition: string }>
@@ -1047,7 +1047,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       setWords((prev) =>
         prev.map((w) => {
           const target = wordToNewSet.get(w.id);
-          return target ? { ...w, setIds: Array.from(new Set([...getWordSetIds(w), target])) } : w;
+          return target ? { ...w, setIds: Array.from(new Set([...getWordSetIds(w).filter((id) => id !== setId), target])) } : w;
         })
       );
       return newSets.length;
@@ -1136,27 +1136,18 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const deleteWord = useCallback(async (id: string): Promise<boolean> => {
+  const deleteWord = useCallback(async (id: string, setId: string): Promise<boolean> => {
     const targetWord = words.find((word) => word.id === id);
-    if (!targetWord) return false;
-
-    const deleteRes = await deleteWordsWithQuizCleanup({ wordIds: [id] });
-    if (!deleteRes.ok) {
-      console.error('刪除單字及關聯題庫失敗：', deleteRes.error);
-      return false;
-    }
+    if (!targetWord || !wordBelongsToSet(targetWord, setId)) return false;
+    const memberships = getWordSetIds(targetWord);
 
     const targetTerm = targetWord.term.trim().toLowerCase();
-    const targetSetId = targetWord.setId;
     const referencesTargetWord = (quiz: QuizItem): boolean => {
       if ('wordId' in quiz && quiz.wordId === id) return true;
       if (quiz.type === 'word_bank_cloze' &&
-          [...(quiz.options || []), ...(quiz.answers || [])].some((reference) => reference.wordId === id)) {
-        return true;
-      }
-      if (quiz.setId !== targetSetId) return false;
-      if ('targetTerm' in quiz &&
-          String(quiz.targetTerm || '').trim().toLowerCase() === targetTerm) return true;
+          [...(quiz.options || []), ...(quiz.answers || [])].some((reference) => reference.wordId === id)) return true;
+      if (quiz.setId !== setId) return false;
+      if ('targetTerm' in quiz && String(quiz.targetTerm || '').trim().toLowerCase() === targetTerm) return true;
       if (quiz.type === 'word_bank_cloze') {
         return [...(quiz.options || []), ...(quiz.answers || [])].some(
           (reference) => reference.term.trim().toLowerCase() === targetTerm
@@ -1165,8 +1156,32 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       return false;
     };
 
+    if (memberships.length > 1) {
+      const persistedQuizzes = await loadMcpQuizzesFromSubcollection(true);
+      const relatedQuizzes = persistedQuizzes.filter((quiz) =>
+        quiz.setId === setId && referencesTargetWord(quiz)
+      );
+      if (relatedQuizzes.length > 0) {
+        const deleteRes = await deleteMcpQuizzesFromSubcollection(relatedQuizzes.map((quiz) => quiz.id));
+        if (!deleteRes.ok) {
+          console.error('解除單字集關聯時清理題庫失敗：', deleteRes.error);
+          return false;
+        }
+      }
+      setWords((prev) => prev.map((word) => word.id === id
+        ? { ...word, setIds: getWordSetIds(word).filter((membershipId) => membershipId !== setId) }
+        : word
+      ));
+      setQuizBank((prev) => prev.filter((quiz) => !(quiz.setId === setId && referencesTargetWord(quiz))));
+      return true;
+    }
+
+    const deleteRes = await deleteWordsWithQuizCleanup({ wordIds: [id] });
+    if (!deleteRes.ok) {
+      console.error('刪除單字及關聯題庫失敗：', deleteRes.error);
+      return false;
+    }
     setWords((prev) => prev.filter((word) => word.id !== id));
-    // Keep historical attempts even after the vocabulary entry is removed.
     setQuizBank((prev) => prev.filter((quiz) => !referencesTargetWord(quiz)));
     return true;
   }, [words]);

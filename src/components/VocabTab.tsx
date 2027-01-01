@@ -528,7 +528,7 @@ export function VocabTab() {
                       </button>
                       <button
                         onClick={async () => {
-                          const deleted = await deleteWord(word.id);
+                          const deleted = await deleteWord(word.id, selectedSet.id);
                           if (!deleted) {
                             window.alert('刪除失敗：關聯題庫未能完成同步，單字已保留。請稍後再試。');
                           }
