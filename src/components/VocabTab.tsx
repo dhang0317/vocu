@@ -234,9 +234,13 @@ export function VocabTab() {
               <span>編輯單字集</span>
             </button>
             <button
-              onClick={() => {
-                deleteWordSet(selectedSet.id);
-                setSelectedSetId(null);
+              onClick={async () => {
+                const deleted = await deleteWordSet(selectedSet.id);
+                if (deleted) {
+                  setSelectedSetId(null);
+                } else {
+                  window.alert('刪除失敗：Firestore 題庫未能完成刪除，單字集已保留。請稍後再試。');
+                }
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#000000] hover:bg-white/10 border border-white/10 hover:border-[#EF4444]/40 text-xs text-zinc-400 hover:text-[#EF4444] transition cursor-pointer"
             >
