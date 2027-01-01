@@ -952,7 +952,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         .filter((q) => {
           if ('wordId' in q && q.wordId === id) return true;
           if (!targetTerm) return false;
-          if (String(q.targetTerm || '').trim().toLowerCase() === targetTerm) return true;
+          if ('targetTerm' in q && String(q.targetTerm || '').trim().toLowerCase() === targetTerm) return true;
           if (q.type === 'word_bank_cloze') {
             return (q.answers || []).some((answer) => {
               const answerTerm =
