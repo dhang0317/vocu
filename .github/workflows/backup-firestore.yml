@@ -22,6 +22,8 @@ jobs:
           node-version: '20'
 
       - name: Run Firestore backup
+        env:
+          FIREBASE_PROJECT_ID: vocu-9b4a1
         run: node scripts/backup-firestore.mjs
 
       - name: Commit backup if changed
