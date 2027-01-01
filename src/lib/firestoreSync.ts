@@ -496,47 +496,66 @@ export async function deleteMcpQuizzesFromSubcollection(
       LEGACY_QUIZZES_SUBCOLLECTION
     );
 
-    // Each bucket is updated in its own transaction. This keeps each write
-    // atomic and protects against concurrent edits without requiring one
-    // workspace-wide transaction for an arbitrarily large deletion.
-    const bucketSnap = await getDocs(bucketColRef);
-    for (const bucketDoc of bucketSnap.docs) {
-      await runTransaction(db, async (tx) => {
-        const currentSnap = await tx.get(bucketDoc.ref);
-        if (!currentSnap.exists()) return;
-        const data = currentSnap.data() as QuizBucketDoc;
-        if (!Array.isArray(data.items)) return;
-        const remaining = data.items.filter((q) => !q?.id || !idSet.has(q.id));
-        if (remaining.length === data.items.length) return;
-        if (remaining.length === 0) {
-          tx.delete(bucketDoc.ref);
-        } else {
-          tx.set(bucketDoc.ref, { ...data, items: remaining, updatedAt: new Date().toISOString() });
-        }
-      });
+    // Process one bucket per transaction so every bucket update is atomic.
+    // Re-scan between rounds so retries and concurrent additions are handled
+    // without requiring a single oversized transaction.
+    let completed = false;
+    for (let round = 0; round < 20; round++) {
+      const bucketSnap = await getDocs(bucketColRef);
+      let foundInBuckets = false;
+      for (const bucketDoc of bucketSnap.docs) {
+        await runTransaction(db, async (tx) => {
+          const currentSnap = await tx.get(bucketDoc.ref);
+          if (!currentSnap.exists()) return;
+          const data = currentSnap.data() as QuizBucketDoc;
+          if (!Array.isArray(data.items)) return;
+          const remaining = data.items.filter((q) => !q?.id || !idSet.has(q.id));
+          if (remaining.length === data.items.length) return;
+          foundInBuckets = true;
+          if (remaining.length === 0) {
+            tx.delete(bucketDoc.ref);
+          } else {
+            tx.set(bucketDoc.ref, {
+              ...data,
+              items: remaining,
+              updatedAt: new Date().toISOString(),
+            });
+          }
+        });
+      }
+
+      // Legacy records can use a Firestore document ID different from the
+      // embedded quiz ID. Delete matches in bounded batches.
+      const legacySnap = await getDocs(legacyColRef);
+      const legacyRefs = legacySnap.docs
+        .filter((legacyDoc) => {
+          const data = legacyDoc.data() as Partial<QuizItem> | null;
+          return idSet.has(legacyDoc.id) || Boolean(data?.id && idSet.has(data.id));
+        })
+        .map((legacyDoc) => legacyDoc.ref);
+
+      for (let i = 0; i < legacyRefs.length; i += 450) {
+        const batch = writeBatch(db);
+        legacyRefs.slice(i, i + 450).forEach((ref) => batch.delete(ref));
+        await batch.commit();
+      }
+
+      if (!foundInBuckets && legacyRefs.length === 0) {
+        completed = true;
+        break;
+      }
     }
 
-    // Legacy records can have a Firestore document ID different from the
-    // embedded quiz ID. Delete matching documents in bounded, retryable batches.
-    const legacySnap = await getDocs(legacyColRef);
-    const legacyRefs = legacySnap.docs
-      .filter((legacyDoc) => {
-        const data = legacyDoc.data() as Partial<QuizItem> | null;
-        return idSet.has(legacyDoc.id) || Boolean(data?.id && idSet.has(data.id));
-      })
-      .map((legacyDoc) => legacyDoc.ref);
-
-    for (let i = 0; i < legacyRefs.length; i += 450) {
-      const batch = writeBatch(db);
-      legacyRefs.slice(i, i + 450).forEach((ref) => batch.delete(ref));
-      await batch.commit();
+    if (!completed) {
+      throw new Error(
+        'Repeatedly found matching quiz records during deletion; stopped after 20 rounds. Retry the deletion.'
+      );
     }
-
     invalidateMcpQuizzesCache();
     return { ok: true };
   } catch (err) {
-    // Earlier chunks may already be committed. The operation is idempotent:
-    // retrying re-reads current buckets and only removes the requested IDs.
+    // Earlier chunks may already be committed. Re-running is safe because
+    // each pass re-reads current documents and only removes the requested IDs.
     invalidateMcpQuizzesCache();
     console.error('Firestore quiz_buckets delete error:', err);
     return {
