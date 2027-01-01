@@ -821,9 +821,9 @@ export async function handleQuizReadTool(
 
         let deletedOrphansCount = 0;
         const shouldDeleteOrphans = deleteOrphans || deleteDeletedSetQuizzes;
-        const orphanItemsToDelete = orphanList.filter(
-          (orphan) => deleteOrphans || !validSetIds.has(orphan.currentSetId)
-        );
+        const orphanItemsToDelete = filterCandidateSetId
+          ? []
+          : orphanList.filter((orphan) => deleteOrphans || !validSetIds.has(orphan.currentSetId));
         if (shouldDeleteOrphans && orphanItemsToDelete.length > 0) {
           const orphanIdSet = new Set(orphanItemsToDelete.map((o) => o.quizId));
           const subOrphanIds = orphanItemsToDelete.map((o) => o.quizId).filter((qid) => subMap.has(qid));
