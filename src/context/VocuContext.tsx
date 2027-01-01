@@ -1690,7 +1690,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
           };
         }
 
-        const quizSaveRes = await saveMcpQuizzesToSubcollection(validQuizzes);
+        const quizSaveRes = await saveMcpQuizzesToSubcollection(importedQuizzes);
         if (!quizSaveRes.ok) {
           return {
             success: false,
