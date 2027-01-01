@@ -254,7 +254,7 @@ export function TranslationChoiceQuiz({
     onRecord([
       {
         wordId: q.word.id,
-        setId: q.word.setId,
+        setId,
         questionType: mode,
         questionHash: `${mode}-${q.word.id}`,
         userAnswer: `${label}. ${opt.text}`,
@@ -283,7 +283,7 @@ export function TranslationChoiceQuiz({
       <div className="w-full max-w-[760px] mx-auto space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            {q && wordSets.find((s) => s.id === q.word.setId)?.title && (
+            {q && wordSets.find((s) => s.id === setId)?.title && (
               <span className="truncate px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-zinc-300">
                 {wordSets.find((s) => s.id === q.word.setId)?.title}
               </span>

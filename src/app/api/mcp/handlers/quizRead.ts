@@ -9,6 +9,7 @@ import {
 } from '@/lib/firestoreSync';
 import { computeQuestionHash, normalizeQuestionStem } from '@/lib/masking';
 import { QuizItem } from '@/types/vocu';
+import { getWordSetIds } from '@/lib/wordMembership';
 import {
   getLemmaCandidates,
   matchTermInMap,

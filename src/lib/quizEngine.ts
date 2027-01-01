@@ -9,6 +9,7 @@ import {
   UserSettings,
   SentenceComplexity,
 } from '@/types/vocu';
+import { getWordSetIds } from './wordMembership';
 
 export interface WordPriorityAnalysis {
   word: WordItem;
@@ -364,17 +365,18 @@ export function buildMultipleChoiceQuizSession(params: {
     const posTags = normalizePosTags(w.pos);
     const entry: DistractorEntry = { term, key: term.toLowerCase(), setId: w.setId, isSingle, posTags };
     allAny.push(entry);
-    pushToMap(anyBySet, entry.setId, entry);
-    if (isSingle) {
-      allSingle.push(entry);
-      pushToMap(singleBySet, entry.setId, entry);
-    }
+    if (isSingle) allSingle.push(entry);
     for (const tag of posTags) {
       pushToMap(anyByPos, tag, entry);
-      pushToMap(anyBySetPos, `${entry.setId}|${tag}`, entry);
-      if (isSingle) {
-        pushToMap(singleByPos, tag, entry);
-        pushToMap(singleBySetPos, `${entry.setId}|${tag}`, entry);
+      if (isSingle) pushToMap(singleByPos, tag, entry);
+    }
+    for (const membershipId of getWordSetIds(w)) {
+      const scopedEntry = membershipId === entry.setId ? entry : { ...entry, setId: membershipId };
+      pushToMap(anyBySet, membershipId, scopedEntry);
+      if (isSingle) pushToMap(singleBySet, membershipId, scopedEntry);
+      for (const tag of posTags) {
+        pushToMap(anyBySetPos, `${membershipId}|${tag}`, scopedEntry);
+        if (isSingle) pushToMap(singleBySetPos, `${membershipId}|${tag}`, scopedEntry);
       }
     }
   }

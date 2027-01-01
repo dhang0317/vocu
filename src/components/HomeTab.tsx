@@ -344,7 +344,9 @@ export function HomeTab() {
   const wordCountBySetId = useMemo(() => {
     const map = new Map<string, number>();
     for (const w of words) {
-      map.set(w.setId, (map.get(w.setId) || 0) + 1);
+      for (const membershipId of getWordSetIds(w)) {
+        map.set(membershipId, (map.get(membershipId) || 0) + 1);
+      }
     }
     return map;
   }, [words]);

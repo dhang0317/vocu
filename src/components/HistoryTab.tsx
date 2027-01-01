@@ -149,7 +149,9 @@ export function HistoryTab() {
   const setCountMap = useMemo(() => {
     const direct = new Map<string, number>();
     for (const w of words) {
-      direct.set(w.setId, (direct.get(w.setId) || 0) + 1);
+      for (const membershipId of getWordSetIds(w)) {
+        direct.set(membershipId, (direct.get(membershipId) || 0) + 1);
+      }
     }
     const total = new Map<string, number>();
     for (const s of wordSets) {

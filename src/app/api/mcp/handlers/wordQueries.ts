@@ -132,14 +132,16 @@ export async function handleWordQueryTool(
 
           const matches = matchedWords.map((w) => {
             const wCands = new Set(getLemmaCandidates(String(w.term || '')));
-            const setWordIds = validWordIdsBySet.get(w.setId);
-            const hasDuplicateTermInSet =
-              (sameSetTermCount.get(`${w.setId}::${String(w.term || '').trim().toLowerCase()}`) || 0) > 1;
+            const memberships = getWordSetIds(w);
+            const setWordIds = new Set(memberships.flatMap((membershipId) => Array.from(validWordIdsBySet.get(membershipId) || [])));
+            const hasDuplicateTermInSet = memberships.some((membershipId) =>
+              (sameSetTermCount.get(`${membershipId}::${String(w.term || '').trim().toLowerCase()}`) || 0) > 1
+            );
             let mc = 0;
             let lh = 0;
             let wb = 0;
             for (const q of allQuizzes) {
-              if (q.setId !== w.setId) continue;
+              if (!memberships.includes(q.setId)) continue;
               if (q.type === 'word_bank_cloze') {
                 const hit = (q.answers || []).some((a) => {
                   const t = typeof a === 'string' ? a : String((a as unknown as Record<string, unknown>)?.term || '');
