@@ -663,15 +663,27 @@ export async function migrateLegacyQuizzesToBuckets(
     const legacyDocIds: string[] = [];
 
     legacySnap.forEach((d) => {
-      const q = d.data() as QuizItem;
-      if (q && q.id) {
-        legacyItems.push(q);
-      }
+      const raw = d.data() as Partial<QuizItem> | null;
+      // Older documents may rely on the Firestore document ID instead of
+      // storing an embedded "id". Preserve those quizzes during migration.
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+      const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id : d.id;
+      legacyItems.push({ ...raw, id } as QuizItem);
       legacyDocIds.push(d.id);
     });
 
-    if (legacyDocIds.length === 0) {
+    if (legacySnap.empty) {
       return { ok: true, migratedCount: 0, deletedLegacyCount: 0, hasMore: false };
+    }
+    if (legacyItems.length === 0) {
+      // Keep malformed legacy documents in place rather than deleting data
+      // that could not be migrated.
+      return {
+        ok: true,
+        migratedCount: 0,
+        deletedLegacyCount: 0,
+        hasMore: legacySnap.size === safeLimit,
+      };
     }
 
     const saveRes = await saveMcpQuizzesToSubcollection(legacyItems);
@@ -698,7 +710,7 @@ export async function migrateLegacyQuizzesToBuckets(
       ok: true,
       migratedCount: legacyItems.length,
       deletedLegacyCount,
-      hasMore: legacyDocIds.length === safeLimit,
+      hasMore: legacySnap.size === safeLimit,
     };
   } catch (err) {
     console.error('Firestore quiz migration error:', err);
