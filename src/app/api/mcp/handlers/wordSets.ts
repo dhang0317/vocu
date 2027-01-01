@@ -221,7 +221,8 @@ export async function handleWordSetReadAndConvert(
         const addCovered = (sid: string, term: string) => {
           if (!coveredTermsBySetId.has(sid)) coveredTermsBySetId.set(sid, new Set());
           const bag = coveredTermsBySetId.get(sid)!;
-          for (const c of getLemmaCandidates(term)) {
+          const cleanTerm = term.replace(/^[A-J][.)：:]\s+/u, '').trim();
+          for (const c of getLemmaCandidates(cleanTerm)) {
             bag.add(c);
             coveredGlobalTerms.add(c);
           }
