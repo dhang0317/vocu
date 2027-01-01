@@ -221,7 +221,7 @@ export async function handleWordSetReadAndConvert(
         const addCovered = (sid: string, term: string) => {
           if (!coveredTermsBySetId.has(sid)) coveredTermsBySetId.set(sid, new Set());
           const bag = coveredTermsBySetId.get(sid)!;
-          const cleanTerm = term.replace(/^[A-J][.)：:]\s+/u, '').trim();
+          const cleanTerm = term.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:：]\s*|[A-J]\s+)/, '').trim();
           for (const c of getLemmaCandidates(cleanTerm)) {
             bag.add(c);
             coveredGlobalTerms.add(c);
@@ -256,7 +256,7 @@ export async function handleWordSetReadAndConvert(
           const covered = coveredTermsBySetId.get(s.id);
           const zeroQuizWordCount = covered
             ? setWords.filter((w) => {
-                const term = String(w.term || '').replace(/^[A-J][.)：:]\s+/u, '').trim();
+                const term = String(w.term || '').trim();
                 return !getLemmaCandidates(term).some((c) => covered.has(c));
               }).length
             : wordCount;
