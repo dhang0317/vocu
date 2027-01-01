@@ -280,7 +280,7 @@ export async function handleWordQueryTool(
               const raw = opt as unknown;
               let t = '';
               if (typeof raw === 'string') {
-                t = raw.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/i, '').trim();
+                t = raw.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/, '').trim();
               } else if (raw && typeof raw === 'object') {
                 const obj = raw as Record<string, unknown>;
                 t = String(obj.term || obj.word || obj.text || obj.value || '').trim();
@@ -291,7 +291,7 @@ export async function handleWordQueryTool(
               const raw = ans as unknown;
               let t = '';
               if (typeof raw === 'string') {
-                t = raw.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/i, '').trim();
+                t = raw.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/, '').trim();
               } else if (raw && typeof raw === 'object') {
                 const obj = raw as Record<string, unknown>;
                 t = String(obj.term || obj.word || obj.answer || obj.text || obj.value || '').trim();
