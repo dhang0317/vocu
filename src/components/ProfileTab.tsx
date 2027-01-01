@@ -30,6 +30,7 @@ export function ProfileTab() {
     importBackupJson,
     addCustomQuizItem,
     resetToDemoData,
+    workspaceSyncError,
   } = useVocu();
 
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -177,6 +178,12 @@ export function ProfileTab() {
         <p className="text-sm text-zinc-400 mt-1">
           管理你的帳號同步、動態防重複出題參數、JSON 備份以及 MCP Server 串接
         </p>
+        {workspaceSyncError && (
+          <div role="alert" className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+            <div className="font-semibold">雲端同步提醒</div>
+            <p className="mt-1 break-words">{workspaceSyncError}</p>
+          </div>
+        )}
       </header>
 
       {/* 3. Agent 連線（MCP Server 設定區） */}
