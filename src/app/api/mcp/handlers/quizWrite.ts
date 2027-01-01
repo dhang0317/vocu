@@ -1,5 +1,6 @@
 import { toTraditionalTW } from '@/lib/zhConvert';
 import { NextResponse } from 'next/server';
+import { wordBelongsToSet } from '@/lib/wordMembership';
 import {
   VocuWorkspaceDoc,
   loadMcpQuizzesFromSubcollection,
@@ -241,7 +242,7 @@ export async function handleQuizWriteTool(
         for (const set of workspace.wordSets) {
           wordsBySetId.set(
             set.id,
-            buildTermSet(workspace.words.filter((word) => word.setId === set.id))
+            buildTermSet(workspace.words.filter((word) => wordBelongsToSet(word, set.id)))
           );
         }
         const resolveItemSetId = (rawSetId?: string): string | null => {
@@ -282,7 +283,7 @@ export async function handleQuizWriteTool(
           }
           let lemmaTerms = lemmaTermsCache.get(targetSetId);
           if (!lemmaTerms) {
-            lemmaTerms = buildTermSet(workspace.words.filter((w) => w.setId === targetSetId));
+            lemmaTerms = buildTermSet(workspace.words.filter((w) => wordBelongsToSet(w, targetSetId)));
             lemmaTermsCache.set(targetSetId, lemmaTerms);
           }
           const verr = validateQuizAgainstTerms(item as unknown as Record<string, unknown>, lemmaTerms);
@@ -399,7 +400,7 @@ export async function handleQuizWriteTool(
             }
             if ((!Array.isArray(item.options) || item.options.length === 0) && Array.isArray(item.answers) && item.answers.length === 10) {
               const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
-              const setWords = workspace.words.filter((w) => w.setId === targetSetId);
+              const setWords = workspace.words.filter((w) => wordBelongsToSet(w, targetSetId));
               const findSetWord = (t: string) => {
                 const cands = new Set(getLemmaCandidates(t));
                 const matches = setWords.filter((w) =>
@@ -766,7 +767,7 @@ export async function handleQuizWriteTool(
               const targetKey = item.targetTerm ? item.targetTerm.trim().toLowerCase() : '';
               const matchedWord = targetKey
                 ? workspace.words.find(
-                    (w) => w.setId === resolvedSetId && w.term.trim().toLowerCase() === targetKey
+                    (w) => wordBelongsToSet(w, resolvedSetId) && w.term.trim().toLowerCase() === targetKey
                   ) || wordByTerm.get(targetKey)
                 : undefined;
               if (matchedWord) {
@@ -860,7 +861,7 @@ export async function handleQuizWriteTool(
         // Rebind every word-bank option to a unique target-set word, then derive each answer ID from its option letter.
         for (const item of normalizedIncoming) {
           if (item.type !== 'word_bank_cloze') continue;
-          const targetWords = workspace.words.filter((word) => word.setId === item.setId);
+          const targetWords = workspace.words.filter((word) => wordBelongsToSet(word, item.setId));
           const rebound = rebindWordBankCloze(
             item.options as Parameters<typeof rebindWordBankCloze>[0],
             item.answers,
@@ -990,8 +991,11 @@ export async function handleQuizWriteTool(
         const warnings: Array<{ index: number; targetTerm: string; code: string; detail: string }> = [];
         const wordsBySetIdList = new Map<string, typeof workspace.words>();
         for (const w of workspace.words) {
-          if (!wordsBySetIdList.has(w.setId)) wordsBySetIdList.set(w.setId, []);
-          wordsBySetIdList.get(w.setId)!.push(w);
+          for (const membershipId of (Array.isArray(w.setIds) ? w.setIds : [w.setId])) {
+            if (!wordsBySetIdList.has(membershipId)) wordsBySetIdList.set(membershipId, []);
+            const bucket = wordsBySetIdList.get(membershipId)!;
+            if (!bucket.some((item) => item.id === w.id)) bucket.push(w);
+          }
         }
         dedupedIncoming.forEach((q, idx) => {
           if (q.type === 'multiple_choice_cloze' && (!Array.isArray(q.options) || q.options.length === 0)) {
@@ -1336,7 +1340,7 @@ export async function handleQuizWriteTool(
           }
 
           if (nextItem.type === 'word_bank_cloze') {
-            const targetWords = workspace.words.filter((word) => word.setId === nextItem.setId);
+            const targetWords = workspace.words.filter((word) => wordBelongsToSet(word, nextItem.setId));
             const rebound = rebindWordBankCloze(nextItem.options, nextItem.answers, targetWords);
             if (rebound.error) {
               return NextResponse.json(
@@ -1362,7 +1366,7 @@ export async function handleQuizWriteTool(
               (nextItem.setId !== existing.setId ||
                 nextItem.targetTerm !== existing.targetTerm ||
                 ('pos' in nextItem && 'pos' in existing && nextItem.pos !== existing.pos))) {
-            const targetWords = workspace.words.filter((word) => word.setId === nextItem.setId);
+            const targetWords = workspace.words.filter((word) => wordBelongsToSet(word, nextItem.setId));
             const sourceWord = workspace.words.find((word) => word.id === existing.wordId);
             const targetPos = 'pos' in nextItem
               ? String(nextItem.pos || '')
@@ -1696,7 +1700,7 @@ export async function handleQuizWriteTool(
           );
         }
 
-        const targetWords = workspace.words.filter((w) => w.setId === targetSet.id);
+        const targetWords = workspace.words.filter((w) => wordBelongsToSet(w, targetSet.id));
         const targetTerms = buildTermSet(targetWords);
         const subQuizzes = await loadMcpQuizzesFromSubcollection(true);
         const subMap = new Map(subQuizzes.map((q) => [q.id, q]));

@@ -2,6 +2,7 @@ import { doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, getDocs, query,
 import { db } from './firebase';
 import { WordSet, WordItem, PracticeLog, QuizItem, UserSettings } from '@/types/vocu';
 import { buildTermSet, validateQuizAgainstTerms } from './quizValidation';
+import { getWordSetIds, wordBelongsToSet } from './wordMembership';
 
 export interface VocuWorkspaceDoc {
   wordSets: WordSet[];
@@ -539,7 +540,7 @@ export async function saveMcpQuizzesToSubcollection(
               [...(item.options || []), ...(item.answers || [])].some((entry) => extractClozeEntryWordId(entry) === word.id)) {
             return true;
           }
-          if (item.setId !== word.setId) return false;
+          if (!wordBelongsToSet(word, item.setId)) return false;
           if ('targetTerm' in item && normalizeTerm(item.targetTerm) === normalizeTerm(word.term)) return true;
           if (item.type === 'word_bank_cloze') {
             return [...(item.options || []), ...(item.answers || [])].some(
@@ -581,7 +582,7 @@ export async function saveMcpQuizzesToSubcollection(
           }
           let terms = termsBySetId.get(targetSetId);
           if (!terms) {
-            terms = buildTermSet(wordsFromStorage.filter((word) => word.setId === targetSetId));
+            terms = buildTermSet(wordsFromStorage.filter((word) => wordBelongsToSet(word, targetSetId)));
             termsBySetId.set(targetSetId, terms);
           }
           const validationError = validateQuizAgainstTerms(
@@ -1145,7 +1146,11 @@ export async function deleteQuizzesBySetId(
             next: {
               ...current,
               wordSets: remainingSets,
-              words: current.words.filter((word) => word.setId !== setId),
+              words: current.words.flatMap((word) => {
+                if (!wordBelongsToSet(word, setId)) return [word];
+                const memberships = getWordSetIds(word).filter((membershipId) => membershipId !== setId);
+                return memberships.length > 0 ? [{ ...word, setIds: memberships }] : [];
+              }),
               quizBank: current.quizBank.filter((quiz) => quiz.setId !== setId),
               deletingWordSetIds: (current.deletingWordSetIds || []).filter((id) => id !== setId),
               updatedAt: new Date().toISOString(),
@@ -1214,7 +1219,7 @@ export async function deleteWordsWithQuizCleanup(
       }
       const matchedWords = current.words.filter((word) =>
         (requestedIds.has(word.id) || requestedTerms.has(word.term.trim().toLowerCase())) &&
-        (!scopedSetId || word.setId === scopedSetId)
+        (!scopedSetId || wordBelongsToSet(word, scopedSetId))
       );
       const matchedExistingTombstones = (current.deletingWords || []).filter((word) =>
         (requestedIds.has(word.id) || requestedTerms.has(word.term.trim().toLowerCase())) &&

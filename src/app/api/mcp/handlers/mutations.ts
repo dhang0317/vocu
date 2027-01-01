@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getWordSetIds, wordBelongsToSet, normalizeWordPos } from '@/lib/wordMembership';
 import {
   VocuWorkspaceDoc,
   loadMcpQuizzesFromSubcollection,
@@ -87,16 +88,11 @@ export async function handleMutationTool(
           }
           const targetSetId = matchedSet.id;
 
-          const existingKeys = new Set<string>();
-          for (const ew of baseWorkspace.words) {
-            if (ew.setId !== targetSetId) continue;
-            for (const k of getCanonicalPhraseKeys(ew.term)) existingKeys.add(k);
-          }
-
           const skippedDuplicates: Array<{ term: string; matchedKey: string }> = [];
           const created: Array<{
             id: string;
             setId: string;
+            setIds: string[];
             term: string;
             pos: string;
             definition: string;
@@ -104,23 +100,33 @@ export async function handleMutationTool(
             consecutiveCorrect: number;
             lastSeenAt: null;
           }> = [];
+          const updatedExisting = new Map<string, WordItem>();
 
           incomingWords
             .filter((w: { term?: string; definition?: string }) => w?.term && w?.definition)
             .forEach((w: { term: string; pos?: string; definition: string }, idx: number) => {
               const cleanTerm = String(w.term).trim();
-              const keys = getCanonicalPhraseKeys(cleanTerm);
-              const dupKey = keys.find((k) => existingKeys.has(k));
-              if (dupKey) {
-                skippedDuplicates.push({ term: cleanTerm, matchedKey: dupKey });
+              const cleanPos = String(w.pos || 'n.').trim() || 'n.';
+              const keys = new Set(getCanonicalPhraseKeys(cleanTerm));
+              const duplicate = [...baseWorkspace.words, ...created].find((candidate) =>
+                normalizeWordPos(candidate.pos) === normalizeWordPos(cleanPos) &&
+                getCanonicalPhraseKeys(candidate.term).some((key) => keys.has(key))
+              );
+              if (duplicate) {
+                const existing = updatedExisting.get(duplicate.id) || duplicate;
+                const memberships = getWordSetIds(existing);
+                if (!memberships.includes(targetSetId)) {
+                  updatedExisting.set(existing.id, { ...existing, setIds: [...memberships, targetSetId] });
+                }
+                skippedDuplicates.push({ term: cleanTerm, matchedKey: getCanonicalPhraseKeys(duplicate.term)[0] || cleanTerm.toLowerCase() });
                 return;
               }
-              for (const k of keys) existingKeys.add(k);
               created.push({
                 id: `w-mcp-${nowTs}-${randSuffix}-${idx}`,
                 setId: targetSetId,
+                setIds: [targetSetId],
                 term: cleanTerm,
-                pos: String(w.pos || 'n.').trim(),
+                pos: cleanPos,
                 definition: String(w.definition).trim(),
                 wrongCount: 0,
                 consecutiveCorrect: 0,
@@ -128,7 +134,8 @@ export async function handleMutationTool(
               });
             });
 
-          const updatedWords = [...created, ...baseWorkspace.words];
+          const mergedBaseWords = baseWorkspace.words.map((word) => updatedExisting.get(word.id) || word);
+          const updatedWords = [...created, ...mergedBaseWords];
           let nextWordSets = baseWorkspace.wordSets;
           if (promoteToTop) {
             const promotedSets = baseWorkspace.wordSets.map((s) =>
@@ -139,7 +146,7 @@ export async function handleMutationTool(
               ...promotedSets.filter((s) => s.id !== targetSetId),
             ];
           }
-          const totalWordsInSet = updatedWords.filter((w) => w.setId === targetSetId).length;
+          const totalWordsInSet = updatedWords.filter((w) => wordBelongsToSet(w, targetSetId)).length;
           return {
             next: {
               ...baseWorkspace,
@@ -239,7 +246,7 @@ export async function handleMutationTool(
           }
 
           const existingTerms = new Set<string>();
-          for (const word of baseWorkspace.words.filter((w) => w.setId === targetSet.id)) {
+          for (const word of baseWorkspace.words.filter((w) => wordBelongsToSet(w, targetSet.id))) {
             for (const key of getCanonicalPhraseKeys(word.term)) existingTerms.add(key);
           }
 
@@ -262,7 +269,7 @@ export async function handleMutationTool(
             }
             if (srcSet.id === targetSet.id) continue;
 
-            const srcWords = baseWorkspace.words.filter((w) => w.setId === srcSet.id);
+            const srcWords = baseWorkspace.words.filter((w) => wordBelongsToSet(w, srcSet.id));
             let addedCount = 0;
             const skippedDuplicates: string[] = [];
 
@@ -321,7 +328,7 @@ export async function handleMutationTool(
               targetTitle: targetSet.title,
               totalAdded: created.length,
               totalWordsInTargetSet,
-              targetWords: updatedWords.filter((word) => word.setId === targetSet.id),
+              targetWords: updatedWords.filter((word) => wordBelongsToSet(word, targetSet.id)),
               breakdown,
               notFoundSources,
             },
@@ -748,10 +755,10 @@ export async function handleMutationTool(
             } else {
               const index = nextWords.findIndex((word) => {
                 if (wordId) {
-                  return word.id === wordId && (!scopedSetId || word.setId === scopedSetId);
+                  return word.id === wordId && (!scopedSetId || wordBelongsToSet(word, scopedSetId));
                 }
                 if (!term || word.term.trim().toLowerCase() !== term.toLowerCase()) return false;
-                return !scopedSetId || word.setId === scopedSetId;
+                return !scopedSetId || wordBelongsToSet(word, scopedSetId);
               });
               if (index !== -1) matchedIndices.push(index);
             }
@@ -767,7 +774,7 @@ export async function handleMutationTool(
                 term: typeof entry.newTerm === 'string' && entry.newTerm.trim() ? entry.newTerm.trim() : existing.term,
                 pos: typeof entry.pos === 'string' && entry.pos.trim() ? entry.pos.trim() : existing.pos,
                 definition: typeof entry.definition === 'string' && entry.definition.trim() ? entry.definition.trim() : existing.definition,
-                setId: newSetId || existing.setId,
+                setIds: newSetId ? Array.from(new Set([...getWordSetIds(existing), newSetId])) : getWordSetIds(existing),
                 ...(entry.resetStats === true ? { wrongCount: 0, consecutiveCorrect: 0, lastSeenAt: null } : {}),
               };
               nextWords[index] = updated;
@@ -814,7 +821,7 @@ export async function handleMutationTool(
         }
         const targetTerms = new Set<string>();
         for (const w of workspace.words) {
-          if (w.setId !== targetSet.id) continue;
+          if (!wordBelongsToSet(w, targetSet.id)) continue;
           for (const k of getCanonicalPhraseKeys(w.term)) targetTerms.add(k);
         }
         const seenMissing = new Set<string>();
@@ -826,7 +833,7 @@ export async function handleMutationTool(
             notFoundSources.push(srcKey);
             continue;
           }
-          for (const w of workspace.words.filter((x) => x.setId === srcSet.id)) {
+          for (const w of workspace.words.filter((x) => wordBelongsToSet(x, srcSet.id))) {
             const keys = getCanonicalPhraseKeys(w.term);
             const alreadyInTarget = keys.some((k) => targetTerms.has(k));
             const alreadyMissing = keys.some((k) => seenMissing.has(k));
@@ -929,7 +936,11 @@ export async function handleMutationTool(
               void _removedParentId;
               return orphanedChild;
             });
-          const remainingWords = current.words.filter((word) => word.setId !== targetSet.id);
+          const remainingWords = current.words.flatMap((word) => {
+            if (!wordBelongsToSet(word, targetSet.id)) return [word];
+            const memberships = getWordSetIds(word).filter((setId) => setId !== targetSet.id);
+            return memberships.length > 0 ? [{ ...word, setIds: memberships }] : [];
+          });
           const belowDividerSetIds = new Set(remainingSets.filter((set) => set.belowDivider === true).map((set) => set.id));
           const orderedRemainingSets = [
             ...remainingSets.filter((set) => !set.belowDivider),
@@ -944,13 +955,15 @@ export async function handleMutationTool(
             if (!existing || (belowDividerSetIds.has(existing.setId) && !belowDividerSetIds.has(word.setId))) {
               wordByTerm.set(key, word);
             }
-            let setTerms = wordByTermBySet.get(word.setId);
-            if (!setTerms) {
-              setTerms = new Map<string, WordItem>();
-              wordByTermBySet.set(word.setId, setTerms);
-            }
-            for (const candidate of getLemmaCandidates(key)) {
-              if (!setTerms.has(candidate)) setTerms.set(candidate, word);
+            for (const membershipId of getWordSetIds(word)) {
+              let setTerms = wordByTermBySet.get(membershipId);
+              if (!setTerms) {
+                setTerms = new Map<string, WordItem>();
+                wordByTermBySet.set(membershipId, setTerms);
+              }
+              for (const candidate of getLemmaCandidates(key)) {
+                if (!setTerms.has(candidate)) setTerms.set(candidate, word);
+              }
             }
           }
 
@@ -1070,13 +1083,15 @@ export async function handleMutationTool(
           if (!existing || (belowDividerSetIds.has(existing.setId) && !belowDividerSetIds.has(word.setId))) {
             wordByTerm.set(key, word);
           }
-          let setTerms = wordByTermBySet.get(word.setId);
-          if (!setTerms) {
-            setTerms = new Map<string, WordItem>();
-            wordByTermBySet.set(word.setId, setTerms);
-          }
-          for (const candidate of getLemmaCandidates(key)) {
-            if (!setTerms.has(candidate)) setTerms.set(candidate, word);
+          for (const membershipId of getWordSetIds(word)) {
+            let setTerms = wordByTermBySet.get(membershipId);
+            if (!setTerms) {
+              setTerms = new Map<string, WordItem>();
+              wordByTermBySet.set(membershipId, setTerms);
+            }
+            for (const candidate of getLemmaCandidates(key)) {
+              if (!setTerms.has(candidate)) setTerms.set(candidate, word);
+            }
           }
         }
         const findSubQuizMatch = (quiz: QuizItem): WordItem | undefined => {

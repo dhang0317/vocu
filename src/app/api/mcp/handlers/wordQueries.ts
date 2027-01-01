@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getWordSetIds, wordBelongsToSet } from '@/lib/wordMembership';
 import {
   VocuWorkspaceDoc,
   loadMcpQuizzesBySetId,
@@ -51,7 +52,7 @@ export async function handleWordQueryTool(
           }
           const offset = typeof args.offset === 'number' && args.offset > 0 ? Math.floor(args.offset) : 0;
           const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 100;
-          const setWords = workspace.words.filter((w) => targetSetIds.has(w.setId));
+          const setWords = workspace.words.filter((w) => getWordSetIds(w).some((setId) => targetSetIds.has(setId)));
           const paged = setWords.slice(offset, offset + limit).map((w) => ({
             id: w.id,
             setId: w.setId,
@@ -121,10 +122,12 @@ export async function handleWordQueryTool(
           const sameSetTermCount = new Map<string, number>();
           const validWordIdsBySet = new Map<string, Set<string>>();
           for (const w of workspace.words) {
-            const k = `${w.setId}::${String(w.term || '').trim().toLowerCase()}`;
-            sameSetTermCount.set(k, (sameSetTermCount.get(k) || 0) + 1);
-            if (!validWordIdsBySet.has(w.setId)) validWordIdsBySet.set(w.setId, new Set());
-            validWordIdsBySet.get(w.setId)!.add(w.id);
+            for (const membershipId of getWordSetIds(w)) {
+              const k = `${membershipId}::${String(w.term || '').trim().toLowerCase()}`;
+              sameSetTermCount.set(k, (sameSetTermCount.get(k) || 0) + 1);
+              if (!validWordIdsBySet.has(membershipId)) validWordIdsBySet.set(membershipId, new Set());
+              validWordIdsBySet.get(membershipId)!.add(w.id);
+            }
           }
 
           const matches = matchedWords.map((w) => {
@@ -236,7 +239,7 @@ export async function handleWordQueryTool(
 
         const canonTermMap = new Map<string, string>();
         const relevantWords = scopedSetId
-          ? workspace.words.filter((w) => w.setId === scopedSetId)
+          ? workspace.words.filter((w) => wordBelongsToSet(w, scopedSetId))
           : workspace.words;
         for (const w of relevantWords) {
           const base = String(w.term || '').trim().toLowerCase();

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getWordSetIds, wordBelongsToSet } from '@/lib/wordMembership';
 import {
   updateWorkspaceTransaction,
   loadMcpQuizzesFromSubcollection,
@@ -53,7 +54,7 @@ export async function handleWordSetReadAndConvert(
 
         if (dryRun) {
           for (const w of workspace.words) {
-            if (targetSetIds && !targetSetIds.has(w.setId)) continue;
+            if (targetSetIds && !getWordSetIds(w).some((setId) => targetSetIds.has(setId))) continue;
             scannedCount++;
             const nextDef = toTraditionalTW(w.definition || '');
             if (nextDef !== (w.definition || '')) {
@@ -74,7 +75,7 @@ export async function handleWordSetReadAndConvert(
             sampleChanges.length = 0;
             const base = current || workspace;
             const nextWords = base.words.map((w) => {
-              if (targetSetIds && !targetSetIds.has(w.setId)) return w;
+              if (targetSetIds && !getWordSetIds(w).some((setId) => targetSetIds.has(setId))) return w;
               scannedCount++;
               const nextDef = toTraditionalTW(w.definition || '');
               if (nextDef !== (w.definition || '')) {
@@ -251,7 +252,7 @@ export async function handleWordSetReadAndConvert(
             unanswered_wb: 0,
             unanswered_other: 0,
           };
-          const setWords = workspace.words.filter((w) => w.setId === s.id);
+          const setWords = workspace.words.filter((w) => wordBelongsToSet(w, s.id));
           const wordCount = setWords.length;
           const covered = coveredTermsBySetId.get(s.id);
           const zeroQuizWordCount = covered
@@ -309,7 +310,7 @@ export async function handleWordSetReadAndConvert(
           };
         });
         const matchedSetIds = new Set(sets.map((s) => s.id));
-        const allWords = workspace.words.filter((w) => matchedSetIds.has(w.setId));
+        const allWords = workspace.words.filter((w) => getWordSetIds(w).some((setId) => matchedSetIds.has(setId)));
 
         const rawOffset = typeof args.offset === 'number' ? Math.floor(args.offset) : 0;
         const offset = Math.max(0, rawOffset);
