@@ -1238,23 +1238,26 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   );
 
   const deduplicateWords = useCallback(
-    (setId?: string): number => {
+    (_setId?: string): number => {
       const seen = new Map<string, WordItem>();
       const removeIds = new Set<string>();
       const mergedMemberships = new Map<string, string[]>();
       for (const word of words) {
-        if (setId && !wordBelongsToSet(word, setId)) continue;
-        const key = `${getCanonicalPhraseKeys(word.term).sort().join('|')}::${normalizeWordPos(word.pos)}`;
-        if (!key.startsWith('::') && seen.has(key)) {
-          const canonical = seen.get(key)!;
+        const keys = getCanonicalPhraseKeys(word.term);
+        if (keys.length === 0) continue;
+        const posKey = normalizeWordPos(word.pos);
+        const canonical = keys
+          .map((key) => seen.get(`${posKey}::${key}`))
+          .find((candidate) => candidate && candidate.id !== word.id);
+        if (canonical) {
           mergedMemberships.set(canonical.id, Array.from(new Set([
             ...(mergedMemberships.get(canonical.id) || getWordSetIds(canonical)),
             ...getWordSetIds(word),
           ])));
           removeIds.add(word.id);
-        } else if (!key.startsWith('::')) {
-          seen.set(key, word);
+          continue;
         }
+        for (const key of keys) seen.set(`${posKey}::${key}`, word);
       }
       setWords((prev) => prev.filter((word) => !removeIds.has(word.id)).map((word) => {
         const memberships = mergedMemberships.get(word.id);
