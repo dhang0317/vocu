@@ -458,6 +458,9 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       lastVisibilitySyncRef.current = now;
       loadWorkspaceFromFirestore().then((remote) => {
         if (!active || !remote) return;
+        // The refresh becomes the new local diff baseline. This lets subsequent
+        // local edits/deletions apply to records first discovered from another client.
+        persistedWorkspaceRef.current = remote;
         isRemoteUpdateRef.current = true;
         if (Array.isArray(remote.wordSets)) setWordSets(remote.wordSets);
         if (Array.isArray(remote.words)) setWords(remote.words);
