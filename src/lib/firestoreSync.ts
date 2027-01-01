@@ -191,25 +191,11 @@ export function subscribeWorkspaceFromFirestore(
 export async function saveWorkspaceToFirestore(
   data: VocuWorkspaceDoc
 ): Promise<{ ok: boolean; error?: string }> {
-  try {
-    const ref = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
-    const wordsList = Array.isArray(data.words) ? data.words : [];
-    const mainDoc = JSON.parse(JSON.stringify({ ...data, words: [] }));
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Firestore write timeout (15s)')), 15000)
-    );
-    await Promise.race([
-      Promise.all([
-        saveWordsToBuckets(wordsList),
-        setDoc(ref, mainDoc, { merge: true }),
-      ]),
-      timeoutPromise,
-    ]);
-    return { ok: true };
-  } catch (err) {
-    console.error('Firestore save error:', err);
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
-  }
+  const result = await updateWorkspaceTransaction(() => ({
+    next: data,
+    result: undefined,
+  }));
+  return result.ok ? { ok: true } : { ok: false, error: result.error };
 }
 
 export async function updateWorkspaceTransaction<T>(
@@ -217,35 +203,103 @@ export async function updateWorkspaceTransaction<T>(
 ): Promise<{ ok: boolean; result?: T; error?: string; docSizeBytes?: number }> {
   let lastDocSizeBytes: number | undefined;
   try {
-    const ref = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
-    const bucketWords = await loadWordsFromBuckets();
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Firestore transaction timeout (15s)')), 15000)
+    const workspaceRef = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
+    const bucketColRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      WORD_BUCKETS_SUBCOLLECTION
     );
-    let nextWordsToSave: WordItem[] | null = null;
-    const txResult = await Promise.race([
-      runTransaction(db, async (tx) => {
-        const snap = await tx.get(ref);
-        let current = snap.exists() ? (snap.data() as VocuWorkspaceDoc) : null;
-        if (current && bucketWords !== null) {
-          current = { ...current, words: bucketWords };
+    let committedKnownBuckets: Map<string, string> | null = null;
+
+    // Read the workspace and every word bucket inside the same transaction.
+    // Firestore retries the callback if any of these documents change, preventing
+    // stale bucket snapshots from overwriting a concurrent word update.
+    const txResult = await runTransaction(db, async (tx) => {
+      const [workspaceSnap, bucketSnap] = await Promise.all([
+        tx.get(workspaceRef),
+        tx.get(query(bucketColRef)),
+      ]);
+
+      const existingBuckets = new Map<string, WordBucketDoc>();
+      const currentWords: WordItem[] = [];
+      bucketSnap.forEach((bucketDoc) => {
+        const bucket = bucketDoc.data() as WordBucketDoc;
+        existingBuckets.set(bucketDoc.id, bucket);
+      });
+      const sortedBuckets = Array.from(existingBuckets.values()).sort(
+        (a, b) => (a.bucketIndex ?? 0) - (b.bucketIndex ?? 0)
+      );
+      for (const bucket of sortedBuckets) {
+        if (Array.isArray(bucket.items)) currentWords.push(...bucket.items);
+      }
+
+      const current = workspaceSnap.exists()
+        ? ({ ...(workspaceSnap.data() as VocuWorkspaceDoc), words: currentWords } as VocuWorkspaceDoc)
+        : null;
+      const outcome = updater(current);
+      if ('error' in outcome) throw new Error(outcome.error);
+
+      const nextWords = Array.isArray(outcome.next.words) ? outcome.next.words : [];
+      if (nextWords.length === 0 && existingBuckets.size > 0) {
+        throw new Error(
+          'Refusing to replace existing cloud words with an empty list. Reload the workspace before saving.'
+        );
+      }
+
+      const cleanJson = JSON.stringify({ ...outcome.next, words: [] });
+      lastDocSizeBytes = Buffer.byteLength(cleanJson, 'utf8');
+      const cleanData = JSON.parse(cleanJson);
+      const nowIso = new Date().toISOString();
+      const nextIds = new Set<string>();
+      const nextKnown = new Map<string, string>();
+      let writeCount = 1; // workspace document
+
+      for (let i = 0; i < nextWords.length; i += WORD_BUCKET_SIZE) {
+        const bucketIndex = Math.floor(i / WORD_BUCKET_SIZE);
+        const bucketId = `bucket_${bucketIndex}`;
+        const items = nextWords.slice(i, i + WORD_BUCKET_SIZE);
+        const itemsJson = JSON.stringify(items);
+        nextIds.add(bucketId);
+        nextKnown.set(bucketId, itemsJson);
+        const oldBucket = existingBuckets.get(bucketId);
+        if (!oldBucket || JSON.stringify(oldBucket.items ?? []) !== itemsJson) {
+          writeCount += 1;
         }
-        const outcome = updater(current);
-        if ('error' in outcome) {
-          throw new Error(outcome.error);
-        }
-        nextWordsToSave = Array.isArray(outcome.next.words) ? outcome.next.words : [];
-        const cleanJson = JSON.stringify({ ...outcome.next, words: [] });
-        lastDocSizeBytes = Buffer.byteLength(cleanJson, 'utf8');
-        const cleanData = JSON.parse(cleanJson);
-        tx.set(ref, cleanData, { merge: true });
-        return outcome.result;
-      }),
-      timeoutPromise,
-    ]);
-    if (nextWordsToSave !== null) {
-      await saveWordsToBuckets(nextWordsToSave);
-    }
+      }
+      for (const oldId of existingBuckets.keys()) {
+        if (!nextIds.has(oldId)) writeCount += 1;
+      }
+
+      // A single Firestore transaction is atomic but limited to 500 writes.
+      // Fail explicitly rather than falling back to unsafe non-atomic chunks.
+      if (writeCount > 450) {
+        throw new Error(
+          `Workspace update requires ${writeCount} Firestore writes; maximum safe transaction size is 450.`
+        );
+      }
+
+      for (let i = 0; i < nextWords.length; i += WORD_BUCKET_SIZE) {
+        const bucketIndex = Math.floor(i / WORD_BUCKET_SIZE);
+        const bucketId = `bucket_${bucketIndex}`;
+        const items = nextWords.slice(i, i + WORD_BUCKET_SIZE);
+        const itemsJson = JSON.stringify(items);
+        const oldBucket = existingBuckets.get(bucketId);
+        if (oldBucket && JSON.stringify(oldBucket.items ?? []) === itemsJson) continue;
+        tx.set(doc(bucketColRef, bucketId), {
+          bucketIndex,
+          items,
+          updatedAt: nowIso,
+        } satisfies WordBucketDoc);
+      }
+      for (const oldId of existingBuckets.keys()) {
+        if (!nextIds.has(oldId)) tx.delete(doc(bucketColRef, oldId));
+      }
+      tx.set(workspaceRef, cleanData, { merge: true });
+      committedKnownBuckets = nextKnown;
+      return outcome.result;
+    });
+
     return { ok: true, result: txResult, docSizeBytes: lastDocSizeBytes };
   } catch (err) {
     console.error('Firestore transaction error:', err);
