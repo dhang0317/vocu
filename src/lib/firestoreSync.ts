@@ -171,7 +171,6 @@ export async function updateWorkspaceTransaction<T>(
       const cleanData = JSON.parse(cleanJson);
       const nowIso = new Date().toISOString();
       const nextIds = new Set<string>();
-      const nextKnown = new Map<string, string>();
       let writeCount = 1; // workspace document
 
       for (let i = 0; i < nextWords.length; i += WORD_BUCKET_SIZE) {
@@ -180,7 +179,6 @@ export async function updateWorkspaceTransaction<T>(
         const items = nextWords.slice(i, i + WORD_BUCKET_SIZE);
         const itemsJson = JSON.stringify(items);
         nextIds.add(bucketId);
-        nextKnown.set(bucketId, itemsJson);
         const oldBucket = existingBuckets.get(bucketId);
         if (!oldBucket || JSON.stringify(oldBucket.items ?? []) !== itemsJson) {
           writeCount += 1;
