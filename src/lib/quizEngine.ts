@@ -141,7 +141,7 @@ export function buildLetterHintQuizSession(params: {
     excludedDuplicateHashes: number;
   };
 } {
-  const { setId, words, quizBank, settings, questionCount = 9999, complexity = 'all' } = params;
+  const { quizBank, settings, questionCount = 9999, complexity = 'all' } = params;
   const retiredHashes = new Set(
     Object.entries(settings.questionRatings || {})
       .filter(([, score]) => score >= 4)
@@ -201,7 +201,7 @@ export function buildWordBankQuizSession(params: {
     isFreshPassage: boolean;
   };
 } {
-  const { setId, logs, quizBank, settings } = params;
+  const { logs, quizBank, settings } = params;
   const retiredHashes = Object.entries(settings.questionRatings || {})
     .filter(([, score]) => score >= 4)
     .map(([hash]) => hash);
@@ -289,7 +289,7 @@ export function buildMultipleChoiceQuizSession(params: {
     excludedDuplicateHashes: number;
   };
 } {
-  const { setId, words, quizBank, settings, questionCount = 9999, complexity = 'all' } = params;
+  const { words, quizBank, settings, questionCount = 9999, complexity = 'all' } = params;
   const retiredHashes = new Set(
     Object.entries(settings.questionRatings || {})
       .filter(([, score]) => score >= 4)
