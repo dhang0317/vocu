@@ -1210,12 +1210,28 @@ export async function handleQuizWriteTool(
           }
           if (typeof filterObj.targetTerm === 'string' && filterObj.targetTerm.trim()) {
             const cands = new Set(getLemmaCandidates(filterObj.targetTerm));
-            matched = matched.filter(
-              (q) => {
-                const term = q.type === 'word_bank_cloze' ? String(q.title || '') : String(q.targetTerm || '');
-                return getLemmaCandidates(term).some((c) => cands.has(c));
+            matched = matched.filter((q) => {
+              if (q.type === 'word_bank_cloze') {
+                return (q.answers || []).some((answer) => {
+                  const raw = typeof answer === 'string'
+                    ? answer
+                    : answer && typeof answer === 'object'
+                      ? String(
+                          (answer as Record<string, unknown>).term ||
+                          (answer as Record<string, unknown>).word ||
+                          (answer as Record<string, unknown>).answer ||
+                          (answer as Record<string, unknown>).text ||
+                          (answer as Record<string, unknown>).value ||
+                          ''
+                        )
+                      : '';
+                  const term = raw.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:：]\s*|[A-J]\s+)/, '').trim();
+                  return term !== '' && getLemmaCandidates(term).some((candidate) => cands.has(candidate));
+                });
               }
-            );
+              const term = String(q.targetTerm || '');
+              return term !== '' && getLemmaCandidates(term).some((candidate) => cands.has(candidate));
+            });
           }
           if (typeof filterObj.isAnswered === 'boolean') {
             matched = matched.filter(
@@ -1296,7 +1312,11 @@ export async function handleQuizWriteTool(
             );
           }
         }
-        const deletedCount = subDeletedCount + mainDeletedCount;
+        const deletedCount = new Set(
+          [...allSubQuizzes, ...workspace.quizBank]
+            .filter((quiz) => deleteIdSet.has(quiz.id))
+            .map((quiz) => quiz.id)
+        ).size;
 
         return NextResponse.json(
           {
