@@ -57,7 +57,7 @@ function findWordIdForClozeOption(
 }
 
 function rebindWordBankCloze(
-  options: WordBankOption[],
+  options: Array<WordBankOption | string>,
   answers: WordBankBlankAnswer[],
   targetWords: WordItem[]
 ): WordBankRebindResult {
