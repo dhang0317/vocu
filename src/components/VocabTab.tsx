@@ -526,7 +526,12 @@ export function VocabTab() {
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
                       <button
-                        onClick={() => deleteWord(word.id)}
+                        onClick={async () => {
+                          const deleted = await deleteWord(word.id);
+                          if (!deleted) {
+                            window.alert('刪除失敗：關聯題庫未能完成同步，單字已保留。請稍後再試。');
+                          }
+                        }}
                         className="p-2 rounded-xl bg-[#000000] hover:bg-white/10 text-zinc-400 hover:text-[#EF4444] border border-white/5 transition cursor-pointer"
                         title="刪除單字"
                       >
