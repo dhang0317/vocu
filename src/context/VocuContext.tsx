@@ -64,7 +64,7 @@ interface VocuContextType {
     id: string,
     data: { title?: string; color?: string; icon?: SetIconKey; belowDivider?: boolean; pinned?: boolean; parentId?: string }
   ) => void;
-  deleteWordSet: (id: string) => void;
+  deleteWordSet: (id: string) => Promise<boolean>;
   splitWordSet: (setId: string, chunkSize?: number) => number;
   reorderWordSet: (draggedId: string, targetId: string | null, targetBelowDivider: boolean) => void;
 
@@ -808,7 +808,15 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const deleteWordSet = useCallback((id: string) => {
+  const deleteWordSet = useCallback(async (id: string): Promise<boolean> => {
+    // Delete persisted quizzes first. If Firestore rejects the operation, keep
+    // the local word set intact so the UI cannot report a false success.
+    const quizDeleteRes = await deleteQuizzesBySetId(id);
+    if (!quizDeleteRes.ok) {
+      console.error('刪除單字集題庫失敗：', quizDeleteRes.error);
+      return false;
+    }
+
     setWordSets((prev) => {
       const remaining = prev
         .filter((s) => s.id !== id)
@@ -819,7 +827,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     setWords((prev) => prev.filter((w) => w.setId !== id));
     setPracticeLogs((prev) => prev.filter((l) => l.setId !== id));
     setQuizBank((prev) => prev.filter((q) => q.setId !== id));
-    deleteQuizzesBySetId(id);
+    return true;
   }, []);
 
   const splitWordSet = useCallback(
