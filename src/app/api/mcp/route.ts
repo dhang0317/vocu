@@ -239,7 +239,6 @@ export async function POST(req: NextRequest) {
 
       const usesOwnTransaction =
         toolName === 'add_words' ||
-        toolName === 'merge_word_sets' ||
         toolName === 'migrate_quizzes_to_buckets';
       const bypassCache = isWriteAction || toolName === 'get_word_sets';
       let loadedWorkspace = !usesOwnTransaction && !bypassCache ? getCachedWorkspace() : null;
