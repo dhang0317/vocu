@@ -326,7 +326,10 @@ export async function handleMutationTool(
             const subQuizzes = await loadMcpQuizzesFromSubcollection(true);
             const existingTargetHashes = new Set<string>();
             const sourceQuizzes: QuizItem[] = [];
-            for (const q of [...workspace.quizBank, ...subQuizzes]) {
+            const allQuizzes = Array.from(
+              new Map([...workspace.quizBank, ...subQuizzes].map((quiz) => [quiz.id, quiz])).values()
+            );
+            for (const q of allQuizzes) {
               if (q.setId === targetId && q.questionHash) {
                 existingTargetHashes.add(q.questionHash);
               } else if (mergedSourceIds.has(q.setId)) {
@@ -392,7 +395,10 @@ export async function handleMutationTool(
                 {
                   type: 'text',
                   text: JSON.stringify({
-                    ...(({ targetWords: _targetWords, ...publicResult }) => publicResult)(txRes.result),
+                    ...(({ targetWords: _targetWords, ...publicResult }) => {
+                      void _targetWords;
+                      return publicResult;
+                    })(txRes.result),
                     ...(includeQuizzes ? { copiedQuizzesCount, skippedDuplicateQuizzesCount } : {}),
                   }),
                 },
