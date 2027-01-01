@@ -22,9 +22,6 @@ interface WordBucketDoc {
   updatedAt: string;
 }
 
-// 已知雲端 bucket 內容（id -> items JSON），用來只寫入有變動的 bucket、免去每次儲存都重新讀取整個集合
-let knownBuckets: Map<string, string> | null = null;
-
 export async function loadWordsFromBuckets(): Promise<WordItem[] | null> {
   try {
     const colRef = collection(
@@ -37,101 +34,16 @@ export async function loadWordsFromBuckets(): Promise<WordItem[] | null> {
     if (snap.empty) return null;
     const buckets: WordBucketDoc[] = [];
     snap.forEach((d) => buckets.push(d.data() as WordBucketDoc));
-    const known = new Map<string, string>();
-    snap.forEach((d) => known.set(d.id, JSON.stringify((d.data() as WordBucketDoc).items ?? [])));
-    knownBuckets = known;
     buckets.sort((a, b) => (a.bucketIndex ?? 0) - (b.bucketIndex ?? 0));
     const words: WordItem[] = [];
-    for (const b of buckets) {
-      if (Array.isArray(b.items)) words.push(...b.items);
+    for (const bucket of buckets) {
+      if (Array.isArray(bucket.items)) words.push(...bucket.items);
     }
     return words;
   } catch (err) {
     console.error('Firestore word_buckets load error:', err);
     return null;
   }
-}
-
-async function saveWordsToBuckets(words: WordItem[]): Promise<void> {
-  const colRef = collection(
-    db,
-    WORKSPACE_COLLECTION,
-    DEFAULT_DOC_ID,
-    WORD_BUCKETS_SUBCOLLECTION
-  );
-  const existingIds = new Set<string>();
-  const compareMap = new Map<string, string>();
-  if (knownBuckets) {
-    for (const [id, json] of knownBuckets.entries()) {
-      existingIds.add(id);
-      compareMap.set(id, json);
-    }
-  } else {
-    const existingSnap = await getDocs(colRef);
-    existingSnap.forEach((d) => {
-      existingIds.add(d.id);
-      const data = d.data() as WordBucketDoc;
-      if (Array.isArray(data?.items)) {
-        compareMap.set(d.id, JSON.stringify(data.items));
-      }
-    });
-  }
-
-  // Safety guard: never wipe all cloud word buckets when local state is empty
-  if (words.length === 0 && existingIds.size > 0) {
-    console.warn('Refusing to overwrite non-empty word_buckets with empty words array');
-    return;
-  }
-
-  const nowIso = new Date().toISOString();
-  const ops: Array<{ type: 'set'; id: string; data: WordBucketDoc } | { type: 'delete'; id: string }> = [];
-  const newIds = new Set<string>();
-  const nextKnown = new Map<string, string>();
-
-  for (let i = 0; i < words.length; i += WORD_BUCKET_SIZE) {
-    const bucketIndex = Math.floor(i / WORD_BUCKET_SIZE);
-    const bucketId = `bucket_${bucketIndex}`;
-    newIds.add(bucketId);
-    const slice = words.slice(i, i + WORD_BUCKET_SIZE);
-    const json = JSON.stringify(slice);
-    nextKnown.set(bucketId, json);
-    if (compareMap.get(bucketId) === json) continue; // 沒變動，不重寫
-    ops.push({
-      type: 'set',
-      id: bucketId,
-      data: {
-        bucketIndex,
-        items: JSON.parse(json),
-        updatedAt: nowIso,
-      },
-    });
-  }
-
-  for (const oldId of existingIds) {
-    if (!newIds.has(oldId)) {
-      ops.push({ type: 'delete', id: oldId });
-    }
-  }
-
-  const BATCH_LIMIT = 450;
-  for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
-    const batch = writeBatch(db);
-    for (const op of ops.slice(i, i + BATCH_LIMIT)) {
-      const ref = doc(colRef, op.id);
-      if (op.type === 'set') {
-        batch.set(ref, op.data);
-      } else {
-        batch.delete(ref);
-      }
-    }
-    try {
-      await batch.commit();
-    } catch (err) {
-      knownBuckets = null; // 狀態不確定，下次儲存重新讀取
-      throw err;
-    }
-  }
-  knownBuckets = nextKnown;
 }
 
 /** 僅讀取主文件（不含 word_buckets 內 2 萬多個單字），首頁可先秒開顯示單字集清單。 */
@@ -210,7 +122,6 @@ export async function updateWorkspaceTransaction<T>(
       DEFAULT_DOC_ID,
       WORD_BUCKETS_SUBCOLLECTION
     );
-    let committedKnownBuckets: Map<string, string> | null = null;
 
     // Read the workspace and every word bucket inside the same transaction.
     // Firestore retries the callback if any of these documents change, preventing
@@ -234,14 +145,22 @@ export async function updateWorkspaceTransaction<T>(
         if (Array.isArray(bucket.items)) currentWords.push(...bucket.items);
       }
 
-      const current = workspaceSnap.exists()
-        ? ({ ...(workspaceSnap.data() as VocuWorkspaceDoc), words: currentWords } as VocuWorkspaceDoc)
+      const workspaceData = workspaceSnap.exists()
+        ? (workspaceSnap.data() as VocuWorkspaceDoc)
+        : null;
+      // Older workspaces may still keep words in the main document before
+      // bucket migration. Preserve those words when no bucket documents exist.
+      const wordsFromStorage = bucketSnap.empty
+        ? (Array.isArray(workspaceData?.words) ? workspaceData.words : [])
+        : currentWords;
+      const current = workspaceData
+        ? ({ ...workspaceData, words: wordsFromStorage } as VocuWorkspaceDoc)
         : null;
       const outcome = updater(current);
       if ('error' in outcome) throw new Error(outcome.error);
 
       const nextWords = Array.isArray(outcome.next.words) ? outcome.next.words : [];
-      if (nextWords.length === 0 && existingBuckets.size > 0) {
+      if (nextWords.length === 0 && (existingBuckets.size > 0 || wordsFromStorage.length > 0)) {
         throw new Error(
           'Refusing to replace existing cloud words with an empty list. Reload the workspace before saving.'
         );
@@ -296,7 +215,6 @@ export async function updateWorkspaceTransaction<T>(
         if (!nextIds.has(oldId)) tx.delete(doc(bucketColRef, oldId));
       }
       tx.set(workspaceRef, cleanData, { merge: true });
-      committedKnownBuckets = nextKnown;
       return outcome.result;
     });
 
