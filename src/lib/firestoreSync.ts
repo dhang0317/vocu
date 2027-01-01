@@ -518,7 +518,6 @@ export async function deleteMcpQuizzesFromSubcollection(
     );
     const bucketSnap = await getDocs(bucketColRef);
 
-    const foundInBuckets = new Set<string>();
     const affectedSets = new Set<string>();
     const existingBucketsBySet = new Map<string, string[]>();
     const itemsBySet = new Map<string, QuizItem[]>();
@@ -534,7 +533,6 @@ export async function deleteMcpQuizzesFromSubcollection(
       if (Array.isArray(data.items)) {
         for (const q of data.items) {
           if (q && q.id && idSet.has(q.id)) {
-            foundInBuckets.add(q.id);
             affectedSets.add(setId);
           } else if (q && q.id) {
             list.push(q);
