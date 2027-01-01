@@ -907,11 +907,11 @@ export async function handleMutationTool(
         const deletedIdSet = new Set(wordsToDelete.map((w) => w.id));
         const deletedTermKeys = new Set(
           wordsToDelete
-            .map((w) => `${w.setId}\\u0000${w.term.trim().toLowerCase()}`)
-            .filter((key) => !key.endsWith('\\u0000'))
+            .filter((w) => w.term.trim())
+            .map((w) => JSON.stringify([w.setId, w.term.trim().toLowerCase()]))
         );
         const isDeletedTermInSet = (setId: string, term: string) =>
-          deletedTermKeys.has(`${setId}\\u0000${term.trim().toLowerCase()}`);
+          deletedTermKeys.has(JSON.stringify([setId, term.trim().toLowerCase()]));
 
         const subQuizzes = await loadMcpQuizzesFromSubcollection(true);
         const subQuizIdsToDelete = subQuizzes
