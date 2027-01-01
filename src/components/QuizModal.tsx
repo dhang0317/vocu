@@ -97,7 +97,9 @@ export function QuizModal() {
   const [lhSubmittedMap, setLhSubmittedMap] = useState<Record<string, boolean>>({});
   const [showWrongModal, setShowWrongModal] = useState(false);
 
-  // 每次開啟新的測驗場次時，強制重置所有作答與交卷狀態
+  // 每次開啟新的測驗場次時，強制重置所有作答與交卷狀態。
+  // This reset is intentionally synchronous with the active quiz identity change.
+  /* eslint-disable react-hooks/set-state-in-effect */
   React.useEffect(() => {
     setIsSubmitted(false);
     setActiveBlankNumber(1);
@@ -108,6 +110,7 @@ export function QuizModal() {
     setLhCurrentIndex(0);
     setLhSubmittedMap({});
   }, [activeQuiz]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // 組題：根據 activeQuiz 與 sessionSeed 執行「防重複 + 弱點加權」演算法
   const sessionData = useMemo(() => {
