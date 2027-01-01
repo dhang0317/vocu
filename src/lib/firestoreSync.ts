@@ -16,6 +16,29 @@ const DEFAULT_DOC_ID = 'default';
 const WORD_BUCKETS_SUBCOLLECTION = 'word_buckets';
 const WORD_BUCKET_SIZE = 500;
 
+const STALE_WORKSPACE_SNAPSHOT_ERROR =
+  'Workspace changed while preparing the word-bucket transaction. Please retry.';
+const STALE_QUIZ_SNAPSHOT_ERROR =
+  'Workspace changed while preparing the quiz-bucket transaction. Please retry.';
+
+async function retryStaleSnapshot<T>(
+  operation: () => Promise<T>,
+  staleErrorMessage: string
+): Promise<T> {
+  const maxAttempts = 5;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message !== staleErrorMessage || attempt === maxAttempts) throw error;
+      const backoffMs = 30 * attempt + Math.floor(Math.random() * 40);
+      await new Promise((resolve) => setTimeout(resolve, backoffMs));
+    }
+  }
+  throw new Error(staleErrorMessage);
+}
+
 interface WordBucketDoc {
   bucketIndex: number;
   items: WordItem[];
@@ -286,15 +309,15 @@ export async function updateWorkspaceTransaction<T>(
     );
 
     // The Web SDK Transaction.get accepts document references, not queries.
-    // Capture the workspace timestamp before the preliminary query, then read
-    // each bucket document in the transaction and reject a stale query snapshot.
+    // Re-read the workspace version and bucket refs after a stale snapshot.
+    const txResult = await retryStaleSnapshot(async () => {
     const workspaceBeforeQuery = await getDoc(workspaceRef);
     const expectedUpdatedAt = workspaceBeforeQuery.exists()
       ? (workspaceBeforeQuery.data() as VocuWorkspaceDoc).updatedAt || null
       : null;
     const bucketQuerySnap = await getDocs(bucketColRef);
     const bucketRefs = bucketQuerySnap.docs.map((bucketDoc) => bucketDoc.ref);
-    const txResult = await runTransaction(db, async (tx) => {
+    return await runTransaction(db, async (tx) => {
       const [workspaceSnap, ...bucketSnaps] = await Promise.all([
         tx.get(workspaceRef),
         ...bucketRefs.map((bucketRef) => tx.get(bucketRef)),
@@ -303,7 +326,7 @@ export async function updateWorkspaceTransaction<T>(
         ? (workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || null
         : null;
       if (actualUpdatedAt !== expectedUpdatedAt) {
-        throw new Error('Workspace changed while preparing the word-bucket transaction. Please retry.');
+        throw new Error(STALE_WORKSPACE_SNAPSHOT_ERROR);
       }
 
       const existingBuckets = new Map<string, WordBucketDoc>();
@@ -394,6 +417,7 @@ export async function updateWorkspaceTransaction<T>(
       tx.set(workspaceRef, cleanData);
       return outcome.result;
     });
+    }, STALE_WORKSPACE_SNAPSHOT_ERROR);
 
     return { ok: true, result: txResult, docSizeBytes: lastDocSizeBytes };
   } catch (err) {
@@ -440,13 +464,14 @@ export async function saveMcpQuizzesToSubcollection(
     // Firestore Web SDK transactions cannot read Query objects. Fetch the
     // document references first, then perform all document reads transactionally.
     const workspaceRef = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
+    await retryStaleSnapshot(async () => {
     const workspaceBeforeQuery = await getDoc(workspaceRef);
     const expectedUpdatedAt = workspaceBeforeQuery.exists()
       ? (workspaceBeforeQuery.data() as VocuWorkspaceDoc).updatedAt || null
       : null;
     const bucketQuerySnap = await getDocs(bucketColRef);
     const bucketRefs = bucketQuerySnap.docs.map((bucketDoc) => bucketDoc.ref);
-    await runTransaction(db, async (tx) => {
+    return await runTransaction(db, async (tx) => {
       const [workspaceSnap, ...bucketSnaps] = await Promise.all([
         tx.get(workspaceRef),
         ...bucketRefs.map((bucketRef) => tx.get(bucketRef)),
@@ -455,7 +480,7 @@ export async function saveMcpQuizzesToSubcollection(
         ? (workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || null
         : null;
       if (actualUpdatedAt !== expectedUpdatedAt) {
-        throw new Error('Workspace changed while preparing the quiz-bucket transaction. Please retry.');
+        throw new Error(STALE_QUIZ_SNAPSHOT_ERROR);
       }
       const existingBucketsBySet = new Map<string, string[]>();
       const existingBucketData = new Map<string, QuizBucketDoc>();
@@ -567,6 +592,7 @@ export async function saveMcpQuizzesToSubcollection(
         });
       }
     });
+    }, STALE_QUIZ_SNAPSHOT_ERROR);
 
     invalidateMcpQuizzesCache();
     return { ok: true };
