@@ -797,7 +797,8 @@ export function HomeTab() {
           selectedQuestionType === 'multiple_choice_cloze') && (
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-xs font-semibold text-zinc-400">句子複雜度</span>
-            <div className="inline-flex items-center rounded-full border border-white/15 bg-[#000000] p-0.5 text-xs font-semibold">
+            <div className="segmented-control inline-flex items-center rounded-full border border-white/15 bg-[#000000] p-0.5 text-xs font-semibold">
+              <div className="segmented-indicator" aria-hidden="true" />
               {([
                 ['all', '全部'],
                 ['simple', '簡單句'],
@@ -807,10 +808,11 @@ export function HomeTab() {
                   key={key}
                   id={`select-complexity-${key}`}
                   type="button"
+                  data-active={(settings.sentenceComplexity ?? 'all') === key ? 'true' : undefined}
                   onClick={() => updateSettings({ sentenceComplexity: key })}
-                  className={`px-4 py-1.5 rounded-full transition cursor-pointer ${
+                  className={`px-4 py-1.5 rounded-full transition-colors duration-200 cursor-pointer ${
                     (settings.sentenceComplexity ?? 'all') === key
-                      ? 'bg-white text-[#000000]'
+                      ? 'text-[#000000]'
                       : 'text-zinc-400 hover:text-white'
                   }`}
                 >

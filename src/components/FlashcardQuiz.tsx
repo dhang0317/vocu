@@ -369,7 +369,8 @@ export function FlashcardQuiz({
             {index + 1} / {deck.length}
           </span>
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div className="inline-flex items-center rounded-xl border border-white/10 bg-[#222225] p-0.5 text-xs sm:text-sm font-medium shrink-0">
+            <div className="segmented-control inline-flex items-center rounded-xl border border-white/10 bg-[#222225] p-0.5 text-xs sm:text-sm font-medium shrink-0">
+              <div className="segmented-indicator rounded-lg! bg-zinc-100!" aria-hidden="true" />
               {([
                 ['en', '英', '隱藏中文（點擊翻看）'],
                 ['zh', '中', '隱藏英文（點擊翻看）'],
@@ -379,13 +380,14 @@ export function FlashcardQuiz({
                   key={key}
                   type="button"
                   title={title}
+                  data-active={displayMode === key ? 'true' : undefined}
                   onClick={() => {
                     setDisplayMode(key);
                     setFlipped(false);
                   }}
-                  className={`px-2 sm:px-2.5 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap ${
+                  className={`px-2 sm:px-2.5 py-1.5 rounded-lg transition-colors duration-200 cursor-pointer whitespace-nowrap ${
                     displayMode === key
-                      ? 'bg-zinc-100 text-[#000000] font-semibold'
+                      ? 'text-[#000000] font-semibold'
                       : 'text-zinc-300 hover:text-white'
                   }`}
                 >

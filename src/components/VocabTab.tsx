@@ -340,22 +340,25 @@ export function VocabTab() {
 
           {/* Sub-navigation & Actions */}
           <div className="flex flex-wrap items-center justify-between gap-3 mt-6 pt-5 border-t border-white/10">
-            <div className="inline-flex p-1 rounded-xl bg-[#000000] border border-white/10">
+            <div className="segmented-control inline-flex p-1 rounded-xl bg-[#000000] border border-white/10">
+              <div className="segmented-indicator rounded-lg!" aria-hidden="true" />
               <button
+                data-active={detailSubTab === 'words' ? 'true' : undefined}
                 onClick={() => setDetailSubTab('words')}
-                className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-200 cursor-pointer ${
                   detailSubTab === 'words'
-                    ? 'bg-white text-[#000000]'
+                    ? 'text-[#000000]'
                     : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 單字與片語 ({setWords.length})
               </button>
               <button
+                data-active={detailSubTab === 'quizzes' ? 'true' : undefined}
                 onClick={() => setDetailSubTab('quizzes')}
-                className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-200 cursor-pointer ${
                   detailSubTab === 'quizzes'
-                    ? 'bg-white text-[#000000]'
+                    ? 'text-[#000000]'
                     : 'text-zinc-400 hover:text-white'
                 }`}
               >
