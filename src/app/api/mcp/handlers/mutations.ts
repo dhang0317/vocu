@@ -876,7 +876,9 @@ export async function handleMutationTool(
         const termSet = new Set(rawTerms);
 
         const wordsToDelete = workspace.words.filter((w) => {
-          if (idSet.has(w.id)) return true;
+          if (idSet.has(w.id)) {
+            return !scopedSetId || w.setId === scopedSetId;
+          }
           if (termSet.has(w.term.trim().toLowerCase())) {
             return !scopedSetId || w.setId === scopedSetId;
           }
@@ -960,7 +962,15 @@ export async function handleMutationTool(
             if ('wordId' in q && deletedIdSet.has(q.wordId)) return false;
             if ('targetTerm' in q && isDeletedTermInSet(q.setId, q.targetTerm)) return false;
             if (q.type === 'word_bank_cloze') {
-              return !q.answers.some((answer) => isDeletedTermInSet(q.setId, answer.term));
+              return !(q.answers || []).some((answer) => {
+                const answerTerm =
+                  typeof answer === 'string'
+                    ? answer
+                    : String(
+                        (answer as unknown as Record<string, unknown>)?.term || ''
+                      );
+                return isDeletedTermInSet(q.setId, answerTerm);
+              });
             }
             return true;
           }),
