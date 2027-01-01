@@ -482,12 +482,10 @@ export async function loadMcpQuizzesBySetId(setId: string): Promise<QuizItem[]> 
     ]);
 
     const merged = new Map<string, QuizItem>();
-    {
-      legacySnap.forEach((d) => {
-        const q = d.data() as QuizItem;
-        if (q && q.id) merged.set(q.id, q);
-      });
-    }
+    legacySnap.forEach((d) => {
+      const q = d.data() as QuizItem;
+      if (q && q.id) merged.set(q.id, q);
+    });
     bucketSnap.forEach((d) => {
       const data = d.data() as QuizBucketDoc;
       if (Array.isArray(data.items)) {
