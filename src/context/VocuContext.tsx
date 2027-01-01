@@ -1239,8 +1239,15 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       immediateSaveRef.current = true;
       const nowIso = new Date().toISOString();
 
+      // A submission can happen several times within the same millisecond
+      // (especially in feed mode). Include a per-submission unique token so
+      // PracticeLog IDs never collide and overwrite one another during sync.
+      const submissionId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       const newLogs: PracticeLog[] = entries.map((entry, idx) => ({
-        id: `log-${Date.now()}-${idx}`,
+        id: `log-${submissionId}-${idx}`,
         wordId: entry.wordId,
         setId: entry.setId,
         questionType: entry.questionType,
@@ -1256,22 +1263,33 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       immediateSaveRef.current = true;
       setPracticeLogs((prev) => [...newLogs, ...prev]);
 
-      // 同步更新每個單字在 WordItem 的 wrongCount, consecutiveCorrect, lastSeenAt
-      const resultByWordId = new Map<string, boolean>();
-      entries.forEach((e) => {
-        resultByWordId.set(e.wordId, e.isCorrect);
+      // Preserve every attempt when a batch contains the same word more than
+      // once. Collapsing to one boolean would silently discard earlier results.
+      const resultsByWordId = new Map<string, boolean[]>();
+      entries.forEach((entry) => {
+        if (!entry.wordId) return;
+        const outcomes = resultsByWordId.get(entry.wordId) || [];
+        outcomes.push(entry.isCorrect);
+        resultsByWordId.set(entry.wordId, outcomes);
       });
 
       setWords((prev) =>
-        prev.map((w) => {
-          if (!resultByWordId.has(w.id)) return w;
-          const isCorrect = resultByWordId.get(w.id)!;
-          return {
-            ...w,
-            wrongCount: isCorrect ? w.wrongCount : w.wrongCount + 1,
-            consecutiveCorrect: isCorrect ? w.consecutiveCorrect + 1 : 0,
-            lastSeenAt: nowIso,
-          };
+        prev.map((word) => {
+          const outcomes = resultsByWordId.get(word.id);
+          if (!outcomes) return word;
+
+          let wrongCount = word.wrongCount;
+          let consecutiveCorrect = word.consecutiveCorrect;
+          for (const isCorrect of outcomes) {
+            if (isCorrect) {
+              consecutiveCorrect += 1;
+            } else {
+              wrongCount += 1;
+              consecutiveCorrect = 0;
+            }
+          }
+
+          return { ...word, wrongCount, consecutiveCorrect, lastSeenAt: nowIso };
         })
       );
     },
