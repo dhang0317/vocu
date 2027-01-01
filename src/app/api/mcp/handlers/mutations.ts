@@ -534,7 +534,7 @@ export async function handleMutationTool(
           };
         });
 
-        if (!saveRes.ok && saveRes.error === duplicateWordSetSentinel && duplicateWordSet) {
+        if (!saveRes.ok && saveRes.error?.startsWith(duplicateWordSetSentinel) && duplicateWordSet) {
           return NextResponse.json(
             {
               jsonrpc: '2.0',
