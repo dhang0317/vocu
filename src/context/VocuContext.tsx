@@ -34,7 +34,7 @@ import {
 } from '@/lib/firestoreSync';
 import { computeQuestionHash } from '@/lib/masking';
 import { getCanonicalPhraseKeys, sanitizeDefinition } from '@/lib/textUtils';
-import { getWordSetIds, wordBelongsToSet, normalizeWordPos } from '@/lib/wordMembership';
+import { getWordSetIds, wordBelongsToSet, normalizeWordPos, withWordMemberships } from '@/lib/wordMembership';
 
 export type NavTab = 'home' | 'vocab' | 'history' | 'profile';
 
@@ -1009,7 +1009,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     setWords((prev) => prev.flatMap((word) => {
       if (!wordBelongsToSet(word, id)) return [word];
       const remainingSetIds = getWordSetIds(word).filter((setId) => setId !== id);
-      return remainingSetIds.length > 0 ? [{ ...word, setIds: remainingSetIds }] : [];
+      return remainingSetIds.length > 0 ? [withWordMemberships(word, remainingSetIds)] : [];
     }));
     // Keep practice logs as immutable history and as the source for question de-duplication.
     setQuizBank((prev) => prev.filter((q) => q.setId !== id));
@@ -1048,7 +1048,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       setWords((prev) =>
         prev.map((w) => {
           const target = wordToNewSet.get(w.id);
-          return target ? { ...w, setIds: Array.from(new Set([...getWordSetIds(w).filter((id) => id !== setId), target])) } : w;
+          return target ? withWordMemberships(w, [...getWordSetIds(w).filter((id) => id !== setId), target]) : w;
         })
       );
       return newSets.length;
@@ -1203,7 +1203,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         }
       }
       setWords((prev) => prev.map((word) => word.id === id
-        ? { ...word, setIds: getWordSetIds(word).filter((membershipId) => membershipId !== setId) }
+        ? withWordMemberships(word, getWordSetIds(word).filter((membershipId) => membershipId !== setId))
         : word
       ));
       setQuizBank((prev) => prev.filter((quiz) => !(quiz.setId === setId && referencesTargetWord(quiz))));

@@ -84,12 +84,12 @@ function buildQuestions(mode: Mode, setId: string, words: WordItem[], childIds: 
       const sList = bySet.get(membershipId);
       if (sList) { if (!sList.some((item) => item.id === w.id)) sList.push(w); }
       else bySet.set(membershipId, [w]);
-    }
 
-    const spKey = `${w.setId}::${w.pos || ''}`;
-    const spList = bySetPos.get(spKey);
-    if (spList) spList.push(w);
-    else bySetPos.set(spKey, [w]);
+      const spKey = `${membershipId}::${w.pos || ''}`;
+      const spList = bySetPos.get(spKey);
+      if (spList) { if (!spList.some((item) => item.id === w.id)) spList.push(w); }
+      else bySetPos.set(spKey, [w]);
+    }
   }
 
   const pickFrom = (
@@ -255,7 +255,7 @@ export function TranslationChoiceQuiz({
     onRecord([
       {
         wordId: q.word.id,
-        setId,
+        setId: setId === 'all' ? (getWordSetIds(q.word)[0] || q.word.setId) : setId,
         questionType: mode,
         questionHash: `${mode}-${q.word.id}`,
         userAnswer: `${label}. ${opt.text}`,
@@ -284,9 +284,9 @@ export function TranslationChoiceQuiz({
       <div className="w-full max-w-[760px] mx-auto space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            {q && wordSets.find((s) => s.id === setId)?.title && (
+            {q && (wordSets.find((s) => s.id === setId)?.title || wordSets.find((s) => s.id === (getWordSetIds(q.word)[0] || q.word.setId))?.title) && (
               <span className="truncate px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-zinc-300">
-                {wordSets.find((s) => s.id === setId)?.title}
+                {wordSets.find((s) => s.id === setId)?.title || wordSets.find((s) => s.id === (getWordSetIds(q.word)[0] || q.word.setId))?.title}
               </span>
             )}
           </div>
