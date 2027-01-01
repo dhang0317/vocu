@@ -542,7 +542,11 @@ export async function deleteMcpQuizzesFromSubcollection(
 
     if (affectedSets.size > 0) {
       const nowIso = new Date().toISOString();
-      const batch = writeBatch(db);
+      const ops: Array<
+        | { type: 'set'; id: string; data: QuizBucketDoc }
+        | { type: 'delete'; id: string }
+      > = [];
+
       for (const setId of affectedSets) {
         const remaining = itemsBySet.get(setId) || [];
         const newBucketIds = new Set<string>();
@@ -550,20 +554,39 @@ export async function deleteMcpQuizzesFromSubcollection(
           const bucketIndex = Math.floor(i / QUIZ_BUCKET_SIZE);
           const bucketId = makeQuizBucketId(setId, bucketIndex);
           newBucketIds.add(bucketId);
-          batch.set(doc(bucketColRef, bucketId), {
-            setId,
-            bucketIndex,
-            items: remaining.slice(i, i + QUIZ_BUCKET_SIZE),
-            updatedAt: nowIso,
+          ops.push({
+            type: 'set',
+            id: bucketId,
+            data: {
+              setId,
+              bucketIndex,
+              items: remaining.slice(i, i + QUIZ_BUCKET_SIZE),
+              updatedAt: nowIso,
+            },
           });
         }
         for (const oldId of existingBucketsBySet.get(setId) || []) {
           if (!newBucketIds.has(oldId)) {
-            batch.delete(doc(bucketColRef, oldId));
+            ops.push({ type: 'delete', id: oldId });
           }
         }
       }
-      await batch.commit();
+
+      // Firestore writeBatch supports at most 500 writes. Keep headroom for
+      // future metadata writes and commit large deletions in safe chunks.
+      const BATCH_LIMIT = 450;
+      for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
+        const batch = writeBatch(db);
+        for (const op of ops.slice(i, i + BATCH_LIMIT)) {
+          const bucketRef = doc(bucketColRef, op.id);
+          if (op.type === 'set') {
+            batch.set(bucketRef, op.data);
+          } else {
+            batch.delete(bucketRef);
+          }
+        }
+        await batch.commit();
+      }
     }
 
     // Delete from the legacy collection too, even when the same ID was
@@ -590,6 +613,9 @@ export async function deleteMcpQuizzesFromSubcollection(
     invalidateMcpQuizzesCache();
     return { ok: true };
   } catch (err) {
+    // A chunked write may have partially committed. Force the next read to
+    // fetch Firestore instead of serving a stale in-memory quiz list.
+    invalidateMcpQuizzesCache();
     console.error('Firestore quiz_buckets delete error:', err);
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
