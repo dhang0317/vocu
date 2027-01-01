@@ -21,6 +21,10 @@ const firebaseConfig = {
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
+// Expose the active app's project ID so server status endpoints report
+// the same Firebase project that the Firestore client actually uses.
+export const firebaseProjectId = app.options.projectId ?? null;
+
 function createDb(): Firestore {
   if (typeof window === 'undefined') {
     return getFirestore(app);
