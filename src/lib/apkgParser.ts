@@ -22,7 +22,7 @@ function cleanAnkiFront(raw: string): string {
   let s = stripHtml(raw);
   // 移除音標 [...] /.../ 與括號標籤（如 (研四六托雅宝 5353/7206 -2)）
   s = s.replace(/\[[^\]]*\]/g, ' ');
-  s = s.replace(/\/[^/]*\//g, ' ');
+  s = s.replace(/\/([^/\s][^/]*)\/(?=\s|$)/g, ' ');
   s = s.replace(/[（(][^）)]*[）)]/g, ' ');
   return s.replace(/\s+/g, ' ').trim();
 }
