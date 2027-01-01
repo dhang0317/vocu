@@ -658,6 +658,13 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       setTimeout(() => {
         isRemoteUpdateRef.current = false;
       }, 100);
+    }).catch((err) => {
+      if (!active) return;
+      // Do not permanently mark a set as loaded when Firestore failed.
+      // A later dependency change can retry the load instead of silently
+      // treating a network/permission error as an empty quiz set.
+      setsToFetch.forEach((s) => loadedQuizSetIdsRef.current.delete(s.id));
+      console.error('載入單字集題庫失敗，之後可重試：', err);
     }).finally(() => {
       clearTimeout(fallbackTimer);
       if (active) setQuizzesReady(true);
