@@ -222,6 +222,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   // 雲端載入完成前使用者對單字集的修改（例如移到分界線下），載入後需套回，避免被雲端舊資料蓋掉而「彈回去」
   const workspaceReadyRef = React.useRef(false);
   const workspaceWordsReadyRef = React.useRef(false);
+  const autoDedupRef = React.useRef(false);
   const pendingSetEditsRef = React.useRef<Record<string, Partial<WordSet>>>({});
 
   useEffect(() => {
@@ -1327,6 +1328,12 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     },
     [words]
   );
+
+  useEffect(() => {
+    if (!workspaceWordsReady || autoDedupRef.current) return;
+    autoDedupRef.current = true;
+    deduplicateWords();
+  }, [workspaceWordsReady, deduplicateWords]);
 
   const recordQuizSubmission = useCallback(
     (
