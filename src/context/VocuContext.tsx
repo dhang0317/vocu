@@ -1132,13 +1132,16 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     const targetSetId = targetWord.setId;
     const referencesTargetWord = (quiz: QuizItem): boolean => {
       if ('wordId' in quiz && quiz.wordId === id) return true;
+      if (quiz.type === 'word_bank_cloze' &&
+          [...(quiz.options || []), ...(quiz.answers || [])].some((reference) => reference.wordId === id)) {
+        return true;
+      }
       if (quiz.setId !== targetSetId) return false;
       if ('targetTerm' in quiz &&
           String(quiz.targetTerm || '').trim().toLowerCase() === targetTerm) return true;
       if (quiz.type === 'word_bank_cloze') {
-        return [...(quiz.options || []), ...(quiz.answers || [])].some((reference) =>
-          reference.wordId === id ||
-          reference.term.trim().toLowerCase() === targetTerm
+        return [...(quiz.options || []), ...(quiz.answers || [])].some(
+          (reference) => reference.term.trim().toLowerCase() === targetTerm
         );
       }
       return false;
