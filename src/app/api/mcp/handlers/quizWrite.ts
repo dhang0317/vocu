@@ -1091,10 +1091,13 @@ export async function handleQuizWriteTool(
             nextItem = { ...nextItem, wordId: reboundWordId };
           }
 
+          // If a legacy/main-bank duplicate exists, update it as well as the
+          // subcollection copy so stale content cannot reappear after cleanup.
           if (fromSub) {
             subMap.set(targetId, nextItem);
             subItemsToSave.push(nextItem);
-          } else if (mainIdx !== undefined) {
+          }
+          if (mainIdx !== undefined) {
             nextMainBank[mainIdx] = nextItem;
             mainBankModified = true;
           }
@@ -1433,8 +1436,9 @@ export async function handleQuizWriteTool(
             );
           }
 
+          // Keep duplicate copies in the main bank and quiz subcollection aligned.
           if (fromSub) subItemsToSave.push(updated);
-          else if (mainIdx !== undefined) {
+          if (mainIdx !== undefined) {
             nextMainBank[mainIdx] = updated;
             mainBankModified = true;
           }
