@@ -1067,7 +1067,7 @@ export async function handleQuizWriteTool(
             };
           }
 
-          if (existing.type !== 'word_bank_cloze' &&
+          if ('targetTerm' in nextItem && existing.type !== 'word_bank_cloze' &&
               (nextItem.setId !== existing.setId || nextItem.targetTerm !== existing.targetTerm)) {
             const targetTerms = new Map<string, string>();
             for (const word of workspace.words) {
@@ -1171,7 +1171,10 @@ export async function handleQuizWriteTool(
               .filter(([, sc]) => sc >= 4)
               .map(([h]) => h)
           );
-          let matched = subQ;
+          const allStoredQuizzes = Array.from(
+            new Map([...subQ, ...workspace.quizBank].map((quiz) => [quiz.id, quiz])).values()
+          );
+          let matched = allStoredQuizzes;
           if (typeof filterObj.setId === 'string' && filterObj.setId.trim()) {
             const ms = resolveWordSet(workspace.wordSets, filterObj.setId);
             if (!ms) {
