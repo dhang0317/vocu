@@ -52,9 +52,7 @@ export function HomeTab() {
     addCustomQuizItems,
   } = useVocu();
 
-  const [selectedSetIds, setSelectedSetIds] = useState<string[]>(() =>
-    recentSetId && wordSets.some((set) => set.id === recentSetId) ? [recentSetId] : []
-  );
+  const [selectedSetIds, setSelectedSetIds] = useState<string[]>([]);
   const toggleSetSelection = (id: string) => {
     setSelectedSetIds((prev) => {
       const exists = prev.includes(id);
@@ -380,16 +378,6 @@ export function HomeTab() {
     }
   }, [validSelectedSetIds, selectedSetIds.length, selectedQuestionType]);
 
-  // Restore the last-used set once after workspace hydration. Never re-select a
-  // fallback set later when the user deliberately clears a selection or deletes a set.
-  const hasRestoredSelectionRef = useRef(false);
-  useEffect(() => {
-    if (!isCloudReady || hasRestoredSelectionRef.current) return;
-    hasRestoredSelectionRef.current = true;
-    if (!hasValidSelection && recentSetId && wordSets.some((set) => set.id === recentSetId)) {
-      setSelectedSetIds([recentSetId]);
-    }
-  }, [isCloudReady, hasValidSelection, recentSetId, wordSets]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   if (wordSets.length === 0) {
