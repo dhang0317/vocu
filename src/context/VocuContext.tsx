@@ -1791,7 +1791,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     setPracticeLogs(INITIAL_PRACTICE_LOGS);
     setQuizBank(INITIAL_QUIZ_BANK);
     setSettings(INITIAL_USER_SETTINGS);
-    setRecentSetId(INITIAL_WORD_SETS[0].id);
+    setRecentSetId(INITIAL_WORD_SETS[0]?.id || '');
   }, []);
 
   return (
