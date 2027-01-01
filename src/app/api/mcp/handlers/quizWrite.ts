@@ -1067,6 +1067,48 @@ export async function handleQuizWriteTool(
             };
           }
 
+          if (nextItem.type === 'word_bank_cloze') {
+            const targetTerms = new Map<string, string>();
+            for (const word of workspace.words) {
+              if (word.setId !== nextItem.setId) continue;
+              const key = String(word.term || '').trim().toLowerCase();
+              if (key && !targetTerms.has(key)) targetTerms.set(key, word.id);
+              const normalized = normalizePhraseFormula(key);
+              if (normalized && !targetTerms.has(normalized)) targetTerms.set(normalized, word.id);
+            }
+
+            const reboundOptions = nextItem.options.map((option) => {
+              const wordId = matchTermInMap(targetTerms, option.term, option.term);
+              return wordId ? { ...option, wordId } : null;
+            });
+            const reboundAnswers = nextItem.answers.map((answer) => {
+              const wordId = matchTermInMap(targetTerms, answer.term, answer.term);
+              return wordId ? { ...answer, wordId } : null;
+            });
+            const unmatchedTerms = [
+              ...nextItem.options.filter((_, index) => !reboundOptions[index]).map((option) => option.term),
+              ...nextItem.answers.filter((_, index) => !reboundAnswers[index]).map((answer) => answer.term),
+            ];
+            if (unmatchedTerms.length > 0) {
+              return NextResponse.json(
+                {
+                  jsonrpc: '2.0',
+                  id,
+                  error: {
+                    code: -32602,
+                    message: `目標單字集「${nextItem.setId}」找不到文意選填選項／答案對應的單字：${Array.from(new Set(unmatchedTerms)).slice(0, 5).join(', ')}，未更新題目。`,
+                  },
+                },
+                { headers: CORS_HEADERS }
+              );
+            }
+            nextItem = {
+              ...nextItem,
+              options: reboundOptions as typeof nextItem.options,
+              answers: reboundAnswers as typeof nextItem.answers,
+            };
+          }
+
           if ('targetTerm' in nextItem && existing.type !== 'word_bank_cloze' &&
               (nextItem.setId !== existing.setId || nextItem.targetTerm !== existing.targetTerm)) {
             const targetTerms = new Map<string, string>();
