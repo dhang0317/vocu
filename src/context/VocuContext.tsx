@@ -977,7 +977,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       return remaining;
     });
     setWords((prev) => prev.filter((w) => w.setId !== id));
-    setPracticeLogs((prev) => prev.filter((l) => l.setId !== id));
+    // Keep practice logs as immutable history and as the source for question de-duplication.
     setQuizBank((prev) => prev.filter((q) => q.setId !== id));
     return true;
   }, []);
@@ -1146,7 +1146,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     }
 
     setWords((prev) => prev.filter((w) => w.id !== id));
-    setPracticeLogs((prev) => prev.filter((l) => l.wordId !== id));
+    // Keep historical attempts even after the vocabulary entry is removed.
     setQuizBank((prev) => prev.filter((quiz) => !referencesTargetWord(quiz)));
     if (questionHashesToRemove.size > 0) {
       setSettings((prev) => {
