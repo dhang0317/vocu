@@ -19,6 +19,28 @@ const DEFAULT_DOC_ID = 'default';
 const WORD_BUCKETS_SUBCOLLECTION = 'word_buckets';
 const WORD_BUCKET_SIZE = 500;
 
+function extractClozeEntryTerm(entry: unknown): string {
+  const raw = typeof entry === 'string'
+    ? entry
+    : entry && typeof entry === 'object'
+      ? String(
+          (entry as Record<string, unknown>).term ||
+          (entry as Record<string, unknown>).word ||
+          (entry as Record<string, unknown>).answer ||
+          (entry as Record<string, unknown>).text ||
+          (entry as Record<string, unknown>).value ||
+          ''
+        )
+      : '';
+  return raw.replace(/^(?:\\([A-J]\\)\\s*|[A-J][.):：]\\s*|[A-J]\\s+)/, '').trim();
+}
+
+function extractClozeEntryWordId(entry: unknown): string {
+  if (!entry || typeof entry !== 'object') return '';
+  const value = (entry as Record<string, unknown>).wordId;
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 const STALE_WORKSPACE_SNAPSHOT_ERROR =
   'Workspace changed while preparing the word-bucket transaction. Please retry.';
 const STALE_QUIZ_SNAPSHOT_ERROR =
@@ -321,11 +343,17 @@ export async function updateWorkspaceTransaction<T>(
       : null;
     const bucketQuerySnap = await getDocs(bucketColRef);
     const bucketRefs = bucketQuerySnap.docs.map((bucketDoc) => bucketDoc.ref);
+    const wordBucketColRef = collection(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID, WORD_BUCKETS_SUBCOLLECTION);
+    const wordBucketQuerySnap = validateAgainstWorkspace ? await getDocs(wordBucketColRef) : null;
+    const wordBucketRefs = wordBucketQuerySnap?.docs.map((bucketDoc) => bucketDoc.ref) || [];
     return await runTransaction(db, async (tx) => {
-      const [workspaceSnap, ...bucketSnaps] = await Promise.all([
+      const [workspaceSnap, ...readSnaps] = await Promise.all([
         tx.get(workspaceRef),
         ...bucketRefs.map((bucketRef) => tx.get(bucketRef)),
+        ...wordBucketRefs.map((bucketRef) => tx.get(bucketRef)),
       ]);
+      const bucketSnaps = readSnaps.slice(0, bucketRefs.length);
+      const wordBucketSnaps = readSnaps.slice(bucketRefs.length);
       const actualUpdatedAt = workspaceSnap.exists()
         ? (workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || null
         : null;
@@ -508,14 +536,14 @@ export async function saveMcpQuizzesToSubcollection(
         const referencesDeletingWord = (item: QuizItem) => deletingWords.some((word) => {
           if ('wordId' in item && item.wordId === word.id) return true;
           if (item.type === 'word_bank_cloze' &&
-              [...(item.options || []), ...(item.answers || [])].some((entry) => entry.wordId === word.id)) {
+              [...(item.options || []), ...(item.answers || [])].some((entry) => extractClozeEntryWordId(entry) === word.id)) {
             return true;
           }
           if (item.setId !== word.setId) return false;
           if ('targetTerm' in item && normalizeTerm(item.targetTerm) === normalizeTerm(word.term)) return true;
           if (item.type === 'word_bank_cloze') {
             return [...(item.options || []), ...(item.answers || [])].some(
-              (entry) => normalizeTerm(entry.term) === normalizeTerm(word.term)
+              (entry) => normalizeTerm(extractClozeEntryTerm(entry)) === normalizeTerm(word.term)
             );
           }
           return false;
@@ -534,6 +562,13 @@ export async function saveMcpQuizzesToSubcollection(
           throw new Error('Quiz write rejected: workspace no longer exists.');
         }
         const currentWorkspace = workspaceSnap.data() as VocuWorkspaceDoc;
+        const orderedWordBuckets = wordBucketSnaps
+          .filter((snapshot) => snapshot.exists())
+          .map((snapshot) => snapshot.data() as WordBucketDoc)
+          .sort((a, b) => (a.bucketIndex ?? 0) - (b.bucketIndex ?? 0));
+        const wordsFromStorage: WordItem[] = orderedWordBuckets.length > 0
+          ? orderedWordBuckets.flatMap((bucket) => Array.isArray(bucket.items) ? bucket.items : [])
+          : (Array.isArray(currentWorkspace.words) ? currentWorkspace.words : []);
         const termsBySetId = new Map<string, Set<string>>();
         for (const item of items) {
           if (!item || !item.id) continue;
@@ -546,7 +581,7 @@ export async function saveMcpQuizzesToSubcollection(
           }
           let terms = termsBySetId.get(targetSetId);
           if (!terms) {
-            terms = buildTermSet(currentWorkspace.words.filter((word) => word.setId === targetSetId));
+            terms = buildTermSet(wordsFromStorage.filter((word) => word.setId === targetSetId));
             termsBySetId.set(targetSetId, terms);
           }
           const validationError = validateQuizAgainstTerms(
@@ -1209,7 +1244,7 @@ export async function deleteWordsWithQuizCleanup(
         if ('targetTerm' in quiz && terms.has(termKey(quiz.targetTerm))) return true;
         if (quiz.type === 'word_bank_cloze') {
           return [...(quiz.options || []), ...(quiz.answers || [])].some((entry) =>
-            (entry.wordId && ids.has(entry.wordId)) || terms.has(termKey(entry.term))
+            (extractClozeEntryWordId(entry) && ids.has(extractClozeEntryWordId(entry))) || terms.has(termKey(extractClozeEntryTerm(entry)))
           );
         }
         return false;
@@ -1242,7 +1277,7 @@ export async function deleteWordsWithQuizCleanup(
       if ('targetTerm' in quiz && terms.has(termKey(quiz.targetTerm))) return true;
       if (quiz.type === 'word_bank_cloze') {
         return [...(quiz.options || []), ...(quiz.answers || [])].some((entry) =>
-          (entry.wordId && ids.has(entry.wordId)) || terms.has(termKey(entry.term))
+          (extractClozeEntryWordId(entry) && ids.has(extractClozeEntryWordId(entry))) || terms.has(termKey(extractClozeEntryTerm(entry)))
         );
       }
       return false;
@@ -1293,7 +1328,7 @@ export async function deleteWordsWithQuizCleanup(
       ok: true,
       result: {
         deletedWords,
-        deletedQuizzesCount: begin.result.mainRemoved.length + removedSubQuizzes.length,
+        deletedQuizzesCount: new Set([...begin.result.mainRemoved, ...removedSubQuizzes].map((quiz) => quiz.id)).size,
       },
     };
   } catch (err) {
