@@ -130,6 +130,7 @@ function readStorage<T>(key: string, fallback: T): T {
 
 export function VocuProvider({ children }: { children: React.ReactNode }) {
   const [workspaceReady, setWorkspaceReady] = useState(false);
+  const [workspaceWordsReady, setWorkspaceWordsReady] = useState(false);
   const [workspaceSyncError, setWorkspaceSyncError] = useState<string | null>(null);
   const [quizzesReady, setQuizzesReady] = useState(false);
   const [activeTab, setActiveTabState] = useState<NavTab>('home');
@@ -194,6 +195,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   const hasMountedRef = React.useRef(false);
   // 雲端載入完成前使用者對單字集的修改（例如移到分界線下），載入後需套回，避免被雲端舊資料蓋掉而「彈回去」
   const workspaceReadyRef = React.useRef(false);
+  const workspaceWordsReadyRef = React.useRef(false);
   const pendingSetEditsRef = React.useRef<Record<string, Partial<WordSet>>>({});
 
   useEffect(() => {
@@ -207,14 +209,21 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         if (!active) return;
         loadWordsFromBuckets()
           .then((bucketWords) => {
-            if (!active || !bucketWords) return;
+            if (!active) return;
+            if (bucketWords === null) {
+              throw new Error('Firestore 未能讀取單字分桶');
+            }
             isRemoteUpdateRef.current = true;
+            workspaceWordsReadyRef.current = true;
+            setWorkspaceWordsReady(true);
             setWords(bucketWords);
           })
           .catch((err) => {
             if (!active) return;
+            workspaceWordsReadyRef.current = false;
+            setWorkspaceWordsReady(false);
             const message = err instanceof Error ? err.message : String(err);
-            setWorkspaceSyncError(`單字資料載入失敗，請確認網路後重新開啟：${message}`);
+            setWorkspaceSyncError(`單字資料載入失敗；已暫停自動儲存以保護雲端資料，網路恢復後會重試：${message}`);
             console.error('Vocu 單字分桶載入失敗：', err);
           });
       }, 300);
@@ -721,7 +730,12 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       hasMountedRef.current = true;
       return;
     }
-    if (!workspaceReadyRef.current || isRemoteUpdateRef.current) return;
+    // Do not persist local/default words until the authoritative cloud buckets have loaded.
+    if (
+      !workspaceReadyRef.current ||
+      !workspaceWordsReadyRef.current ||
+      isRemoteUpdateRef.current
+    ) return;
 
     const snapshot = {
       wordSets,
@@ -783,7 +797,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === 'undefined') return;
     const retryLatestWorkspace = () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      if (!workspaceReadyRef.current) {
+      if (!workspaceReadyRef.current || !workspaceWordsReadyRef.current) {
         setWorkspaceLoadRetryToken((value) => value + 1);
         return;
       }
