@@ -1,5 +1,7 @@
 'use client';
 
+import { wordBelongsToSet, getWordSetIds } from '@/lib/wordMembership';
+
 import React, { useState, useMemo } from 'react';
 import {
   CheckCircle2,
@@ -106,7 +108,7 @@ export function HistoryTab() {
     return words.map((w) => ({
       word: w,
       analysis: analyzeWordPriority(w, logsByWordId.get(w.id) || empty, settings.cooldownThreshold),
-      set: setMap.get(w.setId),
+      set: setMap.get(getWordSetIds(w)[0] || w.setId),
     }));
   }, [words, logsByWordId, settings.cooldownThreshold, setMap]);
 
@@ -176,7 +178,7 @@ export function HistoryTab() {
     return analyzedWords
       .filter((item) => {
         if (isSentenceEntry(item.word.term) !== (libraryMode === 'sentences')) return false;
-        if (allowedSetIds && !allowedSetIds.has(item.word.setId)) return false;
+        if (allowedSetIds && !getWordSetIds(item.word).some((id) => allowedSetIds.has(id))) return false;
         if (statusFilter !== 'all' && item.analysis.status !== statusFilter) return false;
         if (q && !item.word.term.toLowerCase().includes(q) && !item.word.definition.toLowerCase().includes(q)) return false;
         return true;
@@ -270,7 +272,7 @@ export function HistoryTab() {
                 : wordSets.filter((s) => s.id === selectedSetFilter);
               const targetWords = isAll
                 ? words
-                : words.filter((w) => w.setId === selectedSetFilter);
+                : words.filter((w) => wordBelongsToSet(w, selectedSetFilter));
               const safeTitle = isAll
                 ? 'backup'
                 : (setMap.get(selectedSetFilter)?.title || 'set').replace(/[\\/:*?"<>|]/g, '_');

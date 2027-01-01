@@ -1,4 +1,6 @@
 'use client';
+
+import { wordBelongsToSet, getWordSetIds } from '@/lib/wordMembership';
 import { sanitizeDefinition, sanitizeTermAndPos } from '@/lib/textUtils';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -67,7 +69,7 @@ export function FlashcardQuiz({
     for (const s of wordSets) {
       if (s.parentId && targetSetIds.has(s.parentId)) targetSetIds.add(s.id);
     }
-    const rawPool = setId === 'all' ? valid : valid.filter((w) => targetSetIds.has(w.setId));
+    const rawPool = setId === 'all' ? valid : valid.filter((w) => getWordSetIds(w).some((id) => targetSetIds.has(id)));
     const seen = new Set<string>();
     const unique = rawPool.filter((w) => {
       const key = w.term.trim().toLowerCase();

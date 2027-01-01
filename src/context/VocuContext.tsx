@@ -34,6 +34,7 @@ import {
 } from '@/lib/firestoreSync';
 import { computeQuestionHash } from '@/lib/masking';
 import { getCanonicalPhraseKeys, sanitizeDefinition } from '@/lib/textUtils';
+import { getWordSetIds, wordBelongsToSet, normalizeWordPos } from '@/lib/wordMembership';
 
 export type NavTab = 'home' | 'vocab' | 'history' | 'profile';
 
@@ -1004,7 +1005,11 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       setRecentSetId((curr) => (curr === id ? remaining[0]?.id || '' : curr));
       return remaining;
     });
-    setWords((prev) => prev.filter((w) => w.setId !== id));
+    setWords((prev) => prev.flatMap((word) => {
+      if (!wordBelongsToSet(word, id)) return [word];
+      const remainingSetIds = getWordSetIds(word).filter((setId) => setId !== id);
+      return remainingSetIds.length > 0 ? [{ ...word, setIds: remainingSetIds }] : [];
+    }));
     // Keep practice logs as immutable history and as the source for question de-duplication.
     setQuizBank((prev) => prev.filter((q) => q.setId !== id));
     return true;
@@ -1014,7 +1019,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     (setId: string, chunkSize = 200): number => {
       const parent = wordSets.find((s) => s.id === setId);
       if (!parent) return 0;
-      const setWordsList = words.filter((w) => w.setId === setId);
+      const setWordsList = words.filter((w) => wordBelongsToSet(w, setId));
       const size = Math.max(10, Math.floor(chunkSize));
       if (setWordsList.length <= size) return 0;
 
@@ -1042,7 +1047,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       setWords((prev) =>
         prev.map((w) => {
           const target = wordToNewSet.get(w.id);
-          return target ? { ...w, setId: target } : w;
+          return target ? { ...w, setIds: Array.from(new Set([...getWordSetIds(w), target])) } : w;
         })
       );
       return newSets.length;
@@ -1084,11 +1089,24 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
 
   const addWord = useCallback(
     (data: { setId: string; term: string; pos: string; definition: string }): WordItem => {
+      const term = data.term.trim();
+      const pos = data.pos.trim() || 'n.';
+      const keys = new Set(getCanonicalPhraseKeys(term));
+      const existing = words.find((word) =>
+        normalizeWordPos(word.pos) === normalizeWordPos(pos) &&
+        getCanonicalPhraseKeys(word.term).some((key) => keys.has(key))
+      );
+      if (existing) {
+        const updated = { ...existing, setIds: Array.from(new Set([...getWordSetIds(existing), data.setId])) };
+        setWords((prev) => prev.map((word) => word.id === existing.id ? updated : word));
+        return updated;
+      }
       const newWord: WordItem = {
         id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         setId: data.setId,
-        term: data.term.trim(),
-        pos: data.pos.trim() || 'n.',
+        setIds: [data.setId],
+        term,
+        pos,
         definition: toTraditionalTW(data.definition.trim()),
         wrongCount: 0,
         consecutiveCorrect: 0,
@@ -1097,7 +1115,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       setWords((prev) => [newWord, ...prev]);
       return newWord;
     },
-    []
+    [words]
   );
 
   const updateWord = useCallback(
@@ -1162,36 +1180,41 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       let addedCount = 0;
 
       setWords((prev) => {
-        const existingKeys = new Set<string>();
-        for (const w of prev) {
-          if (w.setId !== setId) continue;
-          for (const k of getCanonicalPhraseKeys(w.term)) existingKeys.add(k);
-        }
-
+        const next = [...prev];
         const created: WordItem[] = [];
         valid.forEach((item, idx) => {
           const cleanTerm = item.term.trim();
-          const keys = getCanonicalPhraseKeys(cleanTerm);
-          if (keys.some((k) => existingKeys.has(k))) return;
-          for (const k of keys) existingKeys.add(k);
-          created.push({
+          const cleanPos = item.pos.trim() || 'n.';
+          const keys = new Set(getCanonicalPhraseKeys(cleanTerm));
+          const existingIndex = next.findIndex((word) =>
+            normalizeWordPos(word.pos) === normalizeWordPos(cleanPos) &&
+            getCanonicalPhraseKeys(word.term).some((key) => keys.has(key))
+          );
+          if (existingIndex >= 0) {
+            const existing = next[existingIndex];
+            const memberships = getWordSetIds(existing);
+            if (!memberships.includes(setId)) {
+              next[existingIndex] = { ...existing, setIds: [...memberships, setId] };
+            }
+            return;
+          }
+          const createdWord: WordItem = {
             id: `w-batch-${nowTs}-${idx}`,
             setId,
+            setIds: [setId],
             term: cleanTerm,
-            pos: item.pos.trim() || 'n.',
+            pos: cleanPos,
             definition: sanitizeDefinition(item.definition),
             wrongCount: 0,
             consecutiveCorrect: 0,
             lastSeenAt: null,
-          });
+          };
+          created.push(createdWord);
+          next.push(createdWord);
         });
-
         addedCount = created.length;
-        if (created.length > 0) {
-          immediateSaveRef.current = true;
-          return [...prev, ...created];
-        }
-        return prev;
+        if (next.some((word, index) => word !== prev[index])) immediateSaveRef.current = true;
+        return next;
       });
 
       return addedCount;
@@ -1201,32 +1224,30 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
 
   const deduplicateWords = useCallback(
     (setId?: string): number => {
-      const seenBySet = new Map<string, Set<string>>();
+      const seen = new Map<string, WordItem>();
       const removeIds = new Set<string>();
-      for (const w of words) {
-        if (setId && w.setId !== setId) continue;
-        let seen = seenBySet.get(w.setId);
-        if (!seen) {
-          seen = new Set<string>();
-          seenBySet.set(w.setId, seen);
+      const mergedMemberships = new Map<string, string[]>();
+      for (const word of words) {
+        if (setId && !wordBelongsToSet(word, setId)) continue;
+        const key = `${getCanonicalPhraseKeys(word.term).sort().join('|')}::${normalizeWordPos(word.pos)}`;
+        if (!key.startsWith('::') && seen.has(key)) {
+          const canonical = seen.get(key)!;
+          mergedMemberships.set(canonical.id, Array.from(new Set([
+            ...(mergedMemberships.get(canonical.id) || getWordSetIds(canonical)),
+            ...getWordSetIds(word),
+          ])));
+          removeIds.add(word.id);
+        } else if (!key.startsWith('::')) {
+          seen.set(key, word);
         }
-        const keys = getCanonicalPhraseKeys(w.term);
-        if (keys.length > 0 && keys.some((k) => seen!.has(k))) {
-          removeIds.add(w.id);
-          continue;
-        }
-        for (const k of keys) seen.add(k);
       }
-      // 順便修復被污染的釋義（混入其他單字條目）
-      setWords((prev) =>
-        prev
-          .filter((w) => !removeIds.has(w.id))
-          .map((w) => {
-            if (setId && w.setId !== setId) return w;
-            const d = sanitizeDefinition(w.definition || '');
-            return d && d !== w.definition ? { ...w, definition: d } : w;
-          })
-      );
+      setWords((prev) => prev.filter((word) => !removeIds.has(word.id)).map((word) => {
+        const memberships = mergedMemberships.get(word.id);
+        const definition = sanitizeDefinition(word.definition || '');
+        return memberships || (definition && definition !== word.definition)
+          ? { ...word, ...(memberships ? { setIds: memberships } : {}), ...(definition ? { definition } : {}) }
+          : word;
+      }));
       return removeIds.size;
     },
     [words]

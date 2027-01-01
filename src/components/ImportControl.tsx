@@ -1,5 +1,7 @@
 'use client';
 
+import { wordBelongsToSet, getWordSetIds } from '@/lib/wordMembership';
+
 import { toTraditionalTW } from '@/lib/zhConvert';
 import React, { useState } from 'react';
 import { Upload, X } from 'lucide-react';
@@ -215,7 +217,7 @@ export function ImportControl({ defaultSetId }: { defaultSetId?: string }) {
         return baseItem as never;
       });
 
-      const targetTerms = buildTermSet(words.filter((w) => w.setId === targetId));
+      const targetTerms = buildTermSet(words.filter((w) => wordBelongsToSet(w, targetId)));
       const accepted: typeof importedItems = [];
       const rejected: string[] = [];
       importedItems.forEach((item, idx) => {

@@ -16,6 +16,8 @@ export interface WordSet {
 export interface WordItem {
   id: string;
   setId: string;
+  /** All word-set memberships. Optional for backward compatibility with legacy records. */
+  setIds?: string[];
   term: string;
   pos: string; // e.g., "n.", "v.", "adj.", "phr."
   definition: string;

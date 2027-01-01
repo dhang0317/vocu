@@ -1,5 +1,7 @@
 'use client';
 
+import { wordBelongsToSet, getWordSetIds } from '@/lib/wordMembership';
+
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Volume2, VolumeX } from 'lucide-react';
 import { QuestionType, WordItem } from '@/types/vocu';
@@ -53,7 +55,7 @@ function cleanZhDefinition(def: string, term: string): string {
 
 function buildQuestions(mode: Mode, setId: string, words: WordItem[], childIds: Set<string> = new Set()): Question[] {
   const valid = words.filter((w) => w.term?.trim() && w.definition?.trim());
-  const rawPool = setId === 'all' ? valid : valid.filter((w) => w.setId === setId || childIds.has(w.setId));
+  const rawPool = setId === 'all' ? valid : valid.filter((w) => getWordSetIds(w).some((id) => id === setId || childIds.has(id)));
   const seenTerms = new Set<string>();
   const pool = rawPool.filter((w) => {
     const key = w.term.trim().toLowerCase();
@@ -78,9 +80,11 @@ function buildQuestions(mode: Mode, setId: string, words: WordItem[], childIds: 
   const bySet = new Map<string, WordItem[]>();
   const bySetPos = new Map<string, WordItem[]>();
   for (const w of valid) {
-    const sList = bySet.get(w.setId);
-    if (sList) sList.push(w);
-    else bySet.set(w.setId, [w]);
+    for (const membershipId of getWordSetIds(w)) {
+      const sList = bySet.get(membershipId);
+      if (sList) { if (!sList.some((item) => item.id === w.id)) sList.push(w); }
+      else bySet.set(membershipId, [w]);
+    }
 
     const spKey = `${w.setId}::${w.pos || ''}`;
     const spList = bySetPos.get(spKey);

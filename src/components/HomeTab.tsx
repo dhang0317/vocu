@@ -1,5 +1,7 @@
 'use client';
 
+import { wordBelongsToSet, getWordSetIds } from '@/lib/wordMembership';
+
 import { toTraditionalTW } from '@/lib/zhConvert';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
@@ -268,7 +270,7 @@ export function HomeTab() {
       });
 
       // 寫入前校驗：targetTerm / 文意選填選項必須存在於目標單字集，否則拒絕寫入
-      const targetTerms = buildTermSet(words.filter((w) => w.setId === targetId));
+      const targetTerms = buildTermSet(words.filter((w) => wordBelongsToSet(w, targetId)));
       const accepted: typeof importedItems = [];
       const rejected: string[] = [];
       importedItems.forEach((item, idx) => {

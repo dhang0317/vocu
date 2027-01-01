@@ -1,3 +1,4 @@
+import { wordBelongsToSet, getWordSetIds } from '@/lib/wordMembership';
 import { parseVocabText, extractTextFromPdfFile } from '@/lib/vocabFileParser';
 'use client';
 
@@ -210,7 +211,7 @@ export function VocabTab() {
   // 單字集內頁 (Detail View)
   // ==========================================
   if (selectedSet) {
-    const setWords = words.filter((w) => w.setId === selectedSet.id);
+    const setWords = words.filter((w) => wordBelongsToSet(w, selectedSet.id));
     const setQuizzes = quizBank.filter((q) => q.setId === selectedSet.id);
 
     return (
@@ -905,7 +906,7 @@ export function VocabTab() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {filteredSets.map((set) => {
-            const setWords = words.filter((w) => w.setId === set.id);
+            const setWords = words.filter((w) => wordBelongsToSet(w, set.id));
             const untestedCount = setWords.filter(
               (w) =>
                 analyzeWordPriority(w, practiceLogs, settings.cooldownThreshold).status ===
