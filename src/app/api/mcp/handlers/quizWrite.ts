@@ -6,7 +6,6 @@ import {
   saveMcpQuizzesToSubcollection,
   deleteMcpQuizzesFromSubcollection,
   saveWorkspaceToFirestore,
-  updateWorkspaceTransaction,
 } from '@/lib/firestoreSync';
 import { computeQuestionHash } from '@/lib/masking';
 import { getSentenceComplexity } from '@/lib/quizEngine';
