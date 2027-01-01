@@ -104,13 +104,102 @@ export function subscribeWorkspaceFromFirestore(
   );
 }
 
+function mergeArrayChangesById<T extends { id: string }>(
+  baseItems: T[],
+  nextItems: T[],
+  currentItems: T[]
+): T[] {
+  const baseById = new Map(baseItems.map((item) => [item.id, item]));
+  const nextById = new Map(nextItems.map((item) => [item.id, item]));
+  const mergedById = new Map(currentItems.map((item) => [item.id, item]));
+
+  // Apply local deletions only to records that existed in the local baseline.
+  for (const id of baseById.keys()) {
+    if (!nextById.has(id)) mergedById.delete(id);
+  }
+
+  // Apply local additions and edits. Unchanged local records never overwrite
+  // a newer remote edit; remote-only additions remain in the merged result.
+  for (const [id, nextItem] of nextById) {
+    const baseItem = baseById.get(id);
+    if (!baseItem || JSON.stringify(baseItem) !== JSON.stringify(nextItem)) {
+      mergedById.set(id, nextItem);
+    }
+  }
+
+  const ordered: T[] = [];
+  const emitted = new Set<string>();
+  for (const item of nextItems) {
+    const current = mergedById.get(item.id);
+    if (current && !emitted.has(item.id)) {
+      ordered.push(current);
+      emitted.add(item.id);
+    }
+  }
+  // Keep records added remotely since the baseline instead of dropping them.
+  for (const item of currentItems) {
+    const current = mergedById.get(item.id);
+    if (current && !emitted.has(item.id)) {
+      ordered.push(current);
+      emitted.add(item.id);
+    }
+  }
+  return ordered;
+}
+
+function mergeObjectChanges<T extends Record<string, unknown>>(
+  baseValue: T | undefined,
+  nextValue: T | undefined,
+  currentValue: T | undefined
+): T | undefined {
+  if (!baseValue && !nextValue) return currentValue;
+  if (!baseValue) return { ...(currentValue || {} as T), ...(nextValue || {} as T) } as T;
+  const merged = { ...(currentValue || {}) } as T;
+  const base = baseValue || ({} as T);
+  const next = nextValue || ({} as T);
+  const keys = new Set([...Object.keys(base), ...Object.keys(next)]);
+  for (const key of keys) {
+    const hadBase = Object.prototype.hasOwnProperty.call(base, key);
+    const hasNext = Object.prototype.hasOwnProperty.call(next, key);
+    if (hadBase && !hasNext) {
+      delete merged[key];
+    } else if (hasNext && (!hadBase || JSON.stringify(base[key]) !== JSON.stringify(next[key]))) {
+      merged[key] = next[key];
+    }
+  }
+  return merged;
+}
+
+/**
+ * When a baseline is supplied, persist only the caller's changes against the
+ * latest transaction snapshot. This prevents an old UI snapshot from erasing
+ * records added or edited concurrently by MCP or another client.
+ * Without a baseline this retains full-replacement semantics for backup import.
+ */
 export async function saveWorkspaceToFirestore(
-  data: VocuWorkspaceDoc
+  data: VocuWorkspaceDoc,
+  baseData?: VocuWorkspaceDoc | null
 ): Promise<{ ok: boolean; error?: string }> {
-  const result = await updateWorkspaceTransaction(() => ({
-    next: data,
-    result: undefined,
-  }));
+  const result = await updateWorkspaceTransaction((current) => {
+    if (!baseData || !current) {
+      return { next: data, result: undefined };
+    }
+    const next: VocuWorkspaceDoc = {
+      ...current,
+      ...data,
+      wordSets: mergeArrayChangesById(baseData.wordSets || [], data.wordSets || [], current.wordSets || []),
+      words: mergeArrayChangesById(baseData.words || [], data.words || [], current.words || []),
+      practiceLogs: mergeArrayChangesById(baseData.practiceLogs || [], data.practiceLogs || [], current.practiceLogs || []),
+      quizBank: mergeArrayChangesById(baseData.quizBank || [], data.quizBank || [], current.quizBank || []),
+      settings: mergeObjectChanges(
+        baseData.settings as unknown as Record<string, unknown> | undefined,
+        data.settings as unknown as Record<string, unknown> | undefined,
+        current.settings as unknown as Record<string, unknown> | undefined
+      ) as UserSettings | undefined,
+      updatedAt: data.updatedAt,
+    };
+    return { next, result: undefined };
+  });
   return result.ok ? { ok: true } : { ok: false, error: result.error };
 }
 
