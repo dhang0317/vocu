@@ -767,6 +767,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === 'undefined') return;
     const retryLatestWorkspace = () => {
       if (!workspaceReadyRef.current) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       setWorkspaceRetryToken((value) => value + 1);
     };
     window.addEventListener('online', retryLatestWorkspace);
