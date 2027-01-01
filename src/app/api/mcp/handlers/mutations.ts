@@ -1096,7 +1096,7 @@ export async function handleMutationTool(
         const findSubQuizMatch = (quiz: QuizItem): WordItem | undefined => {
           const candidates: string[] = [];
           if (quiz.type === 'word_bank_cloze') {
-            candidates.push(...getWordBankAnswerCandidates(quiz.answers));
+            candidates.push(...getWordBankRequiredTerms(quiz));
           } else if (quiz.targetTerm) {
             candidates.push(String(quiz.targetTerm).trim().toLowerCase());
           }
