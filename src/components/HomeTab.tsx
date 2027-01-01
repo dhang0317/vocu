@@ -365,6 +365,8 @@ export function HomeTab() {
   }, [selectedSetIds, wordSets]);
   const hasValidSelection = validSelectedSetIds.length > 0;
 
+  // This effect reconciles UI selection with asynchronously changing workspace data.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (validSelectedSetIds.length !== selectedSetIds.length) {
       setSelectedSetIds(validSelectedSetIds);
@@ -384,6 +386,7 @@ export function HomeTab() {
       setSelectedSetIds([recentSetId]);
     }
   }, [isCloudReady, hasValidSelection, recentSetId, wordSets]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   if (wordSets.length === 0) {
     return (
