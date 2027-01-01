@@ -5,6 +5,7 @@ import {
   loadMcpQuizzesBySetId,
   saveMcpQuizzesToSubcollection,
   deleteMcpQuizzesFromSubcollection,
+  deleteWordsWithQuizCleanup,
   updateWorkspaceTransaction,
   migrateLegacyQuizzesToBuckets,
 } from '@/lib/firestoreSync';
@@ -851,156 +852,41 @@ export async function handleMutationTool(
         const rawTerms = Array.isArray(args.terms)
           ? (args.terms as unknown[]).map((value) => String(value || '').trim().toLowerCase()).filter(Boolean)
           : [];
+        const rawSetKey = typeof args.setId === 'string' ? args.setId.trim() : '';
         if (rawWordIds.length === 0 && rawTerms.length === 0) {
           return NextResponse.json(
             { jsonrpc: '2.0', id, error: { code: -32602, message: '請至少提供 wordIds 或 terms 其中一項' } },
             { headers: CORS_HEADERS }
           );
         }
-        const idSet = new Set(rawWordIds);
-        const termSet = new Set(rawTerms);
-        const rawSetKey = typeof args.setId === 'string' ? args.setId.trim() : '';
 
-        // Determine the exact deletion set inside the transaction. This prevents
-        // a stale route-level workspace snapshot from deleting/overwriting newer data.
-        const txRes = await updateWorkspaceTransaction((current) => {
-          if (!current) return { error: '找不到工作區資料。' };
-          let scopedSetId: string | null = null;
-          if (rawSetKey) {
-            const matchedSet = current.wordSets.find(
-              (set) => set.id === rawSetKey || set.title.trim().toLowerCase() === rawSetKey.toLowerCase()
-            );
-            if (!matchedSet) return { error: `找不到單字集：${rawSetKey}` };
-            scopedSetId = matchedSet.id;
-          }
-          const deletedWords = current.words.filter((word) => {
-            const matchesId = idSet.has(word.id);
-            const matchesTerm = termSet.has(word.term.trim().toLowerCase());
-            return (matchesId || matchesTerm) && (!scopedSetId || word.setId === scopedSetId);
-          });
-          if (deletedWords.length === 0) {
-            return {
-              next: current,
-              result: {
-                deletedWords: [],
-                deletedQuizzesCount: 0,
-                removedMainQuestionHashes: [],
-                remainingMainQuestionHashes: current.quizBank.map((quiz) => quiz.questionHash).filter(Boolean),
-              },
-            };
-          }
-          const deletedIds = new Set(deletedWords.map((word) => word.id));
-          const deletedTerms = new Set(deletedWords.map((word) => JSON.stringify([word.setId, word.term.trim().toLowerCase()])));
-          const isDeletedTerm = (setId: string, term: string) => deletedTerms.has(JSON.stringify([setId, term.trim().toLowerCase()]));
-          const quizBank = current.quizBank.filter((quiz) => {
-            if ('wordId' in quiz && deletedIds.has(quiz.wordId)) return false;
-            if ('targetTerm' in quiz && quiz.targetTerm && isDeletedTerm(quiz.setId, quiz.targetTerm)) return false;
-            if (quiz.type === 'word_bank_cloze') {
-              return !getWordBankRequiredTerms(quiz).some((answerTerm) =>
-                isDeletedTerm(quiz.setId, answerTerm)
-              );
-            }
-            return true;
-          });
-          const removedMainQuestionHashes = current.quizBank
-            .filter((quiz) => !quizBank.some((remaining) => remaining.id === quiz.id))
-            .map((quiz) => quiz.questionHash)
-            .filter(Boolean);
-          return {
-            next: {
-              ...current,
-              words: current.words.filter((word) => !deletedIds.has(word.id)),
-              // Preserve historical attempts after vocabulary deletion.
-              quizBank,
-              updatedAt: new Date().toISOString(),
-            },
-            result: {
-              deletedWords,
-              deletedQuizzesCount: current.quizBank.length - quizBank.length,
-              removedMainQuestionHashes,
-              remainingMainQuestionHashes: quizBank.map((quiz) => quiz.questionHash).filter(Boolean),
-            },
-          };
+        const deleteRes = await deleteWordsWithQuizCleanup({
+          wordIds: rawWordIds,
+          terms: rawTerms,
+          setId: rawSetKey,
         });
-
-        if (!txRes.ok || !txRes.result) {
+        if (!deleteRes.ok || !deleteRes.result) {
           return NextResponse.json(
-            { jsonrpc: '2.0', id, error: { code: -32603, message: `刪除單字失敗: ${txRes.error || 'Firestore transaction failed'}` } },
+            { jsonrpc: '2.0', id, error: { code: -32603, message: `刪除單字失敗：${deleteRes.error || 'Firestore transaction failed'}` } },
             { status: 500, headers: CORS_HEADERS }
           );
         }
-        const wordsToDelete = txRes.result.deletedWords;
-        if (wordsToDelete.length === 0) {
-          return NextResponse.json(
-            { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({
-              deletedCount: 0, deletedWords: [], message: '找不到符合條件的單字',
-            }, null, 2) }] } },
-            { headers: CORS_HEADERS }
-          );
-        }
-
-        const deletedIds = new Set(wordsToDelete.map((word) => word.id));
-        const deletedTerms = new Set(wordsToDelete.map((word) => JSON.stringify([word.setId, word.term.trim().toLowerCase()])));
-        const isDeletedTerm = (setId: string, term: string) => deletedTerms.has(JSON.stringify([setId, term.trim().toLowerCase()]));
-        const subQuizzes = await loadMcpQuizzesFromSubcollection(true);
-        const removedSubQuizzes = subQuizzes.filter((quiz) => {
-          if ('wordId' in quiz && deletedIds.has(quiz.wordId)) return true;
-          if ('targetTerm' in quiz && quiz.targetTerm && isDeletedTerm(quiz.setId, quiz.targetTerm)) return true;
-          if (quiz.type === 'word_bank_cloze') {
-            return getWordBankRequiredTerms(quiz).some((answerTerm) =>
-              isDeletedTerm(quiz.setId, answerTerm)
-            );
-          }
-          return false;
-        });
-        const subQuizIds = removedSubQuizzes.map((quiz) => quiz.id);
-
-        if (subQuizIds.length > 0) {
-          const deleteRes = await deleteMcpQuizzesFromSubcollection(subQuizIds);
-          if (!deleteRes.ok) {
-            return NextResponse.json(
-              { jsonrpc: '2.0', id, error: { code: -32603, message: `單字已刪除，但子集合題庫清理失敗，請重試：${deleteRes.error || 'Firestore delete failed'}` } },
-              { status: 500, headers: CORS_HEADERS }
-            );
-          }
-        }
-
-        const retainedQuestionHashes = new Set([
-          ...txRes.result.remainingMainQuestionHashes,
-          ...subQuizzes
-            .filter((quiz) => !removedSubQuizzes.some((removed) => removed.id === quiz.id))
-            .map((quiz) => quiz.questionHash),
-        ].filter(Boolean));
-        const questionHashesToRemove = new Set([
-          ...txRes.result.removedMainQuestionHashes,
-          ...removedSubQuizzes.map((quiz) => quiz.questionHash),
-        ].filter((hash) => Boolean(hash) && !retainedQuestionHashes.has(hash)));
-        if (questionHashesToRemove.size > 0) {
-          const ratingsRes = await updateWorkspaceTransaction((current) => {
-            if (!current) return { error: '找不到工作區資料。' };
-            if (!current.settings?.questionRatings) return { next: current, result: undefined };
-            const questionRatings = Object.fromEntries(
-              Object.entries(current.settings.questionRatings).filter(([hash]) => !questionHashesToRemove.has(hash))
-            );
-            return {
-              next: { ...current, settings: { ...current.settings, questionRatings }, updatedAt: new Date().toISOString() },
-              result: undefined,
-            };
-          });
-          if (!ratingsRes.ok) {
-            return NextResponse.json(
-              { jsonrpc: '2.0', id, error: { code: -32603, message: `單字已刪除、題庫已清理，但評分資料清理失敗，請重試：${ratingsRes.error || 'Firestore transaction failed'}` } },
-              { status: 500, headers: CORS_HEADERS }
-            );
-          }
-        }
 
         return NextResponse.json(
-          { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({
-            deletedCount: wordsToDelete.length,
-            deletedQuizzesCount: txRes.result.deletedQuizzesCount + subQuizIds.length,
-            deletedWords: wordsToDelete.map((word) => ({ id: word.id, setId: word.setId, term: word.term })),
-          }, null, 2) }] } },
+          {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              content: [{
+                type: 'text',
+                text: JSON.stringify({
+                  deletedCount: deleteRes.result.deletedWords.length,
+                  deletedQuizzesCount: deleteRes.result.deletedQuizzesCount,
+                  deletedWords: deleteRes.result.deletedWords,
+                }, null, 2),
+              }],
+            },
+          },
           { headers: CORS_HEADERS }
         );
       }
