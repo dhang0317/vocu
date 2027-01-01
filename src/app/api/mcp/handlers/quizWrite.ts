@@ -1068,35 +1068,16 @@ export async function handleQuizWriteTool(
           }
 
           if (nextItem.type === 'word_bank_cloze') {
-            const targetTerms = new Map<string, string>();
-            for (const word of workspace.words) {
-              if (word.setId !== nextItem.setId) continue;
-              const key = String(word.term || '').trim().toLowerCase();
-              if (key && !targetTerms.has(key)) targetTerms.set(key, word.id);
-              const normalized = normalizePhraseFormula(key);
-              if (normalized && !targetTerms.has(normalized)) targetTerms.set(normalized, word.id);
-            }
-
-            const reboundOptions = nextItem.options.map((option) => {
-              const wordId = matchTermInMap(targetTerms, option.term, option.term);
-              return wordId ? { ...option, wordId } : null;
-            });
-            const reboundAnswers = nextItem.answers.map((answer) => {
-              const wordId = matchTermInMap(targetTerms, answer.term, answer.term);
-              return wordId ? { ...answer, wordId } : null;
-            });
-            const unmatchedTerms = [
-              ...nextItem.options.filter((_, index) => !reboundOptions[index]).map((option) => option.term),
-              ...nextItem.answers.filter((_, index) => !reboundAnswers[index]).map((answer) => answer.term),
-            ];
-            if (unmatchedTerms.length > 0) {
+            const targetWords = workspace.words.filter((word) => word.setId === nextItem.setId);
+            const rebound = rebindWordBankCloze(nextItem.options, nextItem.answers, targetWords);
+            if (rebound.error) {
               return NextResponse.json(
                 {
                   jsonrpc: '2.0',
                   id,
                   error: {
                     code: -32602,
-                    message: `目標單字集「${nextItem.setId}」找不到文意選填選項／答案對應的單字：${Array.from(new Set(unmatchedTerms)).slice(0, 5).join(', ')}，未更新題目。`,
+                    message: `題目「${nextItem.id}」無法更新：${rebound.error}，未更新題目。`,
                   },
                 },
                 { headers: CORS_HEADERS }
@@ -1104,8 +1085,8 @@ export async function handleQuizWriteTool(
             }
             nextItem = {
               ...nextItem,
-              options: reboundOptions as typeof nextItem.options,
-              answers: reboundAnswers as typeof nextItem.answers,
+              options: rebound.options,
+              answers: rebound.answers,
             };
           }
 
@@ -1412,13 +1393,6 @@ export async function handleQuizWriteTool(
 
         const targetWords = workspace.words.filter((w) => w.setId === targetSet.id);
         const targetTerms = buildTermSet(targetWords);
-        const targetTermsMap = new Map<string, string>();
-        for (const w of targetWords) {
-          const k = String(w.term || '').trim().toLowerCase();
-          if (k && !targetTermsMap.has(k)) targetTermsMap.set(k, w.id);
-          const np = normalizePhraseFormula(k);
-          if (np && !targetTermsMap.has(np)) targetTermsMap.set(np, w.id);
-        }
 
         const subQuizzes = await loadMcpQuizzesFromSubcollection(true);
         const subMap = new Map(subQuizzes.map((q) => [q.id, q]));
@@ -1440,26 +1414,15 @@ export async function handleQuizWriteTool(
 
           let updated: QuizItem;
           if (existing.type === 'word_bank_cloze') {
-            const reboundOptions = existing.options.map((option) => {
-              const wordId = matchTermInMap(targetTermsMap, option.term, option.term);
-              return wordId ? { ...option, wordId } : null;
-            });
-            const reboundAnswers = existing.answers.map((answer) => {
-              const wordId = matchTermInMap(targetTermsMap, answer.term, answer.term);
-              return wordId ? { ...answer, wordId } : null;
-            });
-            const unmatchedTerms = [
-              ...existing.options.filter((_, index) => !reboundOptions[index]).map((option) => option.term),
-              ...existing.answers.filter((_, index) => !reboundAnswers[index]).map((answer) => answer.term),
-            ];
-            if (unmatchedTerms.length > 0) {
+            const rebound = rebindWordBankCloze(existing.options, existing.answers, targetWords);
+            if (rebound.error) {
               return NextResponse.json(
                 {
                   jsonrpc: '2.0',
                   id,
                   error: {
                     code: -32602,
-                    message: `目標單字集「${targetSet.title}」找不到文意選填選項／答案對應的單字：${Array.from(new Set(unmatchedTerms)).slice(0, 5).join(', ')}，未搬移題目。`,
+                    message: `題目「${existing.id}」無法搬移至「${targetSet.title}」：${rebound.error}，未搬移題目。`,
                   },
                 },
                 { headers: CORS_HEADERS }
@@ -1468,8 +1431,8 @@ export async function handleQuizWriteTool(
             updated = {
               ...existing,
               setId: targetSet.id,
-              options: reboundOptions as typeof existing.options,
-              answers: reboundAnswers as typeof existing.answers,
+              options: rebound.options,
+              answers: rebound.answers,
             };
           } else {
             const baseTerm = 'baseTerm' in existing ? String(existing.baseTerm || '') : '';
