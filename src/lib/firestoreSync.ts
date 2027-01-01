@@ -10,6 +10,7 @@ export interface VocuWorkspaceDoc {
   quizBank: QuizItem[];
   settings?: UserSettings;
   updatedAt: string;
+  deletingWordSetIds?: string[];
 }
 
 const WORKSPACE_COLLECTION = 'vocu_workspaces';
@@ -297,7 +298,8 @@ export async function saveWorkspaceToFirestore(
 }
 
 export async function updateWorkspaceTransaction<T>(
-  updater: (current: VocuWorkspaceDoc | null) => { next: VocuWorkspaceDoc; result: T } | { error: string }
+  updater: (current: VocuWorkspaceDoc | null) => { next: VocuWorkspaceDoc; result: T } | { error: string },
+  allowEmptyWords = false
 ): Promise<{ ok: boolean; result?: T; error?: string; docSizeBytes?: number }> {
   let lastDocSizeBytes: number | undefined;
   try {
@@ -359,7 +361,7 @@ export async function updateWorkspaceTransaction<T>(
       if ('error' in outcome) throw new Error(outcome.error);
 
       const nextWords = Array.isArray(outcome.next.words) ? outcome.next.words : [];
-      if (nextWords.length === 0 && (existingBuckets.size > 0 || wordsFromStorage.length > 0)) {
+      if (!allowEmptyWords && nextWords.length === 0 && (existingBuckets.size > 0 || wordsFromStorage.length > 0)) {
         throw new Error(
           'Refusing to replace existing cloud words with an empty list. Reload the workspace before saving.'
         );
@@ -498,10 +500,14 @@ export async function saveMcpQuizzesToSubcollection(
           throw new Error('Quiz write rejected: workspace no longer exists.');
         }
         const currentWorkspace = workspaceSnap.data() as VocuWorkspaceDoc;
+        const deletingSetIds = new Set(currentWorkspace.deletingWordSetIds || []);
         const termsBySetId = new Map<string, Set<string>>();
         for (const item of items) {
           if (!item || !item.id) continue;
           const targetSetId = String(item.setId || '').trim();
+          if (deletingSetIds.has(targetSetId)) {
+            throw new Error(`Quiz write rejected: target word set "${targetSetId}" is being deleted.`);
+          }
           const targetSet = currentWorkspace.wordSets.find((set) => set.id === targetSetId);
           if (!targetSet) {
             throw new Error(
@@ -985,8 +991,16 @@ export async function deleteQuizzesBySetId(
     );
     const workspaceRef = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
 
-    // Delete bucket and legacy records together. Splitting these phases lets
-    // a legacy migration recreate a bucket after the bucket-only phase ends.
+    // Mark deletion before cleaning subcollections. Quiz writers check this marker transactionally.
+    const markResult = await updateWorkspaceTransaction((current) => {
+      if (!current) return { error: '找不到工作區資料。' };
+      if (!current.wordSets.some((set) => set.id === setId)) return { next: current, result: undefined };
+      const deletingWordSetIds = Array.from(new Set([...(current.deletingWordSetIds || []), setId]));
+      return { next: { ...current, deletingWordSetIds, updatedAt: new Date().toISOString() }, result: undefined };
+    });
+    if (!markResult.ok) throw new Error(markResult.error || '無法標記單字集刪除狀態。');
+
+    // Keep the marker until quiz cleanup and workspace removal both complete.
     for (let round = 0; round < 20; round++) {
       const removedThisRound = await retryStaleSnapshot(async () => {
         // Bind both query results to one workspace revision. If a migration
@@ -1051,6 +1065,32 @@ export async function deleteQuizzesBySetId(
 
       deletedCount += removedThisRound;
       if (removedThisRound === 0) {
+        // Remove the set and its words atomically after all quiz records are gone.
+        const finalizeResult = await updateWorkspaceTransaction((current) => {
+          if (!current) return { error: '找不到工作區資料，無法完成單字集刪除。' };
+          const remainingSets = current.wordSets
+            .filter((set) => set.id !== setId)
+            .map((set) => {
+              if (set.parentId !== setId) return set;
+              const { parentId: _removedParentId, ...orphanedChild } = set;
+              void _removedParentId;
+              return orphanedChild;
+            });
+          return {
+            next: {
+              ...current,
+              wordSets: remainingSets,
+              words: current.words.filter((word) => word.setId !== setId),
+              quizBank: current.quizBank.filter((quiz) => quiz.setId !== setId),
+              deletingWordSetIds: (current.deletingWordSetIds || []).filter((id) => id !== setId),
+              updatedAt: new Date().toISOString(),
+            },
+            result: undefined,
+          };
+        }, true);
+        if (!finalizeResult.ok) {
+          throw new Error('題庫已清理，但工作區最終刪除未完成，請重試。 ' + (finalizeResult.error || ''));
+        }
         invalidateMcpQuizzesCache();
         return { ok: true, deletedCount };
       }
