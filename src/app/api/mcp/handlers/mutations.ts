@@ -909,7 +909,7 @@ export async function handleMutationTool(
           wordsToDelete.map((w) => w.term.trim().toLowerCase()).filter(Boolean)
         );
 
-        const subQuizzes = await loadMcpQuizzesFromSubcollection();
+        const subQuizzes = await loadMcpQuizzesFromSubcollection(true);
         const subQuizIdsToDelete = subQuizzes
           .filter((q) => {
             if ('wordId' in q && deletedIdSet.has(q.wordId)) return true;
@@ -1064,7 +1064,7 @@ export async function handleMutationTool(
 
         const removedWordsCount = workspace.words.filter((w) => w.setId === targetSet.id).length;
 
-        const subQuizzes = await loadMcpQuizzesFromSubcollection();
+        const subQuizzes = await loadMcpQuizzesFromSubcollection(true);
         const targetSubQuizzes = subQuizzes.filter((q) => q.setId === targetSet.id);
         const reassignedSubQuizzes: QuizItem[] = [];
         const removedSubQuizzes: QuizItem[] = [];
