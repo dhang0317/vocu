@@ -31,7 +31,9 @@ export async function loadWordsFromBuckets(): Promise<WordItem[] | null> {
       WORD_BUCKETS_SUBCOLLECTION
     );
     const snap = await getDocs(colRef);
-    if (snap.empty) return null;
+    // An empty bucket collection is a valid legacy state: older workspaces
+    // may still store their words in the main workspace document.
+    if (snap.empty) return [];
     const buckets: WordBucketDoc[] = [];
     snap.forEach((d) => buckets.push(d.data() as WordBucketDoc));
     buckets.sort((a, b) => (a.bucketIndex ?? 0) - (b.bucketIndex ?? 0));
@@ -65,9 +67,10 @@ export async function loadWorkspaceFromFirestore(): Promise<VocuWorkspaceDoc | n
     const [snap, bucketWords] = await Promise.all([getDoc(ref), loadWordsFromBuckets()]);
     if (!snap.exists()) return null;
     const data = snap.data() as VocuWorkspaceDoc;
-    if (bucketWords !== null) {
+    if (bucketWords !== null && bucketWords.length > 0) {
       return { ...data, words: bucketWords };
     }
+    // Preserve legacy main-document words when no bucket documents exist.
     return data;
   } catch (err) {
     console.error('Firestore load error:', err);
