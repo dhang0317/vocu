@@ -911,7 +911,20 @@ export async function handleMutationTool(
           .filter((q) => 'wordId' in q && deletedIdSet.has(q.wordId))
           .map((q) => q.id);
         if (subQuizIdsToDelete.length > 0) {
-          await deleteMcpQuizzesFromSubcollection(subQuizIdsToDelete);
+          const deleteRes = await deleteMcpQuizzesFromSubcollection(subQuizIdsToDelete);
+          if (!deleteRes.ok) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                error: {
+                  code: -32603,
+                  message: `刪除單字題庫失敗，已中止單字刪除：${deleteRes.error || 'Firestore delete failed'}`,
+                },
+              },
+              { status: 500, headers: CORS_HEADERS }
+            );
+          }
         }
 
         const updatedWorkspace = {
@@ -1044,11 +1057,37 @@ export async function handleMutationTool(
           }
         }
         if (reassignedSubQuizzes.length > 0) {
-          await saveMcpQuizzesToSubcollection(reassignedSubQuizzes);
+          const reassignRes = await saveMcpQuizzesToSubcollection(reassignedSubQuizzes);
+          if (!reassignRes.ok) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                error: {
+                  code: -32603,
+                  message: `重新指派題庫失敗，已中止單字集刪除：${reassignRes.error || 'Firestore save failed'}`,
+                },
+              },
+              { status: 500, headers: CORS_HEADERS }
+            );
+          }
         }
         const subQuizIdsToDelete = removedSubQuizzes.map((q) => q.id);
         if (subQuizIdsToDelete.length > 0) {
-          await deleteMcpQuizzesFromSubcollection(subQuizIdsToDelete);
+          const deleteRes = await deleteMcpQuizzesFromSubcollection(subQuizIdsToDelete);
+          if (!deleteRes.ok) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                error: {
+                  code: -32603,
+                  message: `刪除單字集題庫失敗，已中止單字集刪除：${deleteRes.error || 'Firestore delete failed'}`,
+                },
+              },
+              { status: 500, headers: CORS_HEADERS }
+            );
+          }
         }
 
         const nextMainQuizBank: QuizItem[] = [];
