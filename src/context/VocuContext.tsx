@@ -741,6 +741,9 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const startQuiz = useCallback((config: ActiveQuizConfig) => {
+    // Prevent QuizModal from building a session from stale/incomplete quiz data.
+    // The loader below will mark readiness again after the selected set is checked.
+    setQuizzesReady(false);
     if (config.setId !== 'all') {
       setRecentSetId(config.setId);
     }
