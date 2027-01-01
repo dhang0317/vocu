@@ -153,9 +153,15 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     ...INITIAL_USER_SETTINGS,
     ...readStorage(STORAGE_KEYS.SETTINGS, INITIAL_USER_SETTINGS),
   }));
-  const [recentSetId, setRecentSetId] = useState<string>(() =>
-    readStorage(STORAGE_KEYS.RECENT_SET, '')
-  );
+  const [recentSetId, setRecentSetId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      // RECENT_SET is stored as a raw string (unlike the JSON-serialized keys).
+      return localStorage.getItem(STORAGE_KEYS.RECENT_SET) || '';
+    } catch {
+      return '';
+    }
+  });
   const [quizLoadRetryToken, setQuizLoadRetryToken] = useState(0);
   const [workspaceRetryToken, setWorkspaceRetryToken] = useState(0);
   const [workspaceLoadRetryToken, setWorkspaceLoadRetryToken] = useState(0);
