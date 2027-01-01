@@ -924,6 +924,7 @@ export async function handleMutationTool(
 
           const nextMainQuizBank: QuizItem[] = [];
           const removedHashes = new Set<string>();
+          let removedMainQuizzesCount = 0;
           let reassignedMainQuizzesCount = 0;
           for (const quiz of current.quizBank) {
             if (quiz.setId !== targetSet.id) {
@@ -936,6 +937,7 @@ export async function handleMutationTool(
               reassignedMainQuizzesCount++;
             } else {
               removedHashes.add(quiz.questionHash);
+              removedMainQuizzesCount++;
             }
           }
           for (const quiz of targetSubQuizzes) {
@@ -968,7 +970,7 @@ export async function handleMutationTool(
               reassignedMainQuizzesCount,
               subQuizUpdates,
               subQuizIdsToDelete,
-              removedMainQuizzesCount: removedHashes.size - subQuizIdsToDelete.length,
+              removedMainQuizzesCount,
             },
           };
         });
