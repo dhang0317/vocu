@@ -1244,7 +1244,10 @@ export async function deleteWordsWithQuizCleanup(
       });
       matchedExistingTombstones.forEach((word) => deletingById.set(word.id, word));
       const deletingWords = Array.from(deletingById.values());
-      const deletedWords = [...deletingWords, ...detachedWords];
+      const deletedWords: Array<{ id: string; setId: string; setIds?: string[]; term: string }> = [
+        ...deletingWords,
+        ...detachedWords,
+      ];
       if (deletedWords.length === 0) {
         return {
           next: current,
