@@ -95,8 +95,8 @@ interface VocuContextType {
   ) => void;
 
   // MCP / Custom Quiz Ingestion
-  addCustomQuizItem: (item: QuizItem) => void;
-  addCustomQuizItems: (items: QuizItem[]) => void;
+  addCustomQuizItem: (item: QuizItem) => Promise<boolean>;
+  addCustomQuizItems: (items: QuizItem[]) => Promise<boolean>;
 
   // Settings & Data Backup
   updateSettings: (patch: Partial<UserSettings>) => void;
@@ -1151,15 +1151,36 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const addCustomQuizItem = useCallback((item: QuizItem) => {
-    setQuizBank((prev) => [item, ...prev]);
-    saveMcpQuizzesToSubcollection([item]);
+  const addCustomQuizItem = useCallback(async (item: QuizItem): Promise<boolean> => {
+    try {
+      const result = await saveMcpQuizzesToSubcollection([item]);
+      if (!result.ok) {
+        console.error('新增題目儲存失敗，未更新本機題庫：', result.error);
+        return false;
+      }
+      setQuizBank((prev) => [item, ...prev.filter((existing) => existing.id !== item.id)]);
+      return true;
+    } catch (err) {
+      console.error('新增題目時發生未預期錯誤：', err);
+      return false;
+    }
   }, []);
 
-  const addCustomQuizItems = useCallback((items: QuizItem[]) => {
-    if (items.length === 0) return;
-    setQuizBank((prev) => [...items, ...prev]);
-    saveMcpQuizzesToSubcollection(items);
+  const addCustomQuizItems = useCallback(async (items: QuizItem[]): Promise<boolean> => {
+    if (items.length === 0) return true;
+    try {
+      const result = await saveMcpQuizzesToSubcollection(items);
+      if (!result.ok) {
+        console.error('批次新增題目儲存失敗，未更新本機題庫：', result.error);
+        return false;
+      }
+      const incomingIds = new Set(items.map((item) => item.id));
+      setQuizBank((prev) => [...items, ...prev.filter((existing) => !incomingIds.has(existing.id))]);
+      return true;
+    } catch (err) {
+      console.error('批次新增題目時發生未預期錯誤：', err);
+      return false;
+    }
   }, []);
 
   const updateSettings = useCallback((patch: Partial<UserSettings>) => {
