@@ -850,7 +850,7 @@ export async function handleMutationTool(
             if ('wordId' in quiz && deletedIds.has(quiz.wordId)) return false;
             if ('targetTerm' in quiz && quiz.targetTerm && isDeletedTerm(quiz.setId, quiz.targetTerm)) return false;
             if (quiz.type === 'word_bank_cloze') {
-              return !getWordBankAnswerCandidates(quiz.answers).some((answerTerm) =>
+              return !getWordBankRequiredTerms(quiz).some((answerTerm) =>
                 isDeletedTerm(quiz.setId, answerTerm)
               );
             }
@@ -892,7 +892,7 @@ export async function handleMutationTool(
           if ('wordId' in quiz && deletedIds.has(quiz.wordId)) return true;
           if ('targetTerm' in quiz && quiz.targetTerm && isDeletedTerm(quiz.setId, quiz.targetTerm)) return true;
           if (quiz.type === 'word_bank_cloze') {
-            return getWordBankAnswerCandidates(quiz.answers).some((answerTerm) =>
+            return getWordBankRequiredTerms(quiz).some((answerTerm) =>
               isDeletedTerm(quiz.setId, answerTerm)
             );
           }
