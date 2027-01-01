@@ -167,7 +167,7 @@ export async function updateWorkspaceTransaction<T>(
       }
 
       const cleanJson = JSON.stringify({ ...outcome.next, words: [] });
-      lastDocSizeBytes = Buffer.byteLength(cleanJson, 'utf8');
+      lastDocSizeBytes = new TextEncoder().encode(cleanJson).length;
       const cleanData = JSON.parse(cleanJson);
       const nowIso = new Date().toISOString();
       const nextIds = new Set<string>();
