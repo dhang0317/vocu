@@ -282,7 +282,7 @@ export async function handleWordQueryTool(
                 const obj = raw as Record<string, unknown>;
                 t = String(obj.term || obj.word || obj.text || obj.value || '').trim();
               }
-              if (t && !/^[A-J]$/i.test(t)) extractedTerms.add(t.toLowerCase());
+              if (t && !/^[A-J]$/.test(t)) extractedTerms.add(t.toLowerCase());
             }
             for (const ans of q.answers ?? []) {
               const raw = ans as unknown;
@@ -293,7 +293,7 @@ export async function handleWordQueryTool(
                 const obj = raw as Record<string, unknown>;
                 t = String(obj.term || obj.word || obj.answer || obj.text || obj.value || '').trim();
               }
-              if (t && !/^[A-J]$/i.test(t)) extractedTerms.add(t.toLowerCase());
+              if (t && !/^[A-J]$/.test(t)) extractedTerms.add(t.toLowerCase());
             }
             for (const rawKey of extractedTerms) {
               rawByType[q.type].set(rawKey, (rawByType[q.type].get(rawKey) ?? 0) + 1);
