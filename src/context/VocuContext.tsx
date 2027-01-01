@@ -536,13 +536,11 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     let requestSettled = false;
 
     const activeSetIds = new Set<string>();
-    if (activeQuiz?.setId === 'all') {
+    if (activeQuiz?.setId === 'all' || !activeQuiz) {
       wordSets.forEach((s) => activeSetIds.add(s.id));
-    } else if (activeQuiz) {
+    } else {
       if (activeQuiz.setId) activeSetIds.add(activeQuiz.setId);
       (activeQuiz.setIds || []).forEach((id) => activeSetIds.add(id));
-    } else if (recentSetId) {
-      activeSetIds.add(recentSetId);
     }
 
     // QuizModal also includes a selected set's direct child sets when building
