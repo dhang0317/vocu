@@ -206,7 +206,7 @@ export function normalizeVocabEntry(input: {
   const rawTerm = stripBasicNoise(input.term)
     .replace(/^(?:\(\d+\)|\d+[\.\):、]|[•●▪▸\-*])\s+/, '')
     .replace(/\[[^\]]*\]/g, ' ')
-    .replace(/\/[^/]*\//g, ' ')
+    .replace(/\/([^/\s][^/]*)\/(?=\s|$)/g, ' ')
     .replace(/[（(][^）)]*(?:研四六|托雅|高研|四六|TOEIC|\d+\/\d+)[^）)]*[）)]/gi, ' ')
     .replace(/^["']|["']$/g, '')
     .replace(/\s+/g, ' ')
