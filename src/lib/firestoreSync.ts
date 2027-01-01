@@ -260,96 +260,96 @@ export async function saveMcpQuizzesToSubcollection(
       DEFAULT_DOC_ID,
       QUIZ_BUCKETS_SUBCOLLECTION
     );
-    const snap = await getDocs(bucketColRef);
+    await runTransaction(db, async (tx) => {
+      // Read all buckets inside the transaction so concurrent writers cause
+      // Firestore to retry instead of overwriting each other's quiz changes.
+      const snap = await tx.get(query(bucketColRef));
+      const existingBucketsBySet = new Map<string, string[]>();
+      const itemsBySet = new Map<string, Map<string, QuizItem>>();
+      const idToOldSet = new Map<string, string>();
 
-    // Group existing bucket docs and items by setId
-    const existingBucketsBySet = new Map<string, string[]>();
-    const itemsBySet = new Map<string, Map<string, QuizItem>>();
-    const idToOldSet = new Map<string, string>();
+      snap.forEach((d) => {
+        const data = d.data() as QuizBucketDoc;
+        const setId = data.setId || '__unassigned__';
+        const ids = existingBucketsBySet.get(setId) || [];
+        ids.push(d.id);
+        existingBucketsBySet.set(setId, ids);
 
-    snap.forEach((d) => {
-      const data = d.data() as QuizBucketDoc;
-      const setId = data.setId || '__unassigned__';
-      const ids = existingBucketsBySet.get(setId) || [];
-      ids.push(d.id);
-      existingBucketsBySet.set(setId, ids);
-
-      let setMap = itemsBySet.get(setId);
-      if (!setMap) {
-        setMap = new Map<string, QuizItem>();
-        itemsBySet.set(setId, setMap);
-      }
-      if (Array.isArray(data.items)) {
-        for (const q of data.items) {
-          if (q && q.id) {
-            setMap.set(q.id, q);
-            idToOldSet.set(q.id, setId);
+        let setMap = itemsBySet.get(setId);
+        if (!setMap) {
+          setMap = new Map<string, QuizItem>();
+          itemsBySet.set(setId, setMap);
+        }
+        if (Array.isArray(data.items)) {
+          for (const q of data.items) {
+            if (q && q.id) {
+              setMap.set(q.id, q);
+              idToOldSet.set(q.id, setId);
+            }
           }
         }
+      });
+
+      const affectedSets = new Set<string>();
+      for (const raw of items) {
+        if (!raw || !raw.id) continue;
+        const cleanItem = JSON.parse(JSON.stringify(raw)) as QuizItem;
+        const targetSetId = cleanItem.setId || '__unassigned__';
+        const oldSetId = idToOldSet.get(cleanItem.id);
+        if (oldSetId && oldSetId !== targetSetId) {
+          itemsBySet.get(oldSetId)?.delete(cleanItem.id);
+          affectedSets.add(oldSetId);
+        }
+        let targetMap = itemsBySet.get(targetSetId);
+        if (!targetMap) {
+          targetMap = new Map<string, QuizItem>();
+          itemsBySet.set(targetSetId, targetMap);
+        }
+        targetMap.set(cleanItem.id, cleanItem);
+        affectedSets.add(targetSetId);
+      }
+
+      const ops: Array<
+        | { type: 'set'; id: string; data: QuizBucketDoc }
+        | { type: 'delete'; id: string }
+      > = [];
+      const nowIso = new Date().toISOString();
+
+      for (const setId of affectedSets) {
+        const allSetItems = Array.from(itemsBySet.get(setId)?.values() || []);
+        const newBucketIds = new Set<string>();
+        for (let i = 0; i < allSetItems.length; i += QUIZ_BUCKET_SIZE) {
+          const bucketIndex = Math.floor(i / QUIZ_BUCKET_SIZE);
+          const bucketId = makeQuizBucketId(setId, bucketIndex);
+          newBucketIds.add(bucketId);
+          ops.push({
+            type: 'set',
+            id: bucketId,
+            data: {
+              setId,
+              bucketIndex,
+              items: allSetItems.slice(i, i + QUIZ_BUCKET_SIZE),
+              updatedAt: nowIso,
+            },
+          });
+        }
+        const prevBucketIds = existingBucketsBySet.get(setId) || [];
+        for (const oldId of prevBucketIds) {
+          if (!newBucketIds.has(oldId)) ops.push({ type: 'delete', id: oldId });
+        }
+      }
+
+      if (ops.length > 450) {
+        throw new Error(
+          `Quiz update requires ${ops.length} Firestore writes; maximum safe transaction size is 450.`
+        );
+      }
+      for (const op of ops) {
+        const bucketRef = doc(bucketColRef, op.id);
+        if (op.type === 'set') tx.set(bucketRef, op.data);
+        else tx.delete(bucketRef);
       }
     });
-
-    const affectedSets = new Set<string>();
-    for (const raw of items) {
-      if (!raw || !raw.id) continue;
-      const cleanItem = JSON.parse(JSON.stringify(raw)) as QuizItem;
-      const targetSetId = cleanItem.setId || '__unassigned__';
-      const oldSetId = idToOldSet.get(cleanItem.id);
-      if (oldSetId && oldSetId !== targetSetId) {
-        itemsBySet.get(oldSetId)?.delete(cleanItem.id);
-        affectedSets.add(oldSetId);
-      }
-      let targetMap = itemsBySet.get(targetSetId);
-      if (!targetMap) {
-        targetMap = new Map<string, QuizItem>();
-        itemsBySet.set(targetSetId, targetMap);
-      }
-      targetMap.set(cleanItem.id, cleanItem);
-      affectedSets.add(targetSetId);
-    }
-
-    const ops: Array<{ type: 'set'; id: string; data: QuizBucketDoc } | { type: 'delete'; id: string }> = [];
-    const nowIso = new Date().toISOString();
-
-    for (const setId of affectedSets) {
-      const allSetItems = Array.from(itemsBySet.get(setId)?.values() || []);
-      const newBucketIds = new Set<string>();
-      for (let i = 0; i < allSetItems.length; i += QUIZ_BUCKET_SIZE) {
-        const bucketIndex = Math.floor(i / QUIZ_BUCKET_SIZE);
-        const bucketId = makeQuizBucketId(setId, bucketIndex);
-        newBucketIds.add(bucketId);
-        ops.push({
-          type: 'set',
-          id: bucketId,
-          data: {
-            setId,
-            bucketIndex,
-            items: allSetItems.slice(i, i + QUIZ_BUCKET_SIZE),
-            updatedAt: nowIso,
-          },
-        });
-      }
-      const prevBucketIds = existingBucketsBySet.get(setId) || [];
-      for (const oldId of prevBucketIds) {
-        if (!newBucketIds.has(oldId)) {
-          ops.push({ type: 'delete', id: oldId });
-        }
-      }
-    }
-
-    const BATCH_LIMIT = 450;
-    for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
-      const batch = writeBatch(db);
-      for (const op of ops.slice(i, i + BATCH_LIMIT)) {
-        const ref = doc(bucketColRef, op.id);
-        if (op.type === 'set') {
-          batch.set(ref, op.data);
-        } else {
-          batch.delete(ref);
-        }
-      }
-      await batch.commit();
-    }
 
     invalidateMcpQuizzesCache();
     return { ok: true };
