@@ -50,7 +50,7 @@ function isAuthorized(req: NextRequest): boolean {
   const expectedKey = process.env.MCP_API_KEY;
   if (!expectedKey) return true;
   const authorization = req.headers.get('authorization') || '';
-  const bearer = authorization.match(/^Bearer\\s+(.+)$/i)?.[1]?.trim();
+  const bearer = authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
   const supplied = bearer || req.headers.get('x-mcp-api-key') || '';
   return supplied === expectedKey;
 }
