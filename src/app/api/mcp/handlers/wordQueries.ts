@@ -327,10 +327,11 @@ export async function handleWordQueryTool(
           let allEntries: Array<{ term: string; count: number; variants?: Array<{ term: string; count: number }> }>;
           if (groupByLemma && rawM) {
             const grouped = new Map<string, { total: number; variants: Array<{ term: string; count: number }> }>();
+            const knownCanonicalTerms = new Set(m.keys());
             for (const [rawTerm, count] of rawM.entries()) {
               const canon = toCanonicalTerm(rawTerm);
               const cands = getLemmaCandidates(canon).sort((a, b) => a.length - b.length || a.localeCompare(b));
-              const root = cands[0] || canon;
+              const root = cands.find((candidate) => knownCanonicalTerms.has(candidate)) || canon;
               if (!grouped.has(root)) grouped.set(root, { total: 0, variants: [] });
               const g = grouped.get(root)!;
               g.total += count;
