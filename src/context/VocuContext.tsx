@@ -1121,20 +1121,53 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
 
   const updateWord = useCallback(
     (id: string, data: { term: string; pos: string; definition: string }) => {
-      setWords((prev) =>
-        prev.map((w) =>
-          w.id === id
-            ? {
-                ...w,
-                term: data.term.trim(),
-                pos: data.pos.trim() || 'n.',
-                definition: toTraditionalTW(data.definition.trim()),
-              }
-            : w
-        )
+      const current = words.find((word) => word.id === id);
+      if (!current) return;
+      const term = data.term.trim();
+      const pos = data.pos.trim() || 'n.';
+      const keys = new Set(getCanonicalPhraseKeys(term));
+      const duplicate = words.find((word) =>
+        word.id !== id &&
+        normalizeWordPos(word.pos) === normalizeWordPos(pos) &&
+        getCanonicalPhraseKeys(word.term).some((key) => keys.has(key))
       );
+      const updated: WordItem = {
+        ...current,
+        term,
+        pos,
+        definition: toTraditionalTW(data.definition.trim()),
+        ...(duplicate ? {
+          setIds: Array.from(new Set([...getWordSetIds(current), ...getWordSetIds(duplicate)])),
+          wrongCount: Math.max(current.wrongCount || 0, duplicate.wrongCount || 0),
+          consecutiveCorrect: Math.max(current.consecutiveCorrect || 0, duplicate.consecutiveCorrect || 0),
+          lastSeenAt: [current.lastSeenAt, duplicate.lastSeenAt].filter(Boolean).sort().at(-1) || null,
+          definition: toTraditionalTW(data.definition.trim()) || duplicate.definition,
+        } : {}),
+      };
+      setWords((prev) => prev.filter((word) => !duplicate || word.id !== duplicate.id)
+        .map((word) => word.id === id ? updated : word));
+      if (duplicate) {
+        const remapQuiz = (quiz: QuizItem): QuizItem => quiz.type === 'word_bank_cloze'
+          ? {
+              ...quiz,
+              options: (quiz.options || []).map((entry) => entry.wordId === duplicate.id ? { ...entry, wordId: id } : entry),
+              answers: (quiz.answers || []).map((entry) => entry.wordId === duplicate.id ? { ...entry, wordId: id } : entry),
+            }
+          : ('wordId' in quiz && quiz.wordId === duplicate.id ? { ...quiz, wordId: id } : quiz);
+        setPracticeLogs((prev) => prev.map((log) => log.wordId === duplicate.id ? { ...log, wordId: id } : log));
+        setQuizBank((prev) => prev.map(remapQuiz));
+        void loadMcpQuizzesFromSubcollection(true).then(async (persisted) => {
+          const changed = persisted.filter((quiz) => quiz.type === 'word_bank_cloze'
+            ? [...(quiz.options || []), ...(quiz.answers || [])].some((entry) => entry.wordId === duplicate.id)
+            : ('wordId' in quiz && quiz.wordId === duplicate.id));
+          if (changed.length > 0) {
+            const saveRes = await saveMcpQuizzesToSubcollection(changed.map(remapQuiz));
+            if (!saveRes.ok) console.error('編輯單字時合併重複記錄，題庫引用同步失敗：', saveRes.error);
+          }
+        }).catch((error) => console.error('編輯單字時讀取題庫引用失敗：', error));
+      }
     },
-    []
+    [words]
   );
 
   const deleteWord = useCallback(async (id: string, setId: string): Promise<boolean> => {
