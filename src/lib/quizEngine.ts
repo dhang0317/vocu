@@ -42,10 +42,10 @@ function spreadByTargetTerm<T extends { targetTerm?: string }>(items: T[]): T[] 
     if (list) list.push(item);
     else groups.set(key, [item]);
   }
-  const buckets = Array.from(groups.values());
+  const buckets = shuffleArr(Array.from(groups.values()));
   // 每組內部先洗牌，再依數量由多到少（同數量隨機）輪流抽題
   for (const b of buckets) b.splice(0, b.length, ...shuffleArr(b));
-  buckets.sort((a, b) => b.length - a.length || Math.random() - 0.5);
+  buckets.sort((a, b) => b.length - a.length);
 
   const result: T[] = [];
   const maxLen = buckets[0]?.length || 0;
@@ -148,7 +148,6 @@ export function buildLetterHintQuizSession(params: {
       .map(([hash]) => hash)
   );
 
-  const setWords = setId === 'all' ? words : words.filter((w) => inScope(params, w.setId));
   const isSingleWordTerm = (term?: string, pos?: string) => {
     const t = String(term || '').trim();
     if (!t) return false;
@@ -297,7 +296,6 @@ export function buildMultipleChoiceQuizSession(params: {
       .map(([hash]) => hash)
   );
 
-  const setWords = setId === 'all' ? words : words.filter((w) => inScope(params, w.setId));
   const wordById = new Map(words.map((w) => [w.id, w]));
   const wordByTerm = new Map(words.map((w) => [String(w.term || '').trim().toLowerCase(), w]));
   const LABELS: Array<'A' | 'B' | 'C' | 'D'> = ['A', 'B', 'C', 'D'];
