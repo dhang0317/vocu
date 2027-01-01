@@ -1365,9 +1365,10 @@ export async function handleQuizWriteTool(
           );
         }
 
+        const targetWords = workspace.words.filter((w) => w.setId === targetSet.id);
+        const targetTerms = buildTermSet(targetWords);
         const targetTermsMap = new Map<string, string>();
-        for (const w of workspace.words) {
-          if (w.setId !== targetSet.id) continue;
+        for (const w of targetWords) {
           const k = String(w.term || '').trim().toLowerCase();
           if (k && !targetTermsMap.has(k)) targetTermsMap.set(k, w.id);
           const np = normalizePhraseFormula(k);
@@ -1398,11 +1399,38 @@ export async function handleQuizWriteTool(
           } else {
             const baseTerm = 'baseTerm' in existing ? String(existing.baseTerm || '') : '';
             const reboundWordId = matchTermInMap(targetTermsMap, String(existing.targetTerm || ''), baseTerm);
-            updated = {
-              ...existing,
-              setId: targetSet.id,
-              ...(reboundWordId ? { wordId: reboundWordId } : {}),
-            };
+            if (!reboundWordId) {
+              return NextResponse.json(
+                {
+                  jsonrpc: '2.0',
+                  id,
+                  error: {
+                    code: -32602,
+                    message: `目標單字集「${targetSet.title}」找不到題目「${existing.targetTerm}」對應的單字，未搬移題目。`,
+                  },
+                },
+                { headers: CORS_HEADERS }
+              );
+            }
+            updated = { ...existing, setId: targetSet.id, wordId: reboundWordId };
+          }
+
+          const validationError = validateQuizAgainstTerms(
+            updated as unknown as Record<string, unknown>,
+            targetTerms
+          );
+          if (validationError) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                error: {
+                  code: -32602,
+                  message: `題目「${existing.id}」無法搬移至「${targetSet.title}」：${validationError}`,
+                },
+              },
+              { headers: CORS_HEADERS }
+            );
           }
 
           if (fromSub) subItemsToSave.push(updated);
