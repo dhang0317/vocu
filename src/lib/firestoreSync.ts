@@ -550,6 +550,7 @@ export async function deleteQuizzesBySetId(
   setId: string
 ): Promise<{ ok: boolean; deletedCount?: number; error?: string }> {
   if (!setId) return { ok: true, deletedCount: 0 };
+  let deletedCount = 0;
   try {
     const bucketColRef = collection(
       db,
@@ -563,8 +564,6 @@ export async function deleteQuizzesBySetId(
       DEFAULT_DOC_ID,
       LEGACY_QUIZZES_SUBCOLLECTION
     );
-    let deletedCount = 0;
-
     // Re-query after each round so a retry continues from the remaining
     // documents. Bucket documents are per-set, so deleting them cannot affect
     // another set's questions.
