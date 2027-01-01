@@ -312,10 +312,14 @@ export async function updateWorkspaceTransaction<T>(
     // The Web SDK Transaction.get accepts document references, not queries.
     // Re-read the workspace version and bucket refs after a stale snapshot.
     const txResult = await retryStaleSnapshot(async () => {
-    const workspaceBeforeQuery = await getDoc(workspaceRef);
-    const expectedUpdatedAt = workspaceBeforeQuery.exists()
-      ? (workspaceBeforeQuery.data() as VocuWorkspaceDoc).updatedAt || null
-      : null;
+    const workspaceBeforeQuery =
+      expectedWorkspaceUpdatedAt === undefined ? await getDoc(workspaceRef) : null;
+    const expectedUpdatedAt =
+      expectedWorkspaceUpdatedAt !== undefined
+        ? expectedWorkspaceUpdatedAt
+        : workspaceBeforeQuery?.exists()
+          ? (workspaceBeforeQuery.data() as VocuWorkspaceDoc).updatedAt || null
+          : null;
     const bucketQuerySnap = await getDocs(bucketColRef);
     const bucketRefs = bucketQuerySnap.docs.map((bucketDoc) => bucketDoc.ref);
     return await runTransaction(db, async (tx) => {
@@ -453,7 +457,8 @@ function makeQuizBucketId(setId: string, bucketIndex: number): string {
 
 export async function saveMcpQuizzesToSubcollection(
   items: QuizItem[],
-  validateAgainstWorkspace = true
+  validateAgainstWorkspace = true,
+  expectedWorkspaceUpdatedAt?: string | null
 ): Promise<{ ok: boolean; error?: string }> {
   if (!items || items.length === 0) return { ok: true };
   try {
@@ -1007,6 +1012,14 @@ export async function migrateLegacyQuizzesToBuckets(
       LEGACY_QUIZZES_SUBCOLLECTION
     );
     const safeLimit = Math.max(1, Math.min(2000, Math.floor(batchLimit)));
+    const workspaceRef = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
+    // Bind the legacy query snapshot to the workspace revision captured before
+    // reading it. If a concurrent delete/update changes the revision, the save
+    // transaction must reject this stale snapshot instead of resurrecting it.
+    const workspaceBeforeLegacyRead = await getDoc(workspaceRef);
+    const expectedWorkspaceUpdatedAt = workspaceBeforeLegacyRead.exists()
+      ? (workspaceBeforeLegacyRead.data() as VocuWorkspaceDoc).updatedAt || null
+      : null;
     const legacySnap = await getDocs(query(legacyColRef, firestoreLimit(safeLimit)));
     const legacyItems: QuizItem[] = [];
     const legacyDocIds: string[] = [];
@@ -1043,7 +1056,11 @@ export async function migrateLegacyQuizzesToBuckets(
       };
     }
 
-    const saveRes = await saveMcpQuizzesToSubcollection(legacyItems, false);
+    const saveRes = await saveMcpQuizzesToSubcollection(
+      legacyItems,
+      false,
+      expectedWorkspaceUpdatedAt
+    );
     if (!saveRes.ok) {
       return { ok: false, error: saveRes.error || '寫入 quiz_buckets 失敗' };
     }
