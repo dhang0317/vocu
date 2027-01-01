@@ -1174,20 +1174,26 @@ export async function deleteWordsWithQuizCleanup(
         if (!matchedSet) return { error: `找不到單字集：${rawSetId}` };
         scopedSetId = matchedSet.id;
       }
-      const deletedWords = current.words.filter((word) =>
+      const matchedWords = current.words.filter((word) =>
         (requestedIds.has(word.id) || requestedTerms.has(word.term.trim().toLowerCase())) &&
         (!scopedSetId || word.setId === scopedSetId)
       );
-      if (deletedWords.length === 0) {
+      const matchedExistingTombstones = (current.deletingWords || []).filter((word) =>
+        (requestedIds.has(word.id) || requestedTerms.has(word.term.trim().toLowerCase())) &&
+        (!scopedSetId || word.setId === scopedSetId)
+      );
+      const deletingById = new Map<string, { id: string; setId: string; term: string }>();
+      matchedWords.forEach((word) => deletingById.set(word.id, {
+        id: word.id, setId: word.setId, term: word.term.trim(),
+      }));
+      matchedExistingTombstones.forEach((word) => deletingById.set(word.id, word));
+      const deletingWords = Array.from(deletingById.values());
+      if (deletingWords.length === 0) {
         return {
           next: current,
           result: { deletedWords: [], mainRemoved: [] as QuizItem[], mainRetained: current.quizBank },
         };
       }
-
-      const deletingWords = deletedWords.map((word) => ({
-        id: word.id, setId: word.setId, term: word.term.trim(),
-      }));
       const tombstones = new Map(
         (current.deletingWords || []).map((word) => [word.id, word])
       );
