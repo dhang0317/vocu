@@ -213,8 +213,29 @@ export function QuizModal() {
   // 題型一：文意選填 (Word Bank Cloze) 互動與交卷邏輯
   // ==========================================================
   if (sessionData.type === 'word_bank_cloze') {
-    const { quiz } = sessionData;
-    if (!quiz) return null;
+    const { quiz, unavailableReason } = sessionData;
+    if (!quiz) {
+      return (
+        <div className="fixed inset-0 z-50 bg-[#000000] flex items-center justify-center p-4">
+          <div className="max-w-md w-full bg-[#000000] border border-white/10 rounded-2xl p-8 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-[#FBBF24]/15 text-[#FBBF24] flex items-center justify-center mx-auto">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-bold text-white">目前沒有可作答的文意選填題目</h3>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              {unavailableReason || '此單字集目前沒有可用的文意選填短文。'}
+            </p>
+            <button
+              type="button"
+              onClick={closeQuiz}
+              className="w-full px-4 py-2.5 rounded-xl bg-[#000000] border border-white/10 text-xs font-semibold text-zinc-300 hover:text-white cursor-pointer"
+            >
+              關閉
+            </button>
+          </div>
+        </div>
+      );
+    }
     return (
       <WordBankClozeQuiz
         key={`${quiz.id}-${sessionSeed}`}
@@ -232,6 +253,28 @@ export function QuizModal() {
   // ==========================================================
   if (sessionData.type === 'multiple_choice_cloze') {
     const { questions } = sessionData;
+    if (questions.length === 0) {
+      return (
+        <div className="fixed inset-0 z-50 bg-[#000000] flex items-center justify-center p-4">
+          <div className="max-w-md w-full bg-[#000000] border border-white/10 rounded-2xl p-8 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-[#FBBF24]/15 text-[#FBBF24] flex items-center justify-center mx-auto">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-bold text-white">目前沒有可作答的單句克漏字題目</h3>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              此單字集目前沒有符合條件的單句克漏字題目。請先新增題目，或切換其他測驗題型。
+            </p>
+            <button
+              type="button"
+              onClick={closeQuiz}
+              className="w-full px-4 py-2.5 rounded-xl bg-[#000000] border border-white/10 text-xs font-semibold text-zinc-300 hover:text-white cursor-pointer"
+            >
+              關閉
+            </button>
+          </div>
+        </div>
+      );
+    }
     return (
       <MultipleChoiceClozeQuiz
         key={`${(activeQuiz.setIds || [activeQuiz.setId]).join(',')}-mc-${sessionSeed}`}
