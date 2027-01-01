@@ -913,7 +913,7 @@ export async function handleMutationTool(
         const subQuizIdsToDelete = subQuizzes
           .filter((q) => {
             if ('wordId' in q && deletedIdSet.has(q.wordId)) return true;
-            if (q.targetTerm && deletedTerms.has(String(q.targetTerm).trim().toLowerCase())) {
+            if ('targetTerm' in q && q.targetTerm && deletedTerms.has(String(q.targetTerm).trim().toLowerCase())) {
               return true;
             }
             if (q.type === 'word_bank_cloze') {
