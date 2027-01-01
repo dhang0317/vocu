@@ -56,6 +56,7 @@ export async function handleWordQueryTool(
           const paged = setWords.slice(offset, offset + limit).map((w) => ({
             id: w.id,
             setId: w.setId,
+            setIds: getWordSetIds(w),
             term: w.term,
             pos: w.pos || '',
             definition: w.definition || '',
@@ -161,6 +162,7 @@ export async function handleWordQueryTool(
             }
             return {
               setId: w.setId,
+              setIds: memberships,
               setTitle: setTitleById.get(w.setId) || w.setId,
               wordId: w.id,
               term: w.term,

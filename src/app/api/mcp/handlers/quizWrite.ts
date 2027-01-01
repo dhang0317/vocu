@@ -1,6 +1,6 @@
 import { toTraditionalTW } from '@/lib/zhConvert';
 import { NextResponse } from 'next/server';
-import { wordBelongsToSet } from '@/lib/wordMembership';
+import { getWordSetIds, wordBelongsToSet } from '@/lib/wordMembership';
 import {
   VocuWorkspaceDoc,
   loadMcpQuizzesFromSubcollection,
@@ -991,7 +991,7 @@ export async function handleQuizWriteTool(
         const warnings: Array<{ index: number; targetTerm: string; code: string; detail: string }> = [];
         const wordsBySetIdList = new Map<string, typeof workspace.words>();
         for (const w of workspace.words) {
-          for (const membershipId of (Array.isArray(w.setIds) ? w.setIds : [w.setId])) {
+          for (const membershipId of getWordSetIds(w)) {
             if (!wordsBySetIdList.has(membershipId)) wordsBySetIdList.set(membershipId, []);
             const bucket = wordsBySetIdList.get(membershipId)!;
             if (!bucket.some((item) => item.id === w.id)) bucket.push(w);

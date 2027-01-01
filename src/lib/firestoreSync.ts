@@ -2,7 +2,7 @@ import { doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, getDocs, query,
 import { db } from './firebase';
 import { WordSet, WordItem, PracticeLog, QuizItem, UserSettings } from '@/types/vocu';
 import { buildTermSet, validateQuizAgainstTerms } from './quizValidation';
-import { getWordSetIds, wordBelongsToSet } from './wordMembership';
+import { getWordSetIds, wordBelongsToSet, withWordMemberships } from './wordMembership';
 
 export interface VocuWorkspaceDoc {
   wordSets: WordSet[];
@@ -12,7 +12,7 @@ export interface VocuWorkspaceDoc {
   settings?: UserSettings;
   updatedAt: string;
   deletingWordSetIds?: string[];
-  deletingWords?: Array<{ id: string; setId: string; term: string }>;
+  deletingWords?: Array<{ id: string; setId: string; setIds?: string[]; term: string }>;
 }
 
 const WORKSPACE_COLLECTION = 'vocu_workspaces';
@@ -1149,7 +1149,7 @@ export async function deleteQuizzesBySetId(
               words: current.words.flatMap((word) => {
                 if (!wordBelongsToSet(word, setId)) return [word];
                 const memberships = getWordSetIds(word).filter((membershipId) => membershipId !== setId);
-                return memberships.length > 0 ? [{ ...word, setIds: memberships }] : [];
+                return memberships.length > 0 ? [withWordMemberships(word, memberships)] : [];
               }),
               quizBank: current.quizBank.filter((quiz) => quiz.setId !== setId),
               deletingWordSetIds: (current.deletingWordSetIds || []).filter((id) => id !== setId),
@@ -1187,7 +1187,7 @@ export interface DeleteWordsRequest {
 }
 
 export interface DeleteWordsResult {
-  deletedWords: Array<{ id: string; setId: string; term: string }>;
+  deletedWords: Array<{ id: string; setId: string; setIds?: string[]; term: string }>;
   deletedQuizzesCount: number;
 }
 
@@ -1230,12 +1230,18 @@ export async function deleteWordsWithQuizCleanup(
       const fullDeleteWords = matchedWords.filter((word) => !detachedIds.has(word.id));
       const matchedExistingTombstones = (current.deletingWords || []).filter((word) =>
         (requestedIds.has(word.id) || requestedTerms.has(word.term.trim().toLowerCase())) &&
-        (!scopedSetId || word.setId === scopedSetId)
+        (!scopedSetId || (Array.isArray(word.setIds) ? word.setIds : [word.setId]).includes(scopedSetId))
       );
-      const deletingById = new Map<string, { id: string; setId: string; term: string }>();
-      fullDeleteWords.forEach((word) => deletingById.set(word.id, {
-        id: word.id, setId: scopedSetId || word.setId, term: word.term.trim(),
-      }));
+      const deletingById = new Map<string, { id: string; setId: string; setIds?: string[]; term: string }>();
+      fullDeleteWords.forEach((word) => {
+        const memberships = getWordSetIds(word);
+        deletingById.set(word.id, {
+          id: word.id,
+          setId: memberships[0] || scopedSetId || word.setId,
+          setIds: memberships,
+          term: word.term.trim(),
+        });
+      });
       matchedExistingTombstones.forEach((word) => deletingById.set(word.id, word));
       const deletingWords = Array.from(deletingById.values());
       const deletedWords = [...deletingWords, ...detachedWords];
@@ -1257,7 +1263,10 @@ export async function deleteWordsWithQuizCleanup(
       deletingWords.forEach((word) => tombstones.set(word.id, word));
       const fullDeleteIds = new Set(deletingWords.map((word) => word.id));
       const scopedWordKeys = new Set(detachedWords.map((word) => `${word.setId}::${word.id}`));
-      const terms = new Set(deletedWords.map((word) => `${word.setId}::${word.term.toLowerCase()}`));
+      const terms = new Set(deletedWords.flatMap((word) =>
+        (Array.isArray(word.setIds) && word.setIds.length > 0 ? word.setIds : [word.setId])
+          .map((membershipId) => `${membershipId}::${word.term.trim().toLowerCase()}`)
+      ));
       const references = (quiz: QuizItem) => {
         if ('wordId' in quiz && fullDeleteIds.has(quiz.wordId)) return true;
         if ('wordId' in quiz && scopedWordKeys.has(`${quiz.setId}::${quiz.wordId}`)) return true;
@@ -1282,7 +1291,7 @@ export async function deleteWordsWithQuizCleanup(
             if (fullDeleteIds.has(word.id)) return [];
             if (detachedIds.has(word.id) && scopedSetId) {
               const memberships = getWordSetIds(word).filter((membershipId) => membershipId !== scopedSetId);
-              return memberships.length > 0 ? [{ ...word, setIds: memberships }] : [];
+              return memberships.length > 0 ? [withWordMemberships(word, memberships)] : [];
             }
             return [word];
           }),
@@ -1308,7 +1317,10 @@ export async function deleteWordsWithQuizCleanup(
 
     const ids = new Set(begin.result.fullDeleteIds);
     const scopedWordKeys = new Set(begin.result.scopedWordKeys);
-    const terms = new Set(deletedWords.map((word) => `${word.setId}::${word.term.trim().toLowerCase()}`));
+    const terms = new Set(deletedWords.flatMap((word) =>
+      (Array.isArray(word.setIds) && word.setIds.length > 0 ? word.setIds : [word.setId])
+        .map((membershipId) => `${membershipId}::${word.term.trim().toLowerCase()}`)
+    ));
     const references = (quiz: QuizItem) => {
       if ('wordId' in quiz && ids.has(quiz.wordId)) return true;
       if ('wordId' in quiz && scopedWordKeys.has(`${quiz.setId}::${quiz.wordId}`)) return true;

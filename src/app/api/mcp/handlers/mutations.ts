@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getWordSetIds, wordBelongsToSet, normalizeWordPos } from '@/lib/wordMembership';
+import { getWordSetIds, wordBelongsToSet, normalizeWordPos, withWordMemberships } from '@/lib/wordMembership';
 import {
   VocuWorkspaceDoc,
   loadMcpQuizzesFromSubcollection,
@@ -89,6 +89,7 @@ export async function handleMutationTool(
           const targetSetId = matchedSet.id;
 
           const skippedDuplicates: Array<{ term: string; matchedKey: string }> = [];
+          let linkedCount = 0;
           const created: Array<{
             id: string;
             setId: string;
@@ -116,9 +117,11 @@ export async function handleMutationTool(
                 const existing = updatedExisting.get(duplicate.id) || duplicate;
                 const memberships = getWordSetIds(existing);
                 if (!memberships.includes(targetSetId)) {
-                  updatedExisting.set(existing.id, { ...existing, setIds: [...memberships, targetSetId] });
+                  updatedExisting.set(existing.id, withWordMemberships(existing, [...memberships, targetSetId]));
+                  linkedCount++;
+                } else {
+                  skippedDuplicates.push({ term: cleanTerm, matchedKey: getCanonicalPhraseKeys(duplicate.term)[0] || cleanTerm.toLowerCase() });
                 }
-                skippedDuplicates.push({ term: cleanTerm, matchedKey: getCanonicalPhraseKeys(duplicate.term)[0] || cleanTerm.toLowerCase() });
                 return;
               }
               created.push({
@@ -157,6 +160,7 @@ export async function handleMutationTool(
             result: {
               targetSetId,
               addedCount: created.length,
+              linkedCount,
               skippedDuplicateCount: skippedDuplicates.length,
               skippedDuplicates,
               totalWordsInSet,
@@ -183,7 +187,7 @@ export async function handleMutationTool(
           );
         }
 
-        const { targetSetId, addedCount, skippedDuplicateCount, totalWordsInSet } = txRes.result;
+        const { targetSetId, addedCount, linkedCount, skippedDuplicateCount, totalWordsInSet } = txRes.result;
         return NextResponse.json(
           {
             jsonrpc: '2.0',
@@ -193,8 +197,8 @@ export async function handleMutationTool(
                 {
                   type: 'text',
                   text: promoteToTop
-                    ? `成功新增 ${addedCount} 筆單字至單字集 (${targetSetId})，略過重複 ${skippedDuplicateCount} 筆，目前該單字集實際總字數為 ${totalWordsInSet} 筆，並已將該單字集置於分界線之上。`
-                    : `成功新增 ${addedCount} 筆單字至單字集 (${targetSetId})，略過重複 ${skippedDuplicateCount} 筆，目前該單字集實際總字數為 ${totalWordsInSet} 筆（已保留單字集原本的分界線位置）。`,
+                    ? `成功新增 ${addedCount} 筆單字、建立 ${linkedCount} 筆跨集關聯至單字集 (${targetSetId})，略過集內重複 ${skippedDuplicateCount} 筆，目前該單字集實際總字數為 ${totalWordsInSet} 筆，並已將該單字集置於分界線之上。`
+                    : `成功新增 ${addedCount} 筆單字、建立 ${linkedCount} 筆跨集關聯至單字集 (${targetSetId})，略過集內重複 ${skippedDuplicateCount} 筆，目前該單字集實際總字數為 ${totalWordsInSet} 筆（已保留單字集原本的分界線位置）。`,
                 },
               ],
             },
@@ -250,7 +254,7 @@ export async function handleMutationTool(
             for (const key of getCanonicalPhraseKeys(word.term)) existingTerms.add(key);
           }
 
-          const created: typeof baseWorkspace.words = [];
+          const updatedMemberships = new Map<string, WordItem>();
           const breakdown: Array<{
             sourceSetId: string;
             sourceTitle: string;
@@ -260,7 +264,6 @@ export async function handleMutationTool(
           }> = [];
           const notFoundSources: string[] = [];
 
-          let idxCounter = 0;
           for (const srcRef of rawSourceIds) {
             const srcSet = findSet(srcRef);
             if (!srcSet) {
@@ -275,21 +278,14 @@ export async function handleMutationTool(
 
             for (const w of srcWords) {
               const keys = getCanonicalPhraseKeys(w.term);
-              if (deduplicate && keys.some((key) => existingTerms.has(key))) {
+              const currentWord = updatedMemberships.get(w.id) || w;
+              const alreadyInTarget = getWordSetIds(currentWord).includes(targetSet.id);
+              if (alreadyInTarget || (deduplicate && keys.some((key) => existingTerms.has(key)))) {
                 skippedDuplicates.push(w.term);
                 continue;
               }
               for (const key of keys) existingTerms.add(key);
-              created.push({
-                id: `w-mcp-${nowTs}-${randSuffix}-${idxCounter++}`,
-                setId: targetSet.id,
-                term: w.term.trim(),
-                pos: w.pos?.trim() || 'n.',
-                definition: w.definition.trim(),
-                wrongCount: 0,
-                consecutiveCorrect: 0,
-                lastSeenAt: null,
-              });
+              updatedMemberships.set(w.id, withWordMemberships(currentWord, [...getWordSetIds(currentWord), targetSet.id]));
               addedCount++;
             }
 
@@ -302,7 +298,7 @@ export async function handleMutationTool(
             });
           }
 
-          const updatedWords = [...created, ...baseWorkspace.words];
+          const updatedWords = baseWorkspace.words.map((word) => updatedMemberships.get(word.id) || word);
           let nextWordSets = baseWorkspace.wordSets;
           if (promoteToTop) {
             const promotedSets = baseWorkspace.wordSets.map((s) =>
@@ -326,7 +322,7 @@ export async function handleMutationTool(
             result: {
               targetSetId: targetSet.id,
               targetTitle: targetSet.title,
-              totalAdded: created.length,
+              totalAdded: updatedMemberships.size,
               totalWordsInTargetSet,
               targetWords: updatedWords.filter((word) => wordBelongsToSet(word, targetSet.id)),
               breakdown,
@@ -960,7 +956,7 @@ export async function handleMutationTool(
           const remainingWords = current.words.flatMap((word) => {
             if (!wordBelongsToSet(word, targetSet.id)) return [word];
             const memberships = getWordSetIds(word).filter((setId) => setId !== targetSet.id);
-            return memberships.length > 0 ? [{ ...word, setIds: memberships }] : [];
+            return memberships.length > 0 ? [withWordMemberships(word, memberships)] : [];
           });
           const remainingSetIds = new Set(remainingSets.map((set) => set.id));
           const belowDividerSetIds = new Set(remainingSets.filter((set) => set.belowDivider === true).map((set) => set.id));
@@ -974,7 +970,9 @@ export async function handleMutationTool(
             const key = String(word.term || '').trim().toLowerCase();
             if (!key) continue;
             const existing = wordByTerm.get(key);
-            if (!existing || (belowDividerSetIds.has(existing.setId) && !belowDividerSetIds.has(word.setId))) {
+            if (!existing ||
+              (!getWordSetIds(existing).some((membershipId) => remainingSetIds.has(membershipId) && !belowDividerSetIds.has(membershipId)) &&
+                getWordSetIds(word).some((membershipId) => remainingSetIds.has(membershipId) && !belowDividerSetIds.has(membershipId)))) {
               wordByTerm.set(key, word);
             }
             for (const membershipId of getWordSetIds(word)) {
@@ -989,7 +987,7 @@ export async function handleMutationTool(
             }
           }
 
-          const findMatch = (quiz: QuizItem): WordItem | undefined => {
+          const findMatch = (quiz: QuizItem): { word: WordItem; setId: string } | undefined => {
             const candidates: string[] = [];
             if (quiz.type === 'word_bank_cloze') {
               candidates.push(...getWordBankRequiredTerms(quiz));
@@ -999,7 +997,6 @@ export async function handleMutationTool(
             const uniqueCandidates = Array.from(new Set(candidates.map((term) => term.trim().toLowerCase()).filter(Boolean)));
             if (quiz.type === 'word_bank_cloze') {
               if (uniqueCandidates.length === 0) return undefined;
-              // Match the complete option/answer set required by quiz validation.
               const requiredMatches = uniqueCandidates.length;
               for (const set of orderedRemainingSets) {
                 const setTerms = wordByTermBySet.get(set.id);
@@ -1011,18 +1008,19 @@ export async function handleMutationTool(
                       .find(Boolean)
                   )
                   .filter((word): word is WordItem => Boolean(word));
-                if (matches.length >= requiredMatches) return matches[0];
+                if (matches.length >= requiredMatches) return { word: matches[0], setId: set.id };
               }
               return undefined;
             }
-            return uniqueCandidates.map((candidate) => wordByTerm.get(candidate)).find(Boolean);
+            const word = uniqueCandidates.map((candidate) => wordByTerm.get(candidate)).find(Boolean);
+            if (!word) return undefined;
+            const setId = orderedRemainingSets.find((set) => getWordSetIds(word).includes(set.id))?.id;
+            return setId ? { word, setId } : undefined;
           };
-          const reassignQuiz = (quiz: QuizItem, match: WordItem): QuizItem => {
-            const matchSetId = getWordSetIds(match).find((membershipId) => remainingSetIds.has(membershipId)) || match.setId;
-            return quiz.type === 'word_bank_cloze'
-              ? { ...quiz, setId: matchSetId }
-              : { ...quiz, setId: matchSetId, wordId: match.id };
-          };
+          const reassignQuiz = (quiz: QuizItem, match: { word: WordItem; setId: string }): QuizItem =>
+            quiz.type === 'word_bank_cloze'
+              ? { ...quiz, setId: match.setId }
+              : { ...quiz, setId: match.setId, wordId: match.word.id };
 
           const nextMainQuizBank: QuizItem[] = [];
           const removedHashes = new Set<string>();
@@ -1094,6 +1092,7 @@ export async function handleMutationTool(
         const belowDividerSetIds = new Set(
           txRes.result.remainingSets.filter((set) => set.belowDivider === true).map((set) => set.id)
         );
+        const remainingSetIds = new Set(txRes.result.remainingSets.map((set) => set.id));
         const orderedRemainingSets = [
           ...txRes.result.remainingSets.filter((set) => !set.belowDivider),
           ...txRes.result.remainingSets.filter((set) => set.belowDivider === true),
@@ -1104,7 +1103,9 @@ export async function handleMutationTool(
           const key = String(word.term || '').trim().toLowerCase();
           if (!key) continue;
           const existing = wordByTerm.get(key);
-          if (!existing || (belowDividerSetIds.has(existing.setId) && !belowDividerSetIds.has(word.setId))) {
+          if (!existing ||
+              (!getWordSetIds(existing).some((membershipId) => remainingSetIds.has(membershipId) && !belowDividerSetIds.has(membershipId)) &&
+                getWordSetIds(word).some((membershipId) => remainingSetIds.has(membershipId) && !belowDividerSetIds.has(membershipId)))) {
             wordByTerm.set(key, word);
           }
           for (const membershipId of getWordSetIds(word)) {
@@ -1118,7 +1119,7 @@ export async function handleMutationTool(
             }
           }
         }
-        const findSubQuizMatch = (quiz: QuizItem): WordItem | undefined => {
+        const findSubQuizMatch = (quiz: QuizItem): { word: WordItem; setId: string } | undefined => {
           const candidates: string[] = [];
           if (quiz.type === 'word_bank_cloze') {
             candidates.push(...getWordBankRequiredTerms(quiz));
@@ -1126,25 +1127,27 @@ export async function handleMutationTool(
             candidates.push(String(quiz.targetTerm).trim().toLowerCase());
           }
           const uniqueCandidates = Array.from(new Set(candidates.map((term) => term.trim().toLowerCase()).filter(Boolean)));
-            if (quiz.type === 'word_bank_cloze') {
-              if (uniqueCandidates.length === 0) return undefined;
-              // Match the complete option/answer set required by quiz validation.
-              const requiredMatches = uniqueCandidates.length;
-              for (const set of orderedRemainingSets) {
-                const setTerms = wordByTermBySet.get(set.id);
-                if (!setTerms) continue;
-                const matches = uniqueCandidates
-                  .map((candidate) =>
-                    getLemmaCandidates(candidate)
-                      .map((lemma) => setTerms.get(lemma))
-                      .find(Boolean)
-                  )
-                  .filter((word): word is WordItem => Boolean(word));
-                if (matches.length >= requiredMatches) return matches[0];
-              }
-              return undefined;
+          if (quiz.type === 'word_bank_cloze') {
+            if (uniqueCandidates.length === 0) return undefined;
+            const requiredMatches = uniqueCandidates.length;
+            for (const set of orderedRemainingSets) {
+              const setTerms = wordByTermBySet.get(set.id);
+              if (!setTerms) continue;
+              const matches = uniqueCandidates
+                .map((candidate) =>
+                  getLemmaCandidates(candidate)
+                    .map((lemma) => setTerms.get(lemma))
+                    .find(Boolean)
+                )
+                .filter((word): word is WordItem => Boolean(word));
+              if (matches.length >= requiredMatches) return { word: matches[0], setId: set.id };
             }
-            return uniqueCandidates.map((candidate) => wordByTerm.get(candidate)).find(Boolean);
+            return undefined;
+          }
+          const word = uniqueCandidates.map((candidate) => wordByTerm.get(candidate)).find(Boolean);
+          if (!word) return undefined;
+          const setId = orderedRemainingSets.find((set) => getWordSetIds(word).includes(set.id))?.id;
+          return setId ? { word, setId } : undefined;
         };
         const subQuizUpdates: QuizItem[] = [];
         const subQuizIdsToDelete: string[] = [];
@@ -1155,7 +1158,7 @@ export async function handleMutationTool(
             subQuizUpdates.push(
               quiz.type === 'word_bank_cloze'
                 ? { ...quiz, setId: match.setId }
-                : { ...quiz, setId: match.setId, wordId: match.id }
+                : { ...quiz, setId: match.setId, wordId: match.word.id }
             );
           } else {
             subQuizIdsToDelete.push(quiz.id);
