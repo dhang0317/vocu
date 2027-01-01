@@ -27,6 +27,7 @@ import {
   loadMcpQuizzesBySetId,
   saveMcpQuizzesToSubcollection,
   deleteMcpQuizzesFromSubcollection,
+  deleteWordsWithQuizCleanup,
   deleteQuizzesBySetId,
   updateWorkspaceTransaction,
   type VocuWorkspaceDoc,
@@ -1118,74 +1119,36 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   );
 
   const deleteWord = useCallback(async (id: string): Promise<boolean> => {
-    const targetWord = words.find((w) => w.id === id);
-    const targetTerm = targetWord?.term.trim().toLowerCase() || '';
-    const targetSetId = targetWord?.setId || '';
-    let questionHashesToRemove = new Set<string>();
-    const referencesTargetWord = (quiz: QuizItem): boolean => {
-      if ('wordId' in quiz && quiz.wordId === id) return true;
-      if (quiz.type === 'word_bank_cloze') {
-        // Check stable IDs even if the word record is already orphaned locally.
-        if ([...(quiz.options || []), ...(quiz.answers || [])].some((reference) => reference.wordId === id)) {
-          return true;
-        }
-      }
-      // Match legacy term-only records within the same set; never cross-delete
-      // another set's quiz when the same term exists more than once.
-      if (!targetSetId || quiz.setId !== targetSetId) return false;
-      if ('targetTerm' in quiz && targetTerm &&
-          String(quiz.targetTerm || '').trim().toLowerCase() === targetTerm) return true;
-      if (quiz.type !== 'word_bank_cloze') return false;
-      // Word-bank options and answers both carry word references. Checking
-      // only answers leaves a stale option behind when the deleted word is a distractor.
-      return [...(quiz.options || []), ...(quiz.answers || [])].some((reference) =>
-        Boolean(targetTerm && reference.term.trim().toLowerCase() === targetTerm)
-      );
-    };
-    try {
-      // Read the full quiz collection so a shared questionHash is retained
-      // whenever an equivalent quiz still exists in another word set.
-      const persistedQuizzes = await loadMcpQuizzesFromSubcollection(true);
-      const allQuizzes = Array.from(
-        new Map([...quizBank, ...persistedQuizzes].map((quiz) => [quiz.id, quiz])).values()
-      );
-      const removedQuizzes = allQuizzes.filter(referencesTargetWord);
-      const quizIds = removedQuizzes.map((quiz) => quiz.id);
-      const retainedQuestionHashes = new Set(
-        allQuizzes
-          .filter((quiz) => !referencesTargetWord(quiz))
-          .map((quiz) => quiz.questionHash)
-          .filter(Boolean)
-      );
-      questionHashesToRemove = new Set(
-        removedQuizzes
-          .map((quiz) => quiz.questionHash)
-          .filter((hash) => Boolean(hash) && !retainedQuestionHashes.has(hash))
-      );
-      const deleteRes = await deleteMcpQuizzesFromSubcollection(quizIds);
-      if (!deleteRes.ok) {
-        console.error('刪除單字關聯題庫失敗：', deleteRes.error);
-        return false;
-      }
-    } catch (err) {
-      console.error('讀取單字關聯題庫失敗，已取消刪除：', err);
+    const targetWord = words.find((word) => word.id === id);
+    if (!targetWord) return false;
+
+    const deleteRes = await deleteWordsWithQuizCleanup({ wordIds: [id] });
+    if (!deleteRes.ok) {
+      console.error('刪除單字及關聯題庫失敗：', deleteRes.error);
       return false;
     }
 
-    setWords((prev) => prev.filter((w) => w.id !== id));
+    const targetTerm = targetWord.term.trim().toLowerCase();
+    const targetSetId = targetWord.setId;
+    const referencesTargetWord = (quiz: QuizItem): boolean => {
+      if ('wordId' in quiz && quiz.wordId === id) return true;
+      if (quiz.setId !== targetSetId) return false;
+      if ('targetTerm' in quiz &&
+          String(quiz.targetTerm || '').trim().toLowerCase() === targetTerm) return true;
+      if (quiz.type === 'word_bank_cloze') {
+        return [...(quiz.options || []), ...(quiz.answers || [])].some((reference) =>
+          reference.wordId === id ||
+          reference.term.trim().toLowerCase() === targetTerm
+        );
+      }
+      return false;
+    };
+
+    setWords((prev) => prev.filter((word) => word.id !== id));
     // Keep historical attempts even after the vocabulary entry is removed.
     setQuizBank((prev) => prev.filter((quiz) => !referencesTargetWord(quiz)));
-    if (questionHashesToRemove.size > 0) {
-      setSettings((prev) => {
-        if (!prev.questionRatings) return prev;
-        const questionRatings = Object.fromEntries(
-          Object.entries(prev.questionRatings).filter(([hash]) => !questionHashesToRemove.has(hash))
-        );
-        return { ...prev, questionRatings };
-      });
-    }
     return true;
-  }, [words, quizBank]);
+  }, [words]);
 
   const batchImportWords = useCallback(
     (setId: string, items: Array<{ term: string; pos: string; definition: string }>): number => {
