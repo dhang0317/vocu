@@ -1096,6 +1096,12 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     const targetSetId = targetWord?.setId || '';
     const referencesTargetWord = (quiz: QuizItem): boolean => {
       if ('wordId' in quiz && quiz.wordId === id) return true;
+      if (quiz.type === 'word_bank_cloze') {
+        // Check stable IDs even if the word record is already orphaned locally.
+        if ([...(quiz.options || []), ...(quiz.answers || [])].some((reference) => reference.wordId === id)) {
+          return true;
+        }
+      }
       // Match legacy term-only records within the same set; never cross-delete
       // another set's quiz when the same term exists more than once.
       if (!targetSetId || quiz.setId !== targetSetId) return false;
@@ -1105,7 +1111,6 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       // Word-bank options and answers both carry word references. Checking
       // only answers leaves a stale option behind when the deleted word is a distractor.
       return [...(quiz.options || []), ...(quiz.answers || [])].some((reference) =>
-        reference.wordId === id ||
         Boolean(targetTerm && reference.term.trim().toLowerCase() === targetTerm)
       );
     };
