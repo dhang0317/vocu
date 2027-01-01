@@ -104,6 +104,7 @@ interface VocuContextType {
   importBackupJson: (jsonStr: string) => Promise<{ success: boolean; message: string }>;
   resetToDemoData: () => void;
   isCloudReady: boolean;
+  workspaceSyncError: string | null;
 }
 
 const STORAGE_KEYS = {
@@ -129,6 +130,7 @@ function readStorage<T>(key: string, fallback: T): T {
 
 export function VocuProvider({ children }: { children: React.ReactNode }) {
   const [workspaceReady, setWorkspaceReady] = useState(false);
+  const [workspaceSyncError, setWorkspaceSyncError] = useState<string | null>(null);
   const [quizzesReady, setQuizzesReady] = useState(false);
   const [activeTab, setActiveTabState] = useState<NavTab>('home');
 
@@ -700,32 +702,53 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       hasMountedRef.current = true;
       return;
     }
-    if (!workspaceReadyRef.current) return;
-    if (immediateSaveRef.current) {
-      immediateSaveRef.current = false;
-      saveWorkspaceToFirestore({
-        wordSets,
-        words,
-        practiceLogs,
-        quizBank: [],
-        settings,
-        updatedAt: new Date().toISOString(),
-      });
-      return;
-    }
-    if (isRemoteUpdateRef.current) return;
+    if (!workspaceReadyRef.current || isRemoteUpdateRef.current) return;
 
-    const timer = setTimeout(() => {
-      saveWorkspaceToFirestore({
-        wordSets,
-        words,
-        practiceLogs,
-        quizBank: [],
-        settings,
-        updatedAt: new Date().toISOString(),
-      });
-    }, 1500);
-    return () => clearTimeout(timer);
+    const snapshot = {
+      wordSets,
+      words,
+      practiceLogs,
+      quizBank: [],
+      settings,
+      updatedAt: new Date().toISOString(),
+    };
+    const initialDelay = immediateSaveRef.current ? 0 : 1500;
+    immediateSaveRef.current = false;
+
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    const retryDelays = [2000, 5000, 10000];
+
+    const persist = async () => {
+      if (!active) return;
+      try {
+        const result = await saveWorkspaceToFirestore(snapshot);
+        if (!active) return;
+        if (result.ok) {
+          setWorkspaceSyncError(null);
+          return;
+        }
+        throw new Error(result.error || 'Firestore save failed');
+      } catch (err) {
+        if (!active) return;
+        const message = err instanceof Error ? err.message : String(err);
+        if (attempt < retryDelays.length) {
+          const delay = retryDelays[attempt++];
+          setWorkspaceSyncError(`雲端同步失敗，將於 ${Math.round(delay / 1000)} 秒後自動重試：${message}`);
+          timer = setTimeout(persist, delay);
+        } else {
+          setWorkspaceSyncError(`雲端同步仍未成功，請確認網路或 Firestore 權限：${message}`);
+          console.error('Vocu 工作區雲端同步失敗，已達重試上限：', err);
+        }
+      }
+    };
+
+    timer = setTimeout(persist, initialDelay);
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
   }, [wordSets, words, practiceLogs, settings]);
 
   const activeTabRef = React.useRef<NavTab>(activeTab);
@@ -1390,6 +1413,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         importBackupJson,
         resetToDemoData,
         isCloudReady: workspaceReady && quizzesReady,
+        workspaceSyncError,
       }}
     >
       {children}
