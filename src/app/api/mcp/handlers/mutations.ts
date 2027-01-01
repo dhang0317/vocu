@@ -861,8 +861,8 @@ export async function handleMutationTool(
           );
         }
 
-        // Load only this set's subcollection quizzes. Workspace changes below
-        // are recalculated against the transaction's latest snapshot.
+        // Resolve and mutate the workspace only inside the transaction so
+        // concurrent word/set changes cannot be overwritten by this request.
         const initialSet = resolveWordSet(workspace.wordSets, rawKey);
         if (!initialSet) {
           return NextResponse.json(
@@ -870,7 +870,6 @@ export async function handleMutationTool(
             { headers: CORS_HEADERS }
           );
         }
-        const targetSubQuizzes = await loadMcpQuizzesBySetId(initialSet.id);
 
         const txRes = await updateWorkspaceTransaction((current) => {
           if (!current) return { error: '找不到工作區資料。' };
@@ -913,14 +912,6 @@ export async function handleMutationTool(
               ? { ...quiz, setId: match.setId }
               : { ...quiz, setId: match.setId, wordId: match.id };
 
-          const subQuizUpdates: QuizItem[] = [];
-          const subQuizIdsToDelete: string[] = [];
-          for (const quiz of targetSubQuizzes) {
-            const match = findMatch(quiz);
-            if (match) subQuizUpdates.push(reassignQuiz(quiz, match));
-            else subQuizIdsToDelete.push(quiz.id);
-          }
-
           const nextMainQuizBank: QuizItem[] = [];
           const removedHashes = new Set<string>();
           let removedMainQuizzesCount = 0;
@@ -939,10 +930,6 @@ export async function handleMutationTool(
               removedMainQuizzesCount++;
             }
           }
-          for (const quiz of targetSubQuizzes) {
-            if (subQuizIdsToDelete.includes(quiz.id)) removedHashes.add(quiz.questionHash);
-          }
-
           const questionRatings = current.settings?.questionRatings
             ? Object.fromEntries(
                 Object.entries(current.settings.questionRatings).filter(([hash]) => !removedHashes.has(hash))
@@ -967,8 +954,8 @@ export async function handleMutationTool(
               deletedSetTitle: targetSet.title,
               removedWordsCount: current.words.length - remainingWords.length,
               reassignedMainQuizzesCount,
-              subQuizUpdates,
-              subQuizIdsToDelete,
+              remainingWords,
+              remainingSets,
               removedMainQuizzesCount,
             },
           };
@@ -981,10 +968,60 @@ export async function handleMutationTool(
           );
         }
 
-        // The workspace transaction has committed. Keep subcollection writes
-        // separate, but report partial completion explicitly so callers can retry.
-        if (txRes.result.subQuizUpdates.length > 0) {
-          const saveRes = await saveMcpQuizzesToSubcollection(txRes.result.subQuizUpdates);
+        // Re-read the set's quiz records after the workspace transaction. This
+        // catches quizzes created while the delete operation was in progress.
+        const targetSubQuizzes = await loadMcpQuizzesBySetId(txRes.result.deletedSetId);
+        const visibleSetIds = new Set(
+          txRes.result.remainingSets.filter((set) => set.belowDivider === true).map((set) => set.id)
+        );
+        const wordByTerm = new Map<string, WordItem>();
+        for (const word of txRes.result.remainingWords) {
+          const key = String(word.term || '').trim().toLowerCase();
+          if (!key) continue;
+          const existing = wordByTerm.get(key);
+          if (!existing || (visibleSetIds.has(existing.setId) && !visibleSetIds.has(word.setId))) {
+            wordByTerm.set(key, word);
+          }
+        }
+        const findSubQuizMatch = (quiz: QuizItem): WordItem | undefined => {
+          const candidates: string[] = [];
+          if (quiz.type === 'word_bank_cloze') {
+            for (const answer of quiz.answers || []) {
+              const term = typeof answer === 'string'
+                ? answer
+                : String((answer as unknown as Record<string, unknown>)?.term || '');
+              if (term) candidates.push(term);
+            }
+          } else if (quiz.targetTerm) {
+            candidates.push(String(quiz.targetTerm));
+          }
+          for (const candidate of candidates) {
+            const match = wordByTerm.get(candidate.trim().toLowerCase());
+            if (match) return match;
+          }
+          return undefined;
+        };
+        const subQuizUpdates: QuizItem[] = [];
+        const subQuizIdsToDelete: string[] = [];
+        const removedSubQuizHashes = new Set<string>();
+        for (const quiz of targetSubQuizzes) {
+          const match = findSubQuizMatch(quiz);
+          if (match) {
+            subQuizUpdates.push(
+              quiz.type === 'word_bank_cloze'
+                ? { ...quiz, setId: match.setId }
+                : { ...quiz, setId: match.setId, wordId: match.id }
+            );
+          } else {
+            subQuizIdsToDelete.push(quiz.id);
+            removedSubQuizHashes.add(quiz.questionHash);
+          }
+        }
+
+        // The workspace transaction has committed. Subcollection writes remain
+        // separate; failures are reported as partial completion and are retryable.
+        if (subQuizUpdates.length > 0) {
+          const saveRes = await saveMcpQuizzesToSubcollection(subQuizUpdates);
           if (!saveRes.ok) {
             return NextResponse.json(
               { jsonrpc: '2.0', id, error: { code: -32603, message: `單字集與主題庫已刪除，但子集合題庫重新指派失敗，請重試：${saveRes.error || 'Firestore save failed'}` } },
@@ -992,13 +1029,31 @@ export async function handleMutationTool(
             );
           }
         }
-        if (txRes.result.subQuizIdsToDelete.length > 0) {
-          const deleteRes = await deleteMcpQuizzesFromSubcollection(txRes.result.subQuizIdsToDelete);
+        if (subQuizIdsToDelete.length > 0) {
+          const deleteRes = await deleteMcpQuizzesFromSubcollection(subQuizIdsToDelete);
           if (!deleteRes.ok) {
             return NextResponse.json(
               { jsonrpc: '2.0', id, error: { code: -32603, message: `單字集與主題庫已刪除，但子集合題庫清理失敗，請重試：${deleteRes.error || 'Firestore delete failed'}` } },
               { status: 500, headers: CORS_HEADERS }
             );
+          }
+          if (removedSubQuizHashes.size > 0) {
+            const ratingsRes = await updateWorkspaceTransaction((current) => {
+              if (!current?.settings?.questionRatings) return { error: '題庫已清理，但評分資料未能讀取，請重試。' };
+              const questionRatings = Object.fromEntries(
+                Object.entries(current.settings.questionRatings).filter(([hash]) => !removedSubQuizHashes.has(hash))
+              );
+              return {
+                next: { ...current, settings: { ...current.settings, questionRatings }, updatedAt: new Date().toISOString() },
+                result: undefined,
+              };
+            });
+            if (!ratingsRes.ok) {
+              return NextResponse.json(
+                { jsonrpc: '2.0', id, error: { code: -32603, message: `題庫已清理，但評分資料清理失敗，請重試：${ratingsRes.error || 'Firestore transaction failed'}` } },
+                { status: 500, headers: CORS_HEADERS }
+              );
+            }
           }
         }
 
@@ -1007,8 +1062,8 @@ export async function handleMutationTool(
             deletedSetId: txRes.result.deletedSetId,
             deletedSetTitle: txRes.result.deletedSetTitle,
             removedWordsCount: txRes.result.removedWordsCount,
-            reassignedQuizzesCount: txRes.result.reassignedMainQuizzesCount + txRes.result.subQuizUpdates.length,
-            removedQuizzesCount: txRes.result.removedMainQuizzesCount + txRes.result.subQuizIdsToDelete.length,
+            reassignedQuizzesCount: txRes.result.reassignedMainQuizzesCount + subQuizUpdates.length,
+            removedQuizzesCount: txRes.result.removedMainQuizzesCount + subQuizIdsToDelete.length,
           }) }] } },
           { headers: CORS_HEADERS }
         );
