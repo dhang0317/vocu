@@ -558,7 +558,7 @@ export async function handleMutationTool(
                     message: created.alreadyExisted
                       ? `單字集「${created.wordSet.title}」已存在，直接回傳既有 setId（若確定要建立同名單字集請傳入 allowDuplicate: true）。`
                       : `成功建立全新單字集「${title}」`,
-                    alreadyExisted: created.alreadyExisted,
+                    ...(created.alreadyExisted ? { alreadyExisted: true } : {}),
                     setId: created.wordSet.id,
                     wordSet: created.wordSet,
                   }),
