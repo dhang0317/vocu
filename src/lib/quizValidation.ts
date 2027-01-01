@@ -118,7 +118,7 @@ export function termInSet(terms: Set<string>, term: string, baseTerm?: string): 
 
 function optionTerm(o: unknown): string {
   if (typeof o === 'string') {
-    return o.replace(/^(?:\([A-J]\)\s*|[A-J][.):]\s*|[A-J]\s+)/i, '').trim();
+    return o.replace(/^(?:\([A-J]\)\s*|[A-J][.):]\s*|[A-J]\s+)/, '').trim();
   }
   const obj = (o || {}) as Record<string, unknown>;
   return String(obj.term || obj.word || obj.text || obj.value || '').trim();
