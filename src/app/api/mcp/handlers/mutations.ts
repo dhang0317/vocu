@@ -910,7 +910,7 @@ export async function handleMutationTool(
             next: {
               ...current,
               words: current.words.filter((word) => !deletedIds.has(word.id)),
-              practiceLogs: current.practiceLogs.filter((log) => !deletedIds.has(log.wordId)),
+              // Preserve historical attempts after vocabulary deletion.
               quizBank,
               updatedAt: new Date().toISOString(),
             },
@@ -1114,7 +1114,7 @@ export async function handleMutationTool(
             ...current,
             wordSets: remainingSets,
             words: remainingWords,
-            practiceLogs: current.practiceLogs.filter((log) => log.setId !== targetSet.id),
+            // Preserve historical attempts after deleting the word set.
             quizBank: nextMainQuizBank,
             ...(current.settings && questionRatings
               ? { settings: { ...current.settings, questionRatings } }
