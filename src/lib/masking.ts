@@ -66,8 +66,17 @@ export function generateLetterHintMask(targetTerm: string | undefined | null): s
  * 計算題幹雜湊 (questionHash)
  * 用於防重複出題演算法：確保使用者不會重複做到相同題幹語境的題目
  */
+export function normalizeQuestionStem(content: string): string {
+  return content
+    .replace(/[\\u2018\\u2019]/g, "'")
+    .replace(/[\\u201C\\u201D]/g, '"')
+    .trim()
+    .toLowerCase()
+    .replace(/\\s+/g, ' ');
+}
+
 export function computeQuestionHash(content: string): string {
-  const normalized = content.trim().toLowerCase().replace(/\s+/g, ' ');
+  const normalized = normalizeQuestionStem(content);
   let hash = 2166136261;
   for (let i = 0; i < normalized.length; i++) {
     hash ^= normalized.charCodeAt(i);
@@ -120,12 +129,13 @@ export function isNearMissSpelling(userAnswer: string, targetTerm: string, baseT
   const u = normalize(userAnswer);
   const t = normalize(targetTerm);
   if (!u || !t || u === t) return false;
-  const maxDist = t.length >= 6 ? 2 : t.length >= 4 ? 1 : 0;
-  if (maxDist === 0) return false;
-  if (levenshteinDistance(u, t) <= maxDist) return true;
+  const targetMaxDist = t.length >= 6 ? 2 : t.length >= 4 ? 1 : 0;
+  if (targetMaxDist > 0 && levenshteinDistance(u, t) <= targetMaxDist) return true;
   if (baseTerm) {
     const b = normalize(baseTerm);
-    if (b && levenshteinDistance(u, b) <= maxDist) return true;
+    if (!b || u === b) return false;
+    const baseMaxDist = b.length >= 6 ? 2 : b.length >= 4 ? 1 : 0;
+    if (baseMaxDist > 0 && levenshteinDistance(u, b) <= baseMaxDist) return true;
   }
   return false;
 }
