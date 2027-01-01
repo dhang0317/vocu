@@ -29,7 +29,8 @@ function shuffleArr<T>(arr: T[]): T[] {
 
 function inScope(p: { setId: string; setIds?: Set<string> }, id: string): boolean {
   if (p.setId === 'all') return true;
-  return p.setIds ? p.setIds.has(id) : id === p.setId;
+  if (p.setIds) return p.setIds.size > 0 && p.setIds.has(id);
+  return Boolean(p.setId) && id === p.setId;
 }
 
 /** 依答案單字分組後輪流穿插（round-robin），避免相同答案的題目連續出現。 */
