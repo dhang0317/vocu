@@ -29,6 +29,13 @@ function VocuShell() {
     return () => document.removeEventListener('touchmove', onTouchMove);
   }, []);
 
+  const [hasVisitedHistory, setHasVisitedHistory] = React.useState(activeTab === 'history');
+  React.useEffect(() => {
+    if (activeTab === 'history' && !hasVisitedHistory) {
+      setHasVisitedHistory(true);
+    }
+  }, [activeTab, hasVisitedHistory]);
+
   return (
     <div className="h-[100dvh] w-full bg-[#000000] text-zinc-100 flex flex-col overflow-hidden overscroll-none">
       {/* Top Centered Navigation Bar */}
@@ -41,8 +48,14 @@ function VocuShell() {
         }`}
       >
         <div className={`w-full max-w-[850px] mx-auto ${activeTab === 'home' ? 'h-full min-h-0 flex flex-col' : ''}`}>
-          {activeTab === 'home' && <HomeTab />}
-          {activeTab === 'history' && <HistoryTab />}
+          <div className={activeTab === 'home' ? 'h-full min-h-0 flex flex-col' : 'hidden'}>
+            <HomeTab />
+          </div>
+          {hasVisitedHistory && (
+            <div className={activeTab === 'history' ? '' : 'hidden'}>
+              <HistoryTab />
+            </div>
+          )}
         </div>
       </main>
 
