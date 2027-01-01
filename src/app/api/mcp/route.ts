@@ -80,8 +80,10 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   if (!isAuthorized(req)) return unauthorizedResponse();
+  let requestId: unknown = null;
   try {
     const body = await req.json();
+    requestId = body?.id ?? null;
     const { id, method, params } = body;
 
     if (method === 'initialize') {
@@ -327,7 +329,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         jsonrpc: '2.0',
-        id: null,
+        id: requestId,
         error: { code: -32603, message: String(err) },
       },
       { status: 500, headers: CORS_HEADERS }
