@@ -153,7 +153,9 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     ...INITIAL_USER_SETTINGS,
     ...readStorage(STORAGE_KEYS.SETTINGS, INITIAL_USER_SETTINGS),
   }));
-  const [recentSetId, setRecentSetId] = useState<string>('');
+  const [recentSetId, setRecentSetId] = useState<string>(() =>
+    readStorage(STORAGE_KEYS.RECENT_SET, '')
+  );
   const [quizLoadRetryToken, setQuizLoadRetryToken] = useState(0);
   const [workspaceRetryToken, setWorkspaceRetryToken] = useState(0);
   const [workspaceLoadRetryToken, setWorkspaceLoadRetryToken] = useState(0);
@@ -174,6 +176,15 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     }, 1500);
     return () => clearTimeout(t);
   }, [wordSets, practiceLogs, settings, recentSetId, isHydrated]);
+
+  // A persisted recent set can outlive its deletion or merge. Clear stale IDs once
+  // the authoritative workspace set list has finished loading.
+  useEffect(() => {
+    if (!workspaceReady || !recentSetId) return;
+    if (!wordSets.some((set) => set.id === recentSetId)) {
+      setRecentSetId('');
+    }
+  }, [workspaceReady, wordSets, recentSetId]);
 
   useEffect(() => {
     if (!isHydrated) return;
