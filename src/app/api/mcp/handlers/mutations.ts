@@ -895,15 +895,21 @@ export async function handleMutationTool(
           const targetSet = resolveWordSet(current.wordSets, rawKey);
           if (!targetSet) return { error: `找不到單字集：${rawKey}` };
 
-          const remainingSets = current.wordSets.filter((set) => set.id !== targetSet.id);
+          const remainingSets = current.wordSets
+            .filter((set) => set.id !== targetSet.id)
+            .map((set) => {
+              if (set.parentId !== targetSet.id) return set;
+              const { parentId: _removedParentId, ...orphanedChild } = set;
+              return orphanedChild;
+            });
           const remainingWords = current.words.filter((word) => word.setId !== targetSet.id);
-          const visibleSetIds = new Set(remainingSets.filter((set) => set.belowDivider === true).map((set) => set.id));
+          const belowDividerSetIds = new Set(remainingSets.filter((set) => set.belowDivider === true).map((set) => set.id));
           const wordByTerm = new Map<string, WordItem>();
           for (const word of remainingWords) {
             const key = String(word.term || '').trim().toLowerCase();
             if (!key) continue;
             const existing = wordByTerm.get(key);
-            if (!existing || (visibleSetIds.has(existing.setId) && !visibleSetIds.has(word.setId))) {
+            if (!existing || (belowDividerSetIds.has(existing.setId) && !belowDividerSetIds.has(word.setId))) {
               wordByTerm.set(key, word);
             }
           }
@@ -990,7 +996,7 @@ export async function handleMutationTool(
         // Re-read the set's quiz records after the workspace transaction. This
         // catches quizzes created while the delete operation was in progress.
         const targetSubQuizzes = await loadMcpQuizzesBySetId(txRes.result.deletedSetId);
-        const visibleSetIds = new Set(
+        const belowDividerSetIds = new Set(
           txRes.result.remainingSets.filter((set) => set.belowDivider === true).map((set) => set.id)
         );
         const wordByTerm = new Map<string, WordItem>();
@@ -998,7 +1004,7 @@ export async function handleMutationTool(
           const key = String(word.term || '').trim().toLowerCase();
           if (!key) continue;
           const existing = wordByTerm.get(key);
-          if (!existing || (visibleSetIds.has(existing.setId) && !visibleSetIds.has(word.setId))) {
+          if (!existing || (belowDividerSetIds.has(existing.setId) && !belowDividerSetIds.has(word.setId))) {
             wordByTerm.set(key, word);
           }
         }
