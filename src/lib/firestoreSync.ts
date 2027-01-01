@@ -774,6 +774,7 @@ export async function deleteMcpQuizzesFromSubcollection(
       DEFAULT_DOC_ID,
       LEGACY_QUIZZES_SUBCOLLECTION
     );
+    const workspaceRef = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
 
     // Process one bucket per transaction so every bucket update is atomic.
     // Re-scan between rounds so retries and concurrent additions are handled
@@ -784,7 +785,10 @@ export async function deleteMcpQuizzesFromSubcollection(
       let foundInBuckets = false;
       for (const bucketDoc of bucketSnap.docs) {
         await runTransaction(db, async (tx) => {
-          const currentSnap = await tx.get(bucketDoc.ref);
+          const [currentSnap, workspaceSnap] = await Promise.all([
+            tx.get(bucketDoc.ref),
+            tx.get(workspaceRef),
+          ]);
           if (!currentSnap.exists()) return;
           const data = currentSnap.data() as QuizBucketDoc;
           if (!Array.isArray(data.items)) return;
@@ -800,6 +804,18 @@ export async function deleteMcpQuizzesFromSubcollection(
               updatedAt: new Date().toISOString(),
             });
           }
+          // Quiz writers also update the workspace revision in their transaction.
+          // Updating it here makes deletes conflict with concurrent quiz writes,
+          // including writes that try to recreate the same quiz ID.
+          if (workspaceSnap.exists()) {
+            const previousUpdatedAt = Date.parse(
+              (workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || ''
+            );
+            const nowIso = new Date(
+              Math.max(Date.now(), Number.isFinite(previousUpdatedAt) ? previousUpdatedAt + 1 : 0)
+            ).toISOString();
+            tx.update(workspaceRef, { updatedAt: nowIso });
+          }
         });
       }
 
@@ -813,9 +829,19 @@ export async function deleteMcpQuizzesFromSubcollection(
         })
         .map((legacyDoc) => legacyDoc.ref);
 
-      for (let i = 0; i < legacyRefs.length; i += 450) {
+      for (let i = 0; i < legacyRefs.length; i += 449) {
+        const workspaceSnap = await getDoc(workspaceRef);
         const batch = writeBatch(db);
-        legacyRefs.slice(i, i + 450).forEach((ref) => batch.delete(ref));
+        legacyRefs.slice(i, i + 449).forEach((ref) => batch.delete(ref));
+        if (workspaceSnap.exists()) {
+          const previousUpdatedAt = Date.parse(
+            (workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || ''
+          );
+          const nowIso = new Date(
+            Math.max(Date.now(), Number.isFinite(previousUpdatedAt) ? previousUpdatedAt + 1 : 0)
+          ).toISOString();
+          batch.update(workspaceRef, { updatedAt: nowIso });
+        }
         await batch.commit();
       }
 
