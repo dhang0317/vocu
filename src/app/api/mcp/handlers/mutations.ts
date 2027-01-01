@@ -144,7 +144,7 @@ export async function handleMutationTool(
           );
         }
 
-        const { targetSetId, addedCount, totalWordsInSet } = txRes.result;
+        const { targetSetId, addedCount, skippedDuplicateCount, totalWordsInSet } = txRes.result;
         return NextResponse.json(
           {
             jsonrpc: '2.0',
@@ -154,8 +154,8 @@ export async function handleMutationTool(
                 {
                   type: 'text',
                   text: promoteToTop
-                    ? `成功新增 ${addedCount} 筆單字至單字集 (${targetSetId})，目前該單字集實際總字數為 ${totalWordsInSet} 筆，並已將該單字集置於分界線之上。`
-                    : `成功新增 ${addedCount} 筆單字至單字集 (${targetSetId})，目前該單字集實際總字數為 ${totalWordsInSet} 筆（已保留單字集原本的分界線位置）。`,
+                    ? `成功新增 ${addedCount} 筆單字至單字集 (${targetSetId})，略過重複 ${skippedDuplicateCount} 筆，目前該單字集實際總字數為 ${totalWordsInSet} 筆，並已將該單字集置於分界線之上。`
+                    : `成功新增 ${addedCount} 筆單字至單字集 (${targetSetId})，略過重複 ${skippedDuplicateCount} 筆，目前該單字集實際總字數為 ${totalWordsInSet} 筆（已保留單字集原本的分界線位置）。`,
                 },
               ],
             },
