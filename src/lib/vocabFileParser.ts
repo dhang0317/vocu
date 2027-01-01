@@ -107,7 +107,8 @@ export function parseVocabText(rawText: string): ParsedVocabEntry[] {
         const key = term.toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
-        entries.push({ term, pos, definition });
+        const normalized = normalizeVocabEntry({ term, pos, definition });
+        if (normalized) entries.push(normalized);
       }
       if (entries.length > 0) return entries;
     }
@@ -142,7 +143,8 @@ export function parseVocabText(rawText: string): ParsedVocabEntry[] {
         const key = term.toLowerCase();
         if (term && !seen.has(key)) {
           seen.add(key);
-          entries.push({ term, pos, definition: nextLine });
+          const normalized = normalizeVocabEntry({ term, pos, definition: nextLine });
+          if (normalized) entries.push(normalized);
         }
         idx = nextIdx;
         continue;
