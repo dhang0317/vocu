@@ -18,7 +18,6 @@ import {
 import { getCanonicalPhraseKeys } from '@/lib/textUtils';
 import { QuizItem, WordItem } from '@/types/vocu';
 import {
-  getLemmaCandidates,
   resolveWordSet,
   CORS_HEADERS,
 } from '../helpers';
