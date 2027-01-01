@@ -255,7 +255,7 @@ export async function handleWordSetReadAndConvert(
           const covered = coveredTermsBySetId.get(s.id);
           const zeroQuizWordCount = covered
             ? setWords.filter((w) => {
-                const term = String(w.term || '').replace(/^[A-J][.)：:]\\s+/u, '').trim();
+                const term = String(w.term || '').replace(/^[A-J][.)：:]\s+/u, '').trim();
                 return !getLemmaCandidates(term).some((c) => covered.has(c));
               }).length
             : wordCount;
