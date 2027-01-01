@@ -29,7 +29,7 @@ import {
   deleteMcpQuizzesFromSubcollection,
   deleteQuizzesBySetId,
   updateWorkspaceTransaction,
-  VocuWorkspaceDoc,
+  type VocuWorkspaceDoc,
 } from '@/lib/firestoreSync';
 import { computeQuestionHash } from '@/lib/masking';
 import { getCanonicalPhraseKeys, sanitizeDefinition } from '@/lib/textUtils';
