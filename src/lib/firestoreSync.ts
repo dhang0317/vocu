@@ -431,7 +431,7 @@ export async function saveMcpQuizzesToSubcollection(
             }
           }
         }
-      });
+      }
 
       const affectedSets = new Set<string>();
       for (const raw of items) {
