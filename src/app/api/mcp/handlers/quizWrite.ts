@@ -31,6 +31,40 @@ function termsReferToSameWord(left: string, right: string): boolean {
   return getLemmaCandidates(left).some((candidate) => rightCandidates.has(candidate));
 }
 
+function validateMultipleChoiceCloze(
+  options: Array<{ label: string; term: string }>,
+  correctLabel: string,
+  targetTerm: string
+): string | null {
+  const requiredLabels = ['A', 'B', 'C', 'D'];
+  if (options.length !== requiredLabels.length) {
+    return '單句四選一必須恰好包含 4 個選項。';
+  }
+
+  const optionByLabel = new Map<string, { label: string; term: string }>();
+  for (const option of options) {
+    const label = String(option.label || '').trim().toUpperCase();
+    const term = String(option.term || '').trim();
+    if (!requiredLabels.includes(label) || optionByLabel.has(label)) {
+      return `選項代號「${label || '空白'}」無效或重複，必須各有 A、B、C、D。`;
+    }
+    if (!term) return `選項「${label}」不可為空白。`;
+    optionByLabel.set(label, { ...option, label, term });
+  }
+
+  if (requiredLabels.some((label) => !optionByLabel.has(label))) {
+    return '選項代號必須完整包含 A、B、C、D。';
+  }
+
+  const normalizedCorrectLabel = String(correctLabel || '').trim().toUpperCase();
+  const correctOption = optionByLabel.get(normalizedCorrectLabel);
+  if (!correctOption) return '正確答案代號必須是 A、B、C、D 其中之一。';
+  if (!String(targetTerm || '').trim() || !termsReferToSameWord(correctOption.term, targetTerm)) {
+    return `正確選項「${correctOption.term}」與目標單字「${targetTerm || '空白'}」不一致。`;
+  }
+  return null;
+}
+
 function findWordIdForClozeOption(
   words: WordItem[],
   term: string,
@@ -793,6 +827,29 @@ export async function handleQuizWriteTool(
           };
         });
 
+        // Validate four-option cloze labels and ensure the correct option matches the target word.
+        for (const item of normalizedIncoming) {
+          if (item.type !== 'multiple_choice_cloze') continue;
+          const validationError = validateMultipleChoiceCloze(
+            item.options,
+            item.correctLabel,
+            item.targetTerm
+          );
+          if (validationError) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                error: {
+                  code: -32602,
+                  message: `題目「${item.id}」無法寫入：${validationError}，未儲存題目。`,
+                },
+              },
+              { headers: CORS_HEADERS }
+            );
+          }
+        }
+
         // Rebind every word-bank option to a unique target-set word, then derive each answer ID from its option letter.
         for (const item of normalizedIncoming) {
           if (item.type !== 'word_bank_cloze') continue;
@@ -1244,6 +1301,27 @@ export async function handleQuizWriteTool(
                   ? computeQuestionHash(nextSentence)
                   : existing.questionHash,
             };
+          }
+
+          if (nextItem.type === 'multiple_choice_cloze') {
+            const validationError = validateMultipleChoiceCloze(
+              nextItem.options,
+              nextItem.correctLabel,
+              nextItem.targetTerm
+            );
+            if (validationError) {
+              return NextResponse.json(
+                {
+                  jsonrpc: '2.0',
+                  id,
+                  error: {
+                    code: -32602,
+                    message: `題目「${nextItem.id}」無法更新：${validationError}，未更新題目。`,
+                  },
+                },
+                { headers: CORS_HEADERS }
+              );
+            }
           }
 
           if (nextItem.type === 'word_bank_cloze') {
