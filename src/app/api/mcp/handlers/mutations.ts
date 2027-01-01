@@ -349,6 +349,7 @@ export async function handleMutationTool(
         const includeQuizzes = args.includeQuizzes === true;
         let copiedQuizzesCount = 0;
         let skippedDuplicateQuizzesCount = 0;
+        let skippedUnmatchedQuizzesCount = 0;
 
         if (includeQuizzes) {
           const targetId = txRes.result.targetSetId;
@@ -380,16 +381,53 @@ export async function handleMutationTool(
                 skippedDuplicateQuizzesCount++;
                 continue;
               }
+
+              let reboundQuiz: QuizItem;
+              if (q.type === 'word_bank_cloze') {
+                // Every option and answer stores a wordId. Rebind all of them
+                // to words in the target set; never copy stale source-set IDs.
+                const reboundOptions = q.options.map((option) => {
+                  const wordId = getCanonicalPhraseKeys(String(option.term || ''))
+                    .map((key) => targetTermsMap.get(key))
+                    .find(Boolean);
+                  return wordId ? { ...option, wordId } : undefined;
+                });
+                const reboundAnswers = q.answers.map((answer) => {
+                  const wordId = getCanonicalPhraseKeys(String(answer.term || ''))
+                    .map((key) => targetTermsMap.get(key))
+                    .find(Boolean);
+                  return wordId ? { ...answer, wordId } : undefined;
+                });
+                if (
+                  reboundOptions.length === 0 ||
+                  reboundAnswers.length === 0 ||
+                  reboundOptions.some((option) => !option) ||
+                  reboundAnswers.some((answer) => !answer)
+                ) {
+                  skippedUnmatchedQuizzesCount++;
+                  continue;
+                }
+                reboundQuiz = {
+                  ...q,
+                  options: reboundOptions as typeof q.options,
+                  answers: reboundAnswers as typeof q.answers,
+                };
+              } else {
+                const reboundWordId = getCanonicalPhraseKeys(String(q.targetTerm || ''))
+                  .map((key) => targetTermsMap.get(key))
+                  .find(Boolean);
+                if (!reboundWordId) {
+                  skippedUnmatchedQuizzesCount++;
+                  continue;
+                }
+                reboundQuiz = { ...q, wordId: reboundWordId };
+              }
+
               if (q.questionHash) existingTargetHashes.add(q.questionHash);
-              const reboundWordId =
-                q.type === 'word_bank_cloze'
-                  ? undefined
-                  : getCanonicalPhraseKeys(String(q.targetTerm || '')).map((key) => targetTermsMap.get(key)).find(Boolean);
               toCopy.push({
-                ...q,
+                ...reboundQuiz,
                 id: `quiz-merge-${nowTs}-${randSuffix}-${qIdx++}`,
                 setId: targetId,
-                ...(reboundWordId ? { wordId: reboundWordId } : {}),
               });
             }
             if (toCopy.length > 0) {
@@ -430,7 +468,7 @@ export async function handleMutationTool(
                       void _targetWords;
                       return publicResult;
                     })(txRes.result),
-                    ...(includeQuizzes ? { copiedQuizzesCount, skippedDuplicateQuizzesCount } : {}),
+                    ...(includeQuizzes ? { copiedQuizzesCount, skippedDuplicateQuizzesCount, skippedUnmatchedQuizzesCount } : {}),
                   }),
                 },
               ],
