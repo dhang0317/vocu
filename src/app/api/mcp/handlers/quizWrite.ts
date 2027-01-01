@@ -10,7 +10,7 @@ import {
 import { computeQuestionHash } from '@/lib/masking';
 import { getSentenceComplexity } from '@/lib/quizEngine';
 import { buildTermSet, termInSet, validateQuizAgainstTerms } from '@/lib/quizValidation';
-import { QuizItem } from '@/types/vocu';
+import { QuizItem, WordItem, WordBankOption, WordBankBlankAnswer } from '@/types/vocu';
 import {
   getLemmaCandidates,
   matchTermInMap,
@@ -19,6 +19,111 @@ import {
   resolveWordSet,
   CORS_HEADERS,
 } from '../helpers';
+
+type WordBankRebindResult = {
+  options: WordBankOption[];
+  answers: WordBankBlankAnswer[];
+  error?: string;
+};
+
+function termsReferToSameWord(left: string, right: string): boolean {
+  const rightCandidates = new Set(getLemmaCandidates(right));
+  return getLemmaCandidates(left).some((candidate) => rightCandidates.has(candidate));
+}
+
+function findWordIdForClozeOption(
+  words: WordItem[],
+  term: string,
+  pos: string,
+  preferredWordId?: string
+): string | undefined {
+  const termCandidates = new Set(getLemmaCandidates(term));
+  const matchingWords = words.filter((word) =>
+    getLemmaCandidates(word.term).some((candidate) => termCandidates.has(candidate))
+  );
+  if (matchingWords.length === 0) return undefined;
+
+  const wantedPos = normalizePosGroups(pos);
+  const candidates = wantedPos.length > 0
+    ? matchingWords.filter((word) =>
+        normalizePosGroups(word.pos).some((group) => wantedPos.includes(group))
+      )
+    : matchingWords;
+
+  if (candidates.length === 0) return undefined;
+  const preferred = candidates.find((word) => word.id === preferredWordId);
+  if (preferred) return preferred.id;
+  return candidates.length === 1 ? candidates[0].id : undefined;
+}
+
+function rebindWordBankCloze(
+  options: WordBankOption[],
+  answers: WordBankBlankAnswer[],
+  targetWords: WordItem[]
+): WordBankRebindResult {
+  const reboundOptions = options.map((option) => {
+    const wordId = findWordIdForClozeOption(
+      targetWords,
+      option.term,
+      option.pos,
+      option.wordId
+    );
+    return wordId ? { ...option, wordId } : null;
+  });
+  const unmatchedOptions = options.filter((_, index) => !reboundOptions[index]);
+  if (unmatchedOptions.length > 0) {
+    return {
+      options: [],
+      answers: [],
+      error: `找不到選項對應的單字、詞性不符或無法唯一判定：${unmatchedOptions.slice(0, 5).map((option) => option.term).join(', ')}`,
+    };
+  }
+
+  const optionByLetter = new Map<string, WordBankOption>();
+  for (const option of reboundOptions) {
+    if (!option) continue;
+    const letter = String(option.letter || '').trim().toUpperCase();
+    if (!letter || optionByLetter.has(letter)) {
+      return { options: [], answers: [], error: `選項代號「${letter || '空白'}」缺漏或重複。` };
+    }
+    optionByLetter.set(letter, option);
+  }
+
+  const reboundAnswers: WordBankBlankAnswer[] = [];
+  for (const answer of answers) {
+    const letter = String(answer.optionLetter || '').trim().replace(/[()]/g, '').toUpperCase();
+    const linkedOption = letter ? optionByLetter.get(letter) : undefined;
+    if (letter && !linkedOption) {
+      return { options: [], answers: [], error: `答案第 ${answer.blankNumber} 格的選項代號「${letter}」不存在。` };
+    }
+
+    const matchingOptions = linkedOption
+      ? [linkedOption]
+      : Array.from(optionByLetter.values()).filter((option) =>
+          termsReferToSameWord(answer.term, option.term)
+        );
+    const matchingOption = matchingOptions.find((option) =>
+      termsReferToSameWord(answer.term, option.term)
+    );
+    if (!matchingOption || matchingOptions.length !== 1) {
+      return {
+        options: [],
+        answers: [],
+        error: `答案第 ${answer.blankNumber} 格「${answer.term}」無法唯一對應到選項。`,
+      };
+    }
+    reboundAnswers.push({
+      ...answer,
+      optionLetter: matchingOption.letter,
+      wordId: matchingOption.wordId,
+    });
+  }
+
+  return {
+    options: reboundOptions as WordBankOption[],
+    answers: reboundAnswers,
+  };
+}
 
 export async function handleQuizWriteTool(
   toolName: string,
