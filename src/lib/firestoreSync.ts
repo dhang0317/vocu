@@ -127,9 +127,15 @@ function mergeArrayChangesById<T extends { id: string }>(
     }
   }
 
+  const baseOrder = baseItems.map((item) => item.id);
+  const nextOrder = nextItems.map((item) => item.id);
+  const localOrderChanged =
+    baseOrder.length !== nextOrder.length ||
+    baseOrder.some((id, index) => id !== nextOrder[index]);
+  const preferredOrder = localOrderChanged ? nextItems : currentItems;
   const ordered: T[] = [];
   const emitted = new Set<string>();
-  for (const item of nextItems) {
+  for (const item of preferredOrder) {
     const current = mergedById.get(item.id);
     if (current && !emitted.has(item.id)) {
       ordered.push(current);
