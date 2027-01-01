@@ -122,7 +122,11 @@ function mergeArrayChangesById<T extends { id: string }>(
   // a newer remote edit; remote-only additions remain in the merged result.
   for (const [id, nextItem] of nextById) {
     const baseItem = baseById.get(id);
-    if (!baseItem || JSON.stringify(baseItem) !== JSON.stringify(nextItem)) {
+    if (!baseItem) {
+      // A matching ID may have been created remotely after the baseline.
+      // Preserve that current record instead of treating it as our own addition.
+      if (!mergedById.has(id)) mergedById.set(id, nextItem);
+    } else if (JSON.stringify(baseItem) !== JSON.stringify(nextItem)) {
       mergedById.set(id, nextItem);
     }
   }
@@ -159,7 +163,7 @@ function mergeObjectChanges<T extends Record<string, unknown>>(
   currentValue: T | undefined
 ): T | undefined {
   if (!baseValue && !nextValue) return currentValue;
-  if (!baseValue) return { ...(currentValue || {} as T), ...(nextValue || {} as T) } as T;
+  if (!baseValue) return { ...(nextValue || {} as T), ...(currentValue || {} as T) } as T;
   const merged = { ...(currentValue || {}) } as T;
   const base = baseValue || ({} as T);
   const next = nextValue || ({} as T);
