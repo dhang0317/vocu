@@ -96,6 +96,10 @@ function rebindWordBankCloze(
     };
   });
 
+  if (normalizedOptions.length !== 10 || normalizedAnswers.length !== 10) {
+    return { options: [], answers: [], error: '文意選填必須包含 10 個選項與 10 個答案。' };
+  }
+
   const reboundOptions = normalizedOptions.map((option) => {
     const wordId = findWordIdForClozeOption(
       targetWords,
@@ -115,12 +119,13 @@ function rebindWordBankCloze(
   }
 
   const optionByLetter = new Map<string, WordBankOption>();
+  const allowedLetters = new Set(letters);
   for (let index = 0; index < reboundOptions.length; index++) {
     const option = reboundOptions[index];
     if (!option) continue;
     const letter = String(option.letter || '').trim().toUpperCase();
-    if (!letter || optionByLetter.has(letter)) {
-      return { options: [], answers: [], error: `選項代號「${letter || '空白'}」缺漏或重複。` };
+    if (!allowedLetters.has(letter) || optionByLetter.has(letter)) {
+      return { options: [], answers: [], error: `選項代號「${letter || '空白'}」無效或重複，必須使用 A–J。` };
     }
     const normalizedOption = { ...option, letter };
     reboundOptions[index] = normalizedOption;
@@ -128,7 +133,13 @@ function rebindWordBankCloze(
   }
 
   const reboundAnswers: WordBankBlankAnswer[] = [];
+  const seenBlankNumbers = new Set<number>();
   for (const answer of normalizedAnswers) {
+    const blankNumber = Number(answer.blankNumber);
+    if (!Number.isInteger(blankNumber) || blankNumber < 1 || blankNumber > 10 || seenBlankNumbers.has(blankNumber)) {
+      return { options: [], answers: [], error: `答案空格編號「${answer.blankNumber}」無效或重複。` };
+    }
+    seenBlankNumbers.add(blankNumber);
     const letter = String(answer.optionLetter || '').trim().replace(/[()]/g, '').toUpperCase();
     const linkedOption = letter ? optionByLetter.get(letter) : undefined;
     if (letter && !linkedOption) {
