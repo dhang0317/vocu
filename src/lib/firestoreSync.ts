@@ -1058,7 +1058,7 @@ export async function migrateLegacyQuizzesToBuckets(
         ok: true,
         migratedCount: 0,
         deletedLegacyCount: 0,
-        hasMore: legacySnap.size === safeLimit || skippedChangedLegacyCount > 0,
+        hasMore: legacySnap.size === safeLimit,
       };
     }
 
@@ -1114,7 +1114,7 @@ export async function migrateLegacyQuizzesToBuckets(
       ok: true,
       migratedCount: legacyItems.length,
       deletedLegacyCount,
-      hasMore: legacySnap.size === safeLimit,
+      hasMore: legacySnap.size === safeLimit || skippedChangedLegacyCount > 0,
     };
   } catch (err) {
     // A bucket write may have succeeded before legacy cleanup failed.
