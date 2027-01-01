@@ -4,13 +4,10 @@ import {
   loadMcpQuizzesBySetId,
   loadMcpQuizzesFromSubcollection,
 } from '@/lib/firestoreSync';
-import { analyzeWordPriority } from '@/lib/quizEngine';
 import { QuizItem } from '@/types/vocu';
 import {
   getLemmaCandidates,
-  matchTermInMap,
   resolveWordSet,
-  normalizePosGroups,
   CORS_HEADERS,
 } from '../helpers';
 
