@@ -523,7 +523,9 @@ export async function saveMcpQuizzesToSubcollection(
       const existingBucketsBySet = new Map<string, string[]>();
       const existingBucketData = new Map<string, QuizBucketDoc>();
       const itemsBySet = new Map<string, Map<string, QuizItem>>();
-      const idToOldSet = new Map<string, string>();
+      // A corrupted/legacy state may contain the same quiz ID in more than one set.
+      // Track every previous owner so a move cleans up all copies, not just the last one read.
+      const idToOldSets = new Map<string, Set<string>>();
 
       for (const d of bucketSnaps) {
         if (!d.exists()) continue;
@@ -543,7 +545,12 @@ export async function saveMcpQuizzesToSubcollection(
           for (const q of data.items) {
             if (q && q.id) {
               setMap.set(q.id, q);
-              idToOldSet.set(q.id, setId);
+              let oldSets = idToOldSets.get(q.id);
+              if (!oldSets) {
+                oldSets = new Set<string>();
+                idToOldSets.set(q.id, oldSets);
+              }
+              oldSets.add(setId);
             }
           }
         }
@@ -554,10 +561,13 @@ export async function saveMcpQuizzesToSubcollection(
         if (!raw || !raw.id) continue;
         const cleanItem = JSON.parse(JSON.stringify(raw)) as QuizItem;
         const targetSetId = cleanItem.setId || '__unassigned__';
-        const oldSetId = idToOldSet.get(cleanItem.id);
-        if (oldSetId && oldSetId !== targetSetId) {
-          itemsBySet.get(oldSetId)?.delete(cleanItem.id);
-          affectedSets.add(oldSetId);
+        const oldSetIds = idToOldSets.get(cleanItem.id);
+        if (oldSetIds) {
+          for (const oldSetId of oldSetIds) {
+            if (oldSetId === targetSetId) continue;
+            itemsBySet.get(oldSetId)?.delete(cleanItem.id);
+            affectedSets.add(oldSetId);
+          }
         }
         let targetMap = itemsBySet.get(targetSetId);
         if (!targetMap) {
