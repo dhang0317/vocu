@@ -201,7 +201,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true;
     const p1 = loadWorkspaceMetaFromFirestore();
-    p1.then(() => {
+    p1.then((remoteMeta) => {
       workspaceReadyRef.current = true;
       setWorkspaceReady(true);
       // 讓首頁單字集與當前題庫先吃滿頻寬，300ms 後再於背景拉取 2 萬多筆單字
@@ -216,7 +216,13 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
             isRemoteUpdateRef.current = true;
             workspaceWordsReadyRef.current = true;
             setWorkspaceWordsReady(true);
-            setWords(bucketWords);
+            if (bucketWords.length > 0) {
+              setWords(bucketWords);
+            } else if (Array.isArray(remoteMeta?.words)) {
+              // No bucket documents can mean a legacy main-document workspace.
+              setWords(remoteMeta.words);
+            }
+            // If no workspace document and no buckets exist, retain local data.
           })
           .catch((err) => {
             if (!active) return;
