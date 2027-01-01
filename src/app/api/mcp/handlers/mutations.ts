@@ -206,11 +206,10 @@ export async function handleMutationTool(
             return { error: `找不到目標單字集：${rawTargetId}` };
           }
 
-          const existingTerms = new Set(
-            baseWorkspace.words
-              .filter((w) => w.setId === targetSet.id)
-              .map((w) => w.term.trim().toLowerCase())
-          );
+          const existingTerms = new Set<string>();
+          for (const word of baseWorkspace.words.filter((w) => w.setId === targetSet.id)) {
+            for (const key of getCanonicalPhraseKeys(word.term)) existingTerms.add(key);
+          }
 
           const created: typeof baseWorkspace.words = [];
           const breakdown: Array<{
@@ -236,12 +235,12 @@ export async function handleMutationTool(
             const skippedDuplicates: string[] = [];
 
             for (const w of srcWords) {
-              const key = w.term.trim().toLowerCase();
-              if (deduplicate && existingTerms.has(key)) {
+              const keys = getCanonicalPhraseKeys(w.term);
+              if (deduplicate && keys.some((key) => existingTerms.has(key))) {
                 skippedDuplicates.push(w.term);
                 continue;
               }
-              existingTerms.add(key);
+              for (const key of keys) existingTerms.add(key);
               created.push({
                 id: `w-mcp-${nowTs}-${randSuffix}-${idxCounter++}`,
                 setId: targetSet.id,
