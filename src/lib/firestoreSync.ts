@@ -24,9 +24,9 @@ const STALE_QUIZ_SNAPSHOT_ERROR =
 
 async function retryStaleSnapshot<T>(
   operation: () => Promise<T>,
-  staleErrorMessage: string
+  staleErrorMessage: string,
+  maxAttempts = 5
 ): Promise<T> {
-  const maxAttempts = 5;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       return await operation();
@@ -654,7 +654,7 @@ export async function saveMcpQuizzesToSubcollection(
         });
       }
     });
-    }, STALE_QUIZ_SNAPSHOT_ERROR);
+    }, STALE_QUIZ_SNAPSHOT_ERROR, expectedWorkspaceUpdatedAt === undefined ? 5 : 1);
 
     invalidateMcpQuizzesCache();
     return { ok: true };
