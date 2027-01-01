@@ -905,10 +905,30 @@ export async function handleMutationTool(
         }
 
         const deletedIdSet = new Set(wordsToDelete.map((w) => w.id));
+        const deletedTerms = new Set(
+          wordsToDelete.map((w) => w.term.trim().toLowerCase()).filter(Boolean)
+        );
 
         const subQuizzes = await loadMcpQuizzesFromSubcollection();
         const subQuizIdsToDelete = subQuizzes
-          .filter((q) => 'wordId' in q && deletedIdSet.has(q.wordId))
+          .filter((q) => {
+            if ('wordId' in q && deletedIdSet.has(q.wordId)) return true;
+            if (q.targetTerm && deletedTerms.has(String(q.targetTerm).trim().toLowerCase())) {
+              return true;
+            }
+            if (q.type === 'word_bank_cloze') {
+              return (q.answers || []).some((answer) => {
+                const answerTerm =
+                  typeof answer === 'string'
+                    ? answer
+                    : String(
+                        (answer as unknown as Record<string, unknown>)?.term || ''
+                      );
+                return deletedTerms.has(answerTerm.trim().toLowerCase());
+              });
+            }
+            return false;
+          })
           .map((q) => q.id);
         if (subQuizIdsToDelete.length > 0) {
           const deleteRes = await deleteMcpQuizzesFromSubcollection(subQuizIdsToDelete);
