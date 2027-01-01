@@ -68,11 +68,11 @@ export function generateLetterHintMask(targetTerm: string | undefined | null): s
  */
 export function normalizeQuestionStem(content: string): string {
   return content
-    .replace(/[\\u2018\\u2019]/g, "'")
-    .replace(/[\\u201C\\u201D]/g, '"')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
     .trim()
     .toLowerCase()
-    .replace(/\\s+/g, ' ');
+    .replace(/\s+/g, ' ');
 }
 
 export function computeQuestionHash(content: string): string {
