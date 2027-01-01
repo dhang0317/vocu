@@ -1118,7 +1118,10 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     try {
       // Read the full quiz collection so a shared questionHash is retained
       // whenever an equivalent quiz still exists in another word set.
-      const allQuizzes = await loadMcpQuizzesFromSubcollection(true);
+      const persistedQuizzes = await loadMcpQuizzesFromSubcollection(true);
+      const allQuizzes = Array.from(
+        new Map([...quizBank, ...persistedQuizzes].map((quiz) => [quiz.id, quiz])).values()
+      );
       const removedQuizzes = allQuizzes.filter(referencesTargetWord);
       const quizIds = removedQuizzes.map((quiz) => quiz.id);
       const retainedQuestionHashes = new Set(
@@ -1155,7 +1158,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       });
     }
     return true;
-  }, [words]);
+  }, [words, quizBank]);
 
   const batchImportWords = useCallback(
     (setId: string, items: Array<{ term: string; pos: string; definition: string }>): number => {
