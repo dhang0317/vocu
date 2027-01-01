@@ -11,6 +11,7 @@ export interface VocuWorkspaceDoc {
   settings?: UserSettings;
   updatedAt: string;
   deletingWordSetIds?: string[];
+  deletingWords?: Array<{ id: string; setId: string; term: string }>;
 }
 
 const WORKSPACE_COLLECTION = 'vocu_workspaces';
@@ -495,12 +496,30 @@ export async function saveMcpQuizzesToSubcollection(
       // Always honor deletion tombstones, even for internal writes that skip
       // vocabulary validation (for example, migration or maintenance paths).
       if (workspaceSnap.exists()) {
-        const deletingSetIds = new Set(
-          ((workspaceSnap.data() as VocuWorkspaceDoc).deletingWordSetIds || [])
-        );
+        const currentWorkspace = workspaceSnap.data() as VocuWorkspaceDoc;
+        const deletingSetIds = new Set(currentWorkspace.deletingWordSetIds || []);
         const blockedSetId = items.find((item) => item && deletingSetIds.has(String(item.setId || '').trim()));
         if (blockedSetId) {
           throw new Error(`Quiz write rejected: target word set "${blockedSetId.setId}" is being deleted.`);
+        }
+
+        const deletingWords = currentWorkspace.deletingWords || [];
+        const normalizeTerm = (value: unknown) => String(value || '').trim().toLowerCase();
+        const referencesDeletingWord = (item: QuizItem) => deletingWords.some((word) => {
+          if (item.setId !== word.setId) return false;
+          if ('wordId' in item && item.wordId === word.id) return true;
+          if ('targetTerm' in item && normalizeTerm(item.targetTerm) === normalizeTerm(word.term)) return true;
+          if (item.type === 'word_bank_cloze') {
+            return [...(item.options || []), ...(item.answers || [])].some((entry) =>
+              (entry.wordId && entry.wordId === word.id) ||
+              normalizeTerm(entry.term) === normalizeTerm(word.term)
+            );
+          }
+          return false;
+        });
+        const blockedWordQuiz = items.find((item) => item && referencesDeletingWord(item));
+        if (blockedWordQuiz) {
+          throw new Error('Quiz write rejected: a referenced vocabulary word is being deleted.');
         }
       }
 
@@ -1118,6 +1137,167 @@ export async function deleteQuizzesBySetId(
     };
   }
 }
+export interface DeleteWordsRequest {
+  wordIds?: string[];
+  terms?: string[];
+  setId?: string;
+}
+
+export interface DeleteWordsResult {
+  deletedWords: Array<{ id: string; setId: string; term: string }>;
+  deletedQuizzesCount: number;
+}
+
+/**
+ * Atomically tombstone and remove vocabulary entries before cleaning quiz
+ * storage. Quiz writers inspect the tombstone in their own workspace
+ * transaction, so no new quiz can reference a word during cleanup.
+ */
+export async function deleteWordsWithQuizCleanup(
+  request: DeleteWordsRequest
+): Promise<{ ok: boolean; result?: DeleteWordsResult; error?: string }> {
+  const requestedIds = new Set((request.wordIds || []).map((value) => String(value || '').trim()).filter(Boolean));
+  const requestedTerms = new Set((request.terms || []).map((value) => String(value || '').trim().toLowerCase()).filter(Boolean));
+  const rawSetId = String(request.setId || '').trim();
+  if (requestedIds.size === 0 && requestedTerms.size === 0) {
+    return { ok: false, error: '請至少提供 wordIds 或 terms。' };
+  }
+
+  try {
+    const begin = await updateWorkspaceTransaction((current) => {
+      if (!current) return { error: '找不到工作區資料。' };
+      let scopedSetId: string | null = null;
+      if (rawSetId) {
+        const matchedSet = current.wordSets.find((set) =>
+          set.id === rawSetId || set.title.trim().toLowerCase() === rawSetId.toLowerCase()
+        );
+        if (!matchedSet) return { error: `找不到單字集：${rawSetId}` };
+        scopedSetId = matchedSet.id;
+      }
+      const deletedWords = current.words.filter((word) =>
+        (requestedIds.has(word.id) || requestedTerms.has(word.term.trim().toLowerCase())) &&
+        (!scopedSetId || word.setId === scopedSetId)
+      );
+      if (deletedWords.length === 0) {
+        return {
+          next: current,
+          result: { deletedWords: [], mainRemoved: [] as QuizItem[], mainRetained: current.quizBank },
+        };
+      }
+
+      const deletingWords = deletedWords.map((word) => ({
+        id: word.id, setId: word.setId, term: word.term.trim(),
+      }));
+      const tombstones = new Map(
+        (current.deletingWords || []).map((word) => [word.id, word])
+      );
+      deletingWords.forEach((word) => tombstones.set(word.id, word));
+      const ids = new Set(deletingWords.map((word) => word.id));
+      const terms = new Set(deletingWords.map((word) => `${word.setId}::${word.term.toLowerCase()}`));
+      const references = (quiz: QuizItem) => {
+        if ('wordId' in quiz && ids.has(quiz.wordId)) return true;
+        const termKey = (value: unknown) => `${quiz.setId}::${String(value || '').trim().toLowerCase()}`;
+        if ('targetTerm' in quiz && terms.has(termKey(quiz.targetTerm))) return true;
+        if (quiz.type === 'word_bank_cloze') {
+          return [...(quiz.options || []), ...(quiz.answers || [])].some((entry) =>
+            (entry.wordId && ids.has(entry.wordId)) || terms.has(termKey(entry.term))
+          );
+        }
+        return false;
+      };
+      const mainRemoved = current.quizBank.filter(references);
+      const mainRetained = current.quizBank.filter((quiz) => !references(quiz));
+      return {
+        next: {
+          ...current,
+          words: current.words.filter((word) => !ids.has(word.id)),
+          quizBank: mainRetained,
+          deletingWords: Array.from(tombstones.values()),
+          updatedAt: new Date().toISOString(),
+        },
+        result: { deletedWords: deletingWords, mainRemoved, mainRetained },
+      };
+    }, true);
+
+    if (!begin.ok || !begin.result) throw new Error(begin.error || '無法建立單字刪除標記。');
+    const deletedWords = begin.result.deletedWords;
+    if (deletedWords.length === 0) {
+      return { ok: true, result: { deletedWords: [], deletedQuizzesCount: 0 } };
+    }
+
+    const ids = new Set(deletedWords.map((word) => word.id));
+    const terms = new Set(deletedWords.map((word) => `${word.setId}::${word.term.trim().toLowerCase()}`));
+    const references = (quiz: QuizItem) => {
+      if ('wordId' in quiz && ids.has(quiz.wordId)) return true;
+      const termKey = (value: unknown) => `${quiz.setId}::${String(value || '').trim().toLowerCase()}`;
+      if ('targetTerm' in quiz && terms.has(termKey(quiz.targetTerm))) return true;
+      if (quiz.type === 'word_bank_cloze') {
+        return [...(quiz.options || []), ...(quiz.answers || [])].some((entry) =>
+          (entry.wordId && ids.has(entry.wordId)) || terms.has(termKey(entry.term))
+        );
+      }
+      return false;
+    };
+
+    // The tombstone now blocks concurrent writers, so this snapshot is safe
+    // to use for selecting IDs; no matching quiz can be added after the read.
+    const persistedQuizzes = await loadMcpQuizzesFromSubcollection(true);
+    const removedSubQuizzes = persistedQuizzes.filter(references);
+    const deleteRes = await deleteMcpQuizzesFromSubcollection(removedSubQuizzes.map((quiz) => quiz.id));
+    if (!deleteRes.ok) throw new Error(deleteRes.error || '子集合題庫清理失敗。');
+
+    const retainedHashes = new Set([
+      ...begin.result.mainRetained.map((quiz) => quiz.questionHash),
+      ...persistedQuizzes.filter((quiz) => !references(quiz)).map((quiz) => quiz.questionHash),
+    ].filter(Boolean));
+    const hashesToRemove = new Set([
+      ...begin.result.mainRemoved.map((quiz) => quiz.questionHash),
+      ...removedSubQuizzes.map((quiz) => quiz.questionHash),
+    ].filter((hash) => Boolean(hash) && !retainedHashes.has(hash)));
+
+    const finish = await updateWorkspaceTransaction((current) => {
+      if (!current) return { error: '找不到工作區資料。' };
+      const remainingTombstones = (current.deletingWords || []).filter(
+        (word) => !ids.has(word.id)
+      );
+      let settings = current.settings;
+      if (settings?.questionRatings && hashesToRemove.size > 0) {
+        const questionRatings = Object.fromEntries(
+          Object.entries(settings.questionRatings).filter(([hash]) => !hashesToRemove.has(hash))
+        );
+        settings = { ...settings, questionRatings };
+      }
+      return {
+        next: {
+          ...current,
+          ...(settings ? { settings } : {}),
+          deletingWords: remainingTombstones,
+          updatedAt: new Date().toISOString(),
+        },
+        result: undefined,
+      };
+    }, true);
+    if (!finish.ok) throw new Error(finish.error || '清除單字刪除標記失敗。');
+
+    invalidateMcpQuizzesCache();
+    return {
+      ok: true,
+      result: {
+        deletedWords,
+        deletedQuizzesCount: begin.result.mainRemoved.length + removedSubQuizzes.length,
+      },
+    };
+  } catch (err) {
+    // Keep tombstones on failure. A later retry can safely finish cleanup.
+    invalidateMcpQuizzesCache();
+    console.error('Firestore word deletion cleanup error:', err);
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 export async function migrateLegacyQuizzesToBuckets(
   deleteLegacy = true,
   batchLimit = 500
