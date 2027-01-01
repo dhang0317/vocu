@@ -489,9 +489,11 @@ export async function saveMcpQuizzesToSubcollection(
         return !previous || JSON.stringify(previous.items ?? []) !== JSON.stringify(op.data.items);
       });
 
-      if (changedOps.length > 450) {
+      const workspaceRevisionWrite = changedOps.length > 0 && workspaceSnap.exists() ? 1 : 0;
+      const totalWriteCount = changedOps.length + workspaceRevisionWrite;
+      if (totalWriteCount > 450) {
         throw new Error(
-          `Quiz update requires ${changedOps.length} Firestore writes; maximum safe transaction size is 450.`
+          `Quiz update requires ${totalWriteCount} Firestore writes; maximum safe transaction size is 450.`
         );
       }
       for (const op of changedOps) {
@@ -501,7 +503,7 @@ export async function saveMcpQuizzesToSubcollection(
       }
       // Serialize concurrent quiz writers, including writers that create a
       // bucket absent from the preliminary query snapshot.
-      if (workspaceSnap.exists()) {
+      if (workspaceRevisionWrite > 0) {
         tx.update(doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID), {
           updatedAt: nowIso,
         });
