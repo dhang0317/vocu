@@ -1402,7 +1402,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       let importedQuizzes: QuizItem[] | null = null;
       let existingQuizzes: QuizItem[] = [];
       if (Array.isArray(parsed.quizBank)) {
-        const validQuizzes = parsed.quizBank.filter(
+        const validQuizzes: QuizItem[] = (parsed.quizBank as unknown[]).filter(
           (q: unknown): q is QuizItem =>
             Boolean(
               q &&
@@ -1446,7 +1446,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
           };
         }
 
-        const quizSaveRes = await saveMcpQuizzesToSubcollection(importedQuizzes);
+        const quizSaveRes = await saveMcpQuizzesToSubcollection(validQuizzes);
         if (!quizSaveRes.ok) {
           return {
             success: false,
