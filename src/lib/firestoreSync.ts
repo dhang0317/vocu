@@ -570,8 +570,10 @@ export async function deleteMcpQuizzesFromSubcollection(
       await batch.commit();
     }
 
-    // Only delete from legacy per-item collection for IDs not already handled in buckets
-    const legacyIds = ids.filter((id) => !foundInBuckets.has(id));
+    // Delete from the legacy collection too, even when the same ID was
+    // found in a bucket. During migration a quiz may exist in both places;
+    // leaving the legacy copy would make a deleted quiz reappear on reload.
+    const legacyIds = ids;
     if (legacyIds.length > 0) {
       const legacyColRef = collection(
         db,
