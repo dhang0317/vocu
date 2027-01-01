@@ -153,6 +153,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   const [recentSetId, setRecentSetId] = useState<string>('');
   const [quizLoadRetryToken, setQuizLoadRetryToken] = useState(0);
   const [workspaceRetryToken, setWorkspaceRetryToken] = useState(0);
+  const [workspaceLoadRetryToken, setWorkspaceLoadRetryToken] = useState(0);
 
   const [activeQuiz, setActiveQuiz] = useState<ActiveQuizConfig | null>(null);
   const isHydrated = true;
@@ -219,10 +220,8 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       }, 300);
     }, (err) => {
       if (!active) return;
-      workspaceReadyRef.current = true;
-      setWorkspaceReady(true);
       const message = err instanceof Error ? err.message : String(err);
-      setWorkspaceSyncError(`雲端工作區載入失敗，將在網路恢復或重新開啟時重試：${message}`);
+      setWorkspaceSyncError(`雲端工作區載入失敗；已暫停自動寫入以保護雲端資料，網路恢復後會重試：${message}`);
       console.error('Vocu 初始工作區載入失敗：', err);
     });
     p1.then((remote) => {
@@ -417,7 +416,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [workspaceLoadRetryToken]);
 
   // 切回 App 畫面時自動同步雲端（節流 5 秒），讓 MCP 新增的單字集與單字不用手動重整就能馬上看到
   const lastVisibilitySyncRef = React.useRef<number>(Date.now());
@@ -783,8 +782,11 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const retryLatestWorkspace = () => {
-      if (!workspaceReadyRef.current) return;
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (!workspaceReadyRef.current) {
+        setWorkspaceLoadRetryToken((value) => value + 1);
+        return;
+      }
       setWorkspaceRetryToken((value) => value + 1);
     };
     window.addEventListener('online', retryLatestWorkspace);
