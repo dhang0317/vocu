@@ -1398,7 +1398,37 @@ export async function handleQuizWriteTool(
 
           let updated: QuizItem;
           if (existing.type === 'word_bank_cloze') {
-            updated = { ...existing, setId: targetSet.id };
+            const reboundOptions = existing.options.map((option) => {
+              const wordId = matchTermInMap(targetTermsMap, option.term, option.term);
+              return wordId ? { ...option, wordId } : null;
+            });
+            const reboundAnswers = existing.answers.map((answer) => {
+              const wordId = matchTermInMap(targetTermsMap, answer.term, answer.term);
+              return wordId ? { ...answer, wordId } : null;
+            });
+            const unmatchedTerms = [
+              ...existing.options.filter((_, index) => !reboundOptions[index]).map((option) => option.term),
+              ...existing.answers.filter((_, index) => !reboundAnswers[index]).map((answer) => answer.term),
+            ];
+            if (unmatchedTerms.length > 0) {
+              return NextResponse.json(
+                {
+                  jsonrpc: '2.0',
+                  id,
+                  error: {
+                    code: -32602,
+                    message: `目標單字集「${targetSet.title}」找不到文意選填選項／答案對應的單字：${Array.from(new Set(unmatchedTerms)).slice(0, 5).join(', ')}，未搬移題目。`,
+                  },
+                },
+                { headers: CORS_HEADERS }
+              );
+            }
+            updated = {
+              ...existing,
+              setId: targetSet.id,
+              options: reboundOptions as typeof existing.options,
+              answers: reboundAnswers as typeof existing.answers,
+            };
           } else {
             const baseTerm = 'baseTerm' in existing ? String(existing.baseTerm || '') : '';
             const reboundWordId = matchTermInMap(targetTermsMap, String(existing.targetTerm || ''), baseTerm);
