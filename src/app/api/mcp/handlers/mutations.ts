@@ -857,190 +857,158 @@ export async function handleMutationTool(
         const rawKey = String(args.setId || '').trim();
         if (!rawKey) {
           return NextResponse.json(
-            {
-              jsonrpc: '2.0',
-              id,
-              error: { code: -32602, message: '請提供要刪除的 setId 或單字集名稱' },
-            },
+            { jsonrpc: '2.0', id, error: { code: -32602, message: '請提供要刪除的 setId 或單字集名稱' } },
             { headers: CORS_HEADERS }
           );
         }
 
-        const targetSet = workspace.wordSets.find(
-          (s) => s.id === rawKey || s.title.trim().toLowerCase() === rawKey.toLowerCase()
-        );
-        if (!targetSet) {
+        // Load only this set's subcollection quizzes. Workspace changes below
+        // are recalculated against the transaction's latest snapshot.
+        const initialSet = resolveWordSet(workspace.wordSets, rawKey);
+        if (!initialSet) {
           return NextResponse.json(
-            {
-              jsonrpc: '2.0',
-              id,
-              error: { code: -32602, message: `找不到單字集：${rawKey}` },
-            },
+            { jsonrpc: '2.0', id, error: { code: -32602, message: `找不到單字集：${rawKey}` } },
             { headers: CORS_HEADERS }
           );
         }
+        const targetSubQuizzes = await loadMcpQuizzesBySetId(initialSet.id);
 
-        const remainingSets = workspace.wordSets.filter((s) => s.id !== targetSet.id);
-        const remainingWords = workspace.words.filter((w) => w.setId !== targetSet.id);
-        const belowDividerSetIds = new Set(
-          remainingSets.filter((s) => s.belowDivider === true).map((s) => s.id)
-        );
-        const wordByTerm = new Map<string, WordItem>();
-        for (const w of remainingWords) {
-          const key = String(w.term || '').trim().toLowerCase();
-          if (!key) continue;
-          const existing = wordByTerm.get(key);
-          if (!existing) {
-            wordByTerm.set(key, w);
-          } else if (belowDividerSetIds.has(existing.setId) && !belowDividerSetIds.has(w.setId)) {
-            wordByTerm.set(key, w);
-          }
-        }
-        const findMatch = (q: QuizItem): WordItem | undefined => {
-          const candidates: string[] = [];
-          if (q.type === 'word_bank_cloze') {
-            for (const a of q.answers || []) {
-              const t = typeof a === 'string' ? a : String((a as unknown as Record<string, unknown>)?.term || '');
-              if (t) candidates.push(t);
+        const txRes = await updateWorkspaceTransaction((current) => {
+          if (!current) return { error: '找不到工作區資料。' };
+          const targetSet = resolveWordSet(current.wordSets, rawKey);
+          if (!targetSet) return { error: `找不到單字集：${rawKey}` };
+
+          const remainingSets = current.wordSets.filter((set) => set.id !== targetSet.id);
+          const remainingWords = current.words.filter((word) => word.setId !== targetSet.id);
+          const visibleSetIds = new Set(remainingSets.filter((set) => set.belowDivider === true).map((set) => set.id));
+          const wordByTerm = new Map<string, WordItem>();
+          for (const word of remainingWords) {
+            const key = String(word.term || '').trim().toLowerCase();
+            if (!key) continue;
+            const existing = wordByTerm.get(key);
+            if (!existing || (visibleSetIds.has(existing.setId) && !visibleSetIds.has(word.setId))) {
+              wordByTerm.set(key, word);
             }
-          } else if (q.targetTerm) {
-            candidates.push(String(q.targetTerm));
           }
-          for (const c of candidates) {
-            const m = wordByTerm.get(c.trim().toLowerCase());
-            if (m) return m;
-          }
-          return undefined;
-        };
-        const reassignQuiz = (q: QuizItem, match: WordItem): QuizItem =>
-          q.type === 'word_bank_cloze'
-            ? { ...q, setId: match.setId }
-            : { ...q, setId: match.setId, wordId: match.id };
 
-        const removedWordsCount = workspace.words.filter((w) => w.setId === targetSet.id).length;
+          const findMatch = (quiz: QuizItem): WordItem | undefined => {
+            const candidates: string[] = [];
+            if (quiz.type === 'word_bank_cloze') {
+              for (const answer of quiz.answers || []) {
+                const term = typeof answer === 'string'
+                  ? answer
+                  : String((answer as unknown as Record<string, unknown>)?.term || '');
+                if (term) candidates.push(term);
+              }
+            } else if (quiz.targetTerm) {
+              candidates.push(String(quiz.targetTerm));
+            }
+            for (const candidate of candidates) {
+              const match = wordByTerm.get(candidate.trim().toLowerCase());
+              if (match) return match;
+            }
+            return undefined;
+          };
+          const reassignQuiz = (quiz: QuizItem, match: WordItem): QuizItem =>
+            quiz.type === 'word_bank_cloze'
+              ? { ...quiz, setId: match.setId }
+              : { ...quiz, setId: match.setId, wordId: match.id };
 
-        // Query only the target set. Loading every quiz in the workspace here
-        // made deleting an empty set unnecessarily expensive and could time out
-        // as the global quiz collection grows.
-        const targetSubQuizzes = await loadMcpQuizzesBySetId(targetSet.id);
-        const reassignedSubQuizzes: QuizItem[] = [];
-        const removedSubQuizzes: QuizItem[] = [];
-        for (const q of targetSubQuizzes) {
-          const match = findMatch(q);
-          if (match) {
-            reassignedSubQuizzes.push(reassignQuiz(q, match));
-          } else {
-            removedSubQuizzes.push(q);
+          const subQuizUpdates: QuizItem[] = [];
+          const subQuizIdsToDelete: string[] = [];
+          for (const quiz of targetSubQuizzes) {
+            const match = findMatch(quiz);
+            if (match) subQuizUpdates.push(reassignQuiz(quiz, match));
+            else subQuizIdsToDelete.push(quiz.id);
           }
+
+          const nextMainQuizBank: QuizItem[] = [];
+          const removedHashes = new Set<string>();
+          let reassignedMainQuizzesCount = 0;
+          for (const quiz of current.quizBank) {
+            if (quiz.setId !== targetSet.id) {
+              nextMainQuizBank.push(quiz);
+              continue;
+            }
+            const match = findMatch(quiz);
+            if (match) {
+              nextMainQuizBank.push(reassignQuiz(quiz, match));
+              reassignedMainQuizzesCount++;
+            } else {
+              removedHashes.add(quiz.questionHash);
+            }
+          }
+          for (const quiz of targetSubQuizzes) {
+            if (subQuizIdsToDelete.includes(quiz.id)) removedHashes.add(quiz.questionHash);
+          }
+
+          const questionRatings = current.settings?.questionRatings
+            ? Object.fromEntries(
+                Object.entries(current.settings.questionRatings).filter(([hash]) => !removedHashes.has(hash))
+              )
+            : undefined;
+          const nextWorkspace: VocuWorkspaceDoc = {
+            ...current,
+            wordSets: remainingSets,
+            words: remainingWords,
+            practiceLogs: current.practiceLogs.filter((log) => log.setId !== targetSet.id),
+            quizBank: nextMainQuizBank,
+            ...(current.settings && questionRatings
+              ? { settings: { ...current.settings, questionRatings } }
+              : {}),
+            updatedAt: new Date().toISOString(),
+          };
+
+          return {
+            next: nextWorkspace,
+            result: {
+              deletedSetId: targetSet.id,
+              deletedSetTitle: targetSet.title,
+              removedWordsCount: current.words.length - remainingWords.length,
+              reassignedMainQuizzesCount,
+              subQuizUpdates,
+              subQuizIdsToDelete,
+              removedMainQuizzesCount: removedHashes.size - subQuizIdsToDelete.length,
+            },
+          };
+        });
+
+        if (!txRes.ok || !txRes.result) {
+          return NextResponse.json(
+            { jsonrpc: '2.0', id, error: { code: -32603, message: `刪除單字集失敗: ${txRes.error || 'Firestore transaction failed'}` } },
+            { status: 500, headers: CORS_HEADERS }
+          );
         }
-        if (reassignedSubQuizzes.length > 0) {
-          const reassignRes = await saveMcpQuizzesToSubcollection(reassignedSubQuizzes);
-          if (!reassignRes.ok) {
+
+        // The workspace transaction has committed. Keep subcollection writes
+        // separate, but report partial completion explicitly so callers can retry.
+        if (txRes.result.subQuizUpdates.length > 0) {
+          const saveRes = await saveMcpQuizzesToSubcollection(txRes.result.subQuizUpdates);
+          if (!saveRes.ok) {
             return NextResponse.json(
-              {
-                jsonrpc: '2.0',
-                id,
-                error: {
-                  code: -32603,
-                  message: `重新指派題庫失敗，已中止單字集刪除：${reassignRes.error || 'Firestore save failed'}`,
-                },
-              },
+              { jsonrpc: '2.0', id, error: { code: -32603, message: `單字集與主題庫已刪除，但子集合題庫重新指派失敗，請重試：${saveRes.error || 'Firestore save failed'}` } },
               { status: 500, headers: CORS_HEADERS }
             );
           }
         }
-        const subQuizIdsToDelete = removedSubQuizzes.map((q) => q.id);
-        if (subQuizIdsToDelete.length > 0) {
-          const deleteRes = await deleteMcpQuizzesFromSubcollection(subQuizIdsToDelete);
+        if (txRes.result.subQuizIdsToDelete.length > 0) {
+          const deleteRes = await deleteMcpQuizzesFromSubcollection(txRes.result.subQuizIdsToDelete);
           if (!deleteRes.ok) {
             return NextResponse.json(
-              {
-                jsonrpc: '2.0',
-                id,
-                error: {
-                  code: -32603,
-                  message: `刪除單字集題庫失敗，已中止單字集刪除：${deleteRes.error || 'Firestore delete failed'}`,
-                },
-              },
+              { jsonrpc: '2.0', id, error: { code: -32603, message: `單字集與主題庫已刪除，但子集合題庫清理失敗，請重試：${deleteRes.error || 'Firestore delete failed'}` } },
               { status: 500, headers: CORS_HEADERS }
             );
           }
-        }
-
-        const nextMainQuizBank: QuizItem[] = [];
-        const removedMainHashes: string[] = [];
-        let reassignedMainQuizzesCount = 0;
-        for (const q of workspace.quizBank) {
-          if (q.setId !== targetSet.id) {
-            nextMainQuizBank.push(q);
-            continue;
-          }
-          const match = findMatch(q);
-          if (match) {
-            nextMainQuizBank.push(reassignQuiz(q, match));
-            reassignedMainQuizzesCount++;
-          } else {
-            removedMainHashes.push(q.questionHash);
-          }
-        }
-        const removedMainQuizzesCount = removedMainHashes.length;
-        const reassignedQuizzesCount = reassignedMainQuizzesCount + reassignedSubQuizzes.length;
-
-        const removedHashes = new Set<string>([
-          ...removedMainHashes,
-          ...removedSubQuizzes.map((q) => q.questionHash),
-        ]);
-        const nextRatings = workspace.settings?.questionRatings
-          ? Object.fromEntries(
-              Object.entries(workspace.settings.questionRatings).filter(
-                ([h]) => !removedHashes.has(h)
-              )
-            )
-          : undefined;
-
-        const updatedWorkspace = {
-          ...workspace,
-          wordSets: remainingSets,
-          words: remainingWords,
-          practiceLogs: workspace.practiceLogs.filter((l) => l.setId !== targetSet.id),
-          quizBank: nextMainQuizBank,
-          ...(workspace.settings && nextRatings
-            ? { settings: { ...workspace.settings, questionRatings: nextRatings } }
-            : {}),
-          updatedAt: new Date().toISOString(),
-        };
-
-        const saveRes = await saveWorkspaceToFirestore(updatedWorkspace);
-        if (!saveRes.ok) {
-          return NextResponse.json(
-            {
-              jsonrpc: '2.0',
-              id,
-              error: { code: -32603, message: `刪除單字集失敗: ${saveRes.error}` },
-            },
-            { headers: CORS_HEADERS }
-          );
         }
 
         return NextResponse.json(
-          {
-            jsonrpc: '2.0',
-            id,
-            result: {
-              content: [
-                {
-                  type: 'text',
-                  text: JSON.stringify({
-                    deletedSetId: targetSet.id,
-                    deletedSetTitle: targetSet.title,
-                    removedWordsCount,
-                    reassignedQuizzesCount,
-                    removedQuizzesCount: removedMainQuizzesCount + subQuizIdsToDelete.length,
-                  }),
-                },
-              ],
-            },
-          },
+          { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({
+            deletedSetId: txRes.result.deletedSetId,
+            deletedSetTitle: txRes.result.deletedSetTitle,
+            removedWordsCount: txRes.result.removedWordsCount,
+            reassignedQuizzesCount: txRes.result.reassignedMainQuizzesCount + txRes.result.subQuizUpdates.length,
+            removedQuizzesCount: txRes.result.removedMainQuizzesCount + txRes.result.subQuizIdsToDelete.length,
+          }) }] } },
           { headers: CORS_HEADERS }
         );
       }
