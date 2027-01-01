@@ -942,7 +942,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   const deleteWord = useCallback(async (id: string): Promise<boolean> => {
     try {
       // Remove persisted quizzes linked to this word before removing the word.
-      const allQuizzes = await loadMcpQuizzesFromSubcollection();
+      const allQuizzes = await loadMcpQuizzesFromSubcollection(true);
       const quizIds = allQuizzes
         .filter((q) => 'wordId' in q && q.wordId === id)
         .map((q) => q.id);
