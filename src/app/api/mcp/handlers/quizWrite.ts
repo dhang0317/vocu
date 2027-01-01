@@ -1178,7 +1178,7 @@ export async function handleQuizWriteTool(
               .map(([h]) => h)
           );
           const allStoredQuizzes = Array.from(
-            new Map([...subQ, ...workspace.quizBank].map((quiz) => [quiz.id, quiz])).values()
+            new Map([...workspace.quizBank, ...subQ].map((quiz) => [quiz.id, quiz])).values()
           );
           let matched = allStoredQuizzes;
           if (typeof filterObj.setId === 'string' && filterObj.setId.trim()) {
