@@ -129,7 +129,7 @@ export function ProfileTab() {
   };
 
   // 模擬 MCP Agent (Claude) 根據當前弱點單字推送一道全新語境題目進 Vocu 題庫
-  const handleSimulateMcpPush = () => {
+  const handleSimulateMcpPush = async () => {
     const targetWord =
       words.find((w) => w.wrongCount > 0) || words[0];
     if (!targetWord) return;
@@ -137,7 +137,7 @@ export function ProfileTab() {
     const newSentence = `In a recent MCP-assisted study session, researchers demonstrated how understanding "${'{{BLANK}}'}" can significantly accelerate mastery when reviewing real-world contexts [Agent Push #${quizBank.length + 1}].`;
     const hash = computeQuestionHash(`${targetWord.id}:${newSentence}`);
 
-    addCustomQuizItem({
+    const saved = await addCustomQuizItem({
       id: `quiz-mcp-${Date.now()}`,
       setId: targetWord.setId,
       type: 'letter_hint_cloze',
@@ -152,6 +152,12 @@ export function ProfileTab() {
       createdAt: new Date().toISOString(),
       source: 'mcp_agent',
     });
+
+    if (!saved) {
+      setMcpSimulatedMsg('題目雲端儲存失敗，請稍後重試；本機題庫未更新。');
+      setTimeout(() => setMcpSimulatedMsg(null), 5000);
+      return;
+    }
 
     setMcpSimulatedMsg(
       `已接收 Claude MCP 推送的全新語境題目（目標字詞：${targetWord.term}，雜湊：${hash}）！`
