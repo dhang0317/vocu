@@ -865,11 +865,14 @@ export async function deleteMcpQuizzesFromSubcollection(
             : null;
           const currentBuckets = await getDocs(bucketColRef);
           return runTransaction(db, async (tx) => {
-            const [currentWorkspace, ...legacyDocs, ...bucketDocs] = await Promise.all([
+            const transactionDocs = await Promise.all([
               tx.get(workspaceRef),
               ...legacyChunk.map((ref) => tx.get(ref)),
               ...currentBuckets.docs.map((bucketDoc) => tx.get(bucketDoc.ref)),
             ]);
+            const currentWorkspace = transactionDocs[0];
+            const legacyDocs = transactionDocs.slice(1, 1 + legacyChunk.length);
+            const bucketDocs = transactionDocs.slice(1 + legacyChunk.length);
             const actualUpdatedAt = currentWorkspace.exists()
               ? (currentWorkspace.data() as VocuWorkspaceDoc).updatedAt || null
               : null;
@@ -885,7 +888,7 @@ export async function deleteMcpQuizzesFromSubcollection(
               if (idSet.has(legacyChunk[index].id)) idsToDelete.add(legacyChunk[index].id);
             });
 
-            const bucketUpdates: Array<{ ref: typeof bucketColRef; data: QuizBucketDoc }> = [];
+            const bucketUpdates: Array<{ ref: (typeof currentBuckets.docs)[number]['ref']; data: QuizBucketDoc }> = [];
             let changedBucketCount = 0;
             bucketDocs.forEach((bucketDoc, index) => {
               if (!bucketDoc.exists()) return;
@@ -895,7 +898,7 @@ export async function deleteMcpQuizzesFromSubcollection(
               if (remaining.length === data.items.length) return;
               changedBucketCount += 1;
               bucketUpdates.push({
-                ref: currentBuckets.docs[index].ref as unknown as typeof bucketColRef,
+                ref: currentBuckets.docs[index].ref,
                 data: { ...data, items: remaining, updatedAt: new Date().toISOString() },
               });
             });
@@ -912,8 +915,8 @@ export async function deleteMcpQuizzesFromSubcollection(
               if (legacyDoc.exists()) tx.delete(legacyChunk[index]);
             });
             bucketUpdates.forEach(({ ref, data }) => {
-              if (data.items.length === 0) tx.delete(ref as never);
-              else tx.set(ref as never, data);
+              if (data.items.length === 0) tx.delete(ref);
+              else tx.set(ref, data);
             });
             if (totalWrites > 0 && currentWorkspace.exists()) {
               const previousUpdatedAt = Date.parse(
