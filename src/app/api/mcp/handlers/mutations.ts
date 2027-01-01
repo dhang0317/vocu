@@ -519,7 +519,10 @@ export async function handleMutationTool(
           const baseSets = Array.isArray(baseWorkspace.wordSets) ? baseWorkspace.wordSets : [];
           const duplicate = baseSets.find((set) => set.title.trim().toLowerCase() === title.toLowerCase());
           if (duplicate && !allowDuplicate) {
-            return { error: `單字集「${duplicate.title}」已存在。` };
+            return {
+              next: baseWorkspace,
+              result: { alreadyExisted: true, wordSet: duplicate },
+            };
           }
           return {
             next: {
@@ -527,7 +530,7 @@ export async function handleMutationTool(
               wordSets: [newSet, ...baseSets.filter((s) => s.id !== newSet.id)],
               updatedAt: new Date().toISOString(),
             },
-            result: newSet,
+            result: { alreadyExisted: false, wordSet: newSet },
           };
         });
 
@@ -542,6 +545,7 @@ export async function handleMutationTool(
           );
         }
 
+        const created = saveRes.result;
         return NextResponse.json(
           {
             jsonrpc: '2.0',
@@ -550,12 +554,14 @@ export async function handleMutationTool(
               content: [
                 {
                   type: 'text',
-                  text: JSON.stringify(
-                    {
-                      message: `成功建立全新單字集「${title}」`,
-                      setId: newSet.id,
-                      wordSet: newSet,
-                    }),
+                  text: JSON.stringify({
+                    message: created.alreadyExisted
+                      ? `單字集「${created.wordSet.title}」已存在，直接回傳既有 setId（若確定要建立同名單字集請傳入 allowDuplicate: true）。`
+                      : `成功建立全新單字集「${title}」`,
+                    alreadyExisted: created.alreadyExisted,
+                    setId: created.wordSet.id,
+                    wordSet: created.wordSet,
+                  }),
                 },
               ],
             },
@@ -1017,9 +1023,17 @@ export async function handleMutationTool(
         });
 
         if (!txRes.ok || !txRes.result) {
+          const notFound = txRes.error?.startsWith('找不到單字集：') ?? false;
           return NextResponse.json(
-            { jsonrpc: '2.0', id, error: { code: -32603, message: `刪除單字集失敗: ${txRes.error || 'Firestore transaction failed'}` } },
-            { status: 500, headers: CORS_HEADERS }
+            {
+              jsonrpc: '2.0',
+              id,
+              error: {
+                code: notFound ? -32602 : -32603,
+                message: `刪除單字集失敗: ${txRes.error || 'Firestore transaction failed'}`,
+              },
+            },
+            { status: notFound ? 200 : 500, headers: CORS_HEADERS }
           );
         }
 
