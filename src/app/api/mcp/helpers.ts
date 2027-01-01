@@ -103,5 +103,5 @@ export function normalizePosGroups(rawPos: unknown): string[] {
 export const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, X-Mcp-Api-Key',
 };
