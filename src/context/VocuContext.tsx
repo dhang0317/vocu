@@ -951,10 +951,13 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       const allQuizzes = await loadMcpQuizzesFromSubcollection(true);
       const targetWord = words.find((w) => w.id === id);
       const targetTerm = targetWord?.term.trim().toLowerCase() || '';
+      const targetSetId = targetWord?.setId || '';
       const quizIds = allQuizzes
         .filter((q) => {
           if ('wordId' in q && q.wordId === id) return true;
-          if (!targetTerm) return false;
+          // Legacy quizzes without wordId must match both term and set.
+          // Matching by term alone could delete another set's same-word quiz.
+          if (!targetTerm || !targetSetId || q.setId !== targetSetId) return false;
           if ('targetTerm' in q && String(q.targetTerm || '').trim().toLowerCase() === targetTerm) return true;
           if (q.type === 'word_bank_cloze') {
             return (q.answers || []).some((answer) => {
@@ -980,7 +983,17 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
 
     setWords((prev) => prev.filter((w) => w.id !== id));
     setPracticeLogs((prev) => prev.filter((l) => l.wordId !== id));
-    setQuizBank((prev) => prev.filter((q) => !('wordId' in q) || q.wordId !== id));
+    setQuizBank((prev) =>
+      prev.filter((q) => {
+        if ('wordId' in q && q.wordId === id) return false;
+        if (!targetWord || q.setId !== targetWord.setId || !targetTerm) return true;
+        if ('targetTerm' in q && q.targetTerm.trim().toLowerCase() === targetTerm) return false;
+        if (q.type === 'word_bank_cloze') {
+          return !q.answers.some((answer) => answer.term.trim().toLowerCase() === targetTerm);
+        }
+        return true;
+      })
+    );
     return true;
   }, [words]);
 
