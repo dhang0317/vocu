@@ -484,7 +484,7 @@ export async function handleMutationTool(
           | 'credit-card';
 
         const newSet = {
-          id: `set-mcp-${Date.now()}`,
+          id: `set-mcp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           title,
           color,
           icon,
@@ -495,6 +495,10 @@ export async function handleMutationTool(
         const saveRes = await updateWorkspaceTransaction((current) => {
           const baseWorkspace = current || workspace;
           const baseSets = Array.isArray(baseWorkspace.wordSets) ? baseWorkspace.wordSets : [];
+          const duplicate = baseSets.find((set) => set.title.trim().toLowerCase() === title.toLowerCase());
+          if (duplicate && !allowDuplicate) {
+            return { error: `單字集「${duplicate.title}」已存在。` };
+          }
           return {
             next: {
               ...baseWorkspace,
