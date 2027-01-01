@@ -769,10 +769,31 @@ export async function handleMutationTool(
             }
             for (const index of matchedIndices) {
               const existing = nextWords[index];
+              const proposedTerm = typeof entry.newTerm === 'string' && entry.newTerm.trim()
+                ? entry.newTerm.trim()
+                : existing.term;
+              const proposedPos = typeof entry.pos === 'string' && entry.pos.trim()
+                ? entry.pos.trim()
+                : existing.pos;
+              const proposedKeys = new Set(getCanonicalPhraseKeys(proposedTerm));
+              const conflict = nextWords.find((candidate) =>
+                candidate.id !== existing.id &&
+                normalizeWordPos(candidate.pos) === normalizeWordPos(proposedPos) &&
+                getCanonicalPhraseKeys(candidate.term).some((key) => proposedKeys.has(key))
+              );
+              if (conflict) {
+                notFound.push({
+                  wordId: existing.id,
+                  term: proposedTerm,
+                  error: 'DUPLICATE_WORD_IDENTITY',
+                  conflictingWordId: conflict.id,
+                });
+                continue;
+              }
               const updated = {
                 ...existing,
-                term: typeof entry.newTerm === 'string' && entry.newTerm.trim() ? entry.newTerm.trim() : existing.term,
-                pos: typeof entry.pos === 'string' && entry.pos.trim() ? entry.pos.trim() : existing.pos,
+                term: proposedTerm,
+                pos: proposedPos,
                 definition: typeof entry.definition === 'string' && entry.definition.trim() ? entry.definition.trim() : existing.definition,
                 setIds: newSetId ? Array.from(new Set([...getWordSetIds(existing), newSetId])) : getWordSetIds(existing),
                 ...(entry.resetStats === true ? { wrongCount: 0, consecutiveCorrect: 0, lastSeenAt: null } : {}),
