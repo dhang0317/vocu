@@ -1610,7 +1610,7 @@ export async function handleQuizWriteTool(
           }
         }
         const allStoredQuizzes = Array.from(
-          new Map([...allSubQuizzes, ...workspace.quizBank].map((quiz) => [quiz.id, quiz])).values()
+          new Map([...workspace.quizBank, ...allSubQuizzes].map((quiz) => [quiz.id, quiz])).values()
         );
         const deletedQuizzes = allStoredQuizzes.filter((quiz) => deleteIdSet.has(quiz.id));
         const retainedQuestionHashes = new Set(
