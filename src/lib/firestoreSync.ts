@@ -516,9 +516,6 @@ export async function saveMcpQuizzesToSubcollection(
         for (const item of items) {
           if (!item || !item.id) continue;
           const targetSetId = String(item.setId || '').trim();
-          if (deletingSetIds.has(targetSetId)) {
-            throw new Error(`Quiz write rejected: target word set "${targetSetId}" is being deleted.`);
-          }
           const targetSet = currentWorkspace.wordSets.find((set) => set.id === targetSetId);
           if (!targetSet) {
             throw new Error(
