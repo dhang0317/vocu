@@ -1161,8 +1161,9 @@ export async function handleQuizWriteTool(
           : [];
         const filterObj =
           args.filter && typeof args.filter === 'object' ? (args.filter as Record<string, unknown>) : null;
+        const allSubQuizzes = await loadMcpQuizzesFromSubcollection(true);
         if (quizIds.length === 0 && filterObj) {
-          const subQ = await loadMcpQuizzesFromSubcollection(true);
+          const subQ = allSubQuizzes;
           const answeredSet = new Set(
             (workspace.practiceLogs || []).map((l) => l.questionHash).filter((h): h is string => Boolean(h && h.trim()))
           );
@@ -1267,6 +1268,28 @@ export async function handleQuizWriteTool(
           );
         }
 
+        const deleteIdSet = new Set(quizIds);
+        const subDeletedCount = allSubQuizzes.filter((quiz) => deleteIdSet.has(quiz.id)).length;
+        const nextMainBank = workspace.quizBank.filter((quiz) => !deleteIdSet.has(quiz.id));
+        const mainDeletedCount = workspace.quizBank.length - nextMainBank.length;
+        if (mainDeletedCount > 0) {
+          const mainRes = await saveWorkspaceToFirestore(
+            { ...workspace, quizBank: nextMainBank, updatedAt: new Date().toISOString() },
+            workspace
+          );
+          if (!mainRes.ok) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                error: { code: -32603, message: `子集合題目已刪除，但主題庫更新失敗：${mainRes.error}` },
+              },
+              { status: 500, headers: CORS_HEADERS }
+            );
+          }
+        }
+        const deletedCount = subDeletedCount + mainDeletedCount;
+
         return NextResponse.json(
           {
             jsonrpc: '2.0',
@@ -1275,7 +1298,7 @@ export async function handleQuizWriteTool(
               content: [
                 {
                   type: 'text',
-                  text: `已成功從題庫刪除 ${quizIds.length} 筆題目。`,
+                  text: `已成功從題庫刪除 ${deletedCount} 筆題目（主題庫 ${mainDeletedCount}、子集合 ${subDeletedCount}）。`,
                 },
               ],
             },
