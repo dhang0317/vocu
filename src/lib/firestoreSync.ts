@@ -1021,9 +1021,26 @@ export async function migrateLegacyQuizzesToBuckets(
       ? (workspaceBeforeLegacyRead.data() as VocuWorkspaceDoc).updatedAt || null
       : null;
     const legacySnap = await getDocs(query(legacyColRef, firestoreLimit(safeLimit)));
+    const bucketColRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      QUIZ_BUCKETS_SUBCOLLECTION
+    );
+    const initialBucketSnap = await getDocs(bucketColRef);
+    const existingBucketQuizIds = new Set<string>();
+    initialBucketSnap.forEach((bucketDoc) => {
+      const bucket = bucketDoc.data() as Partial<QuizBucketDoc>;
+      if (!Array.isArray(bucket.items)) return;
+      for (const quiz of bucket.items) {
+        if (quiz && quiz.id) existingBucketQuizIds.add(quiz.id);
+      }
+    });
+
     const legacyItems: QuizItem[] = [];
     const legacyDocsToClean: Array<{
       id: string;
+      quizId: string;
       data: Partial<QuizItem>;
     }> = [];
     const sourceDocByQuizId = new Map<string, string>();
@@ -1044,6 +1061,7 @@ export async function migrateLegacyQuizzesToBuckets(
       legacyItems.push({ ...raw, id } as QuizItem);
       legacyDocsToClean.push({
         id: d.id,
+        quizId: id,
         data: raw,
       });
     });
@@ -1062,30 +1080,61 @@ export async function migrateLegacyQuizzesToBuckets(
       };
     }
 
-    const saveRes = await saveMcpQuizzesToSubcollection(
-      legacyItems,
-      false,
-      expectedWorkspaceUpdatedAt
-    );
-    if (!saveRes.ok) {
-      return { ok: false, error: saveRes.error || '寫入 quiz_buckets 失敗' };
+    // Bucket records are authoritative when the same quiz ID exists in both
+    // storage formats. Never let an older legacy copy overwrite a bucket item.
+    const itemsToWrite = legacyItems.filter((item) => !existingBucketQuizIds.has(item.id));
+    if (itemsToWrite.length > 0) {
+      const saveRes = await saveMcpQuizzesToSubcollection(
+        itemsToWrite,
+        false,
+        expectedWorkspaceUpdatedAt
+      );
+      if (!saveRes.ok) {
+        return { ok: false, error: saveRes.error || '寫入 quiz_buckets 失敗' };
+      }
     }
 
     let deletedLegacyCount = 0;
     let skippedChangedLegacyCount = 0;
     if (deleteLegacy) {
-      // Delete only the exact legacy versions that were copied. A legacy
-      // document may have been edited, removed, or recreated after the query;
-      // blindly batch-deleting by ID could discard newer data.
+      // Re-read bucket locations after the write. Cleanup is allowed only
+      // while the migrated quiz still exists in a bucket transactionally.
+      const currentBucketSnap = await getDocs(bucketColRef);
+      const bucketRefByQuizId = new Map<string, (typeof currentBucketSnap.docs)[number]>();
+      const duplicateBucketQuizIds = new Set<string>();
+      currentBucketSnap.forEach((bucketDoc) => {
+        const bucket = bucketDoc.data() as Partial<QuizBucketDoc>;
+        if (!Array.isArray(bucket.items)) return;
+        for (const quiz of bucket.items) {
+          if (!quiz || !quiz.id) continue;
+          if (bucketRefByQuizId.has(quiz.id)) duplicateBucketQuizIds.add(quiz.id);
+          else bucketRefByQuizId.set(quiz.id, bucketDoc);
+        }
+      });
+
+      // A legacy document may have been edited, removed, or recreated after
+      // the query. Also keep it if its bucket copy is missing or ambiguous.
       for (const legacyDoc of legacyDocsToClean) {
         const legacyRef = doc(legacyColRef, legacyDoc.id);
+        const bucketDoc = bucketRefByQuizId.get(legacyDoc.quizId);
+        if (!bucketDoc || duplicateBucketQuizIds.has(legacyDoc.quizId)) {
+          const currentLegacySnap = await getDoc(legacyRef);
+          if (currentLegacySnap.exists()) skippedChangedLegacyCount += 1;
+          continue;
+        }
         const deleted = await runTransaction(db, async (tx) => {
-          const [currentLegacySnap, workspaceSnap] = await Promise.all([
+          const [currentLegacySnap, currentBucketSnap, workspaceSnap] = await Promise.all([
             tx.get(legacyRef),
+            tx.get(bucketDoc.ref),
             tx.get(workspaceRef),
           ]);
-          if (!currentLegacySnap.exists()) return false;
+          if (!currentLegacySnap.exists() || !currentBucketSnap.exists()) return false;
           if (JSON.stringify(currentLegacySnap.data()) !== JSON.stringify(legacyDoc.data)) {
+            return false;
+          }
+          const currentBucket = currentBucketSnap.data() as Partial<QuizBucketDoc>;
+          if (!Array.isArray(currentBucket.items) ||
+              !currentBucket.items.some((quiz) => quiz?.id === legacyDoc.quizId)) {
             return false;
           }
 
