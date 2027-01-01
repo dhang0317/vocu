@@ -575,6 +575,15 @@ export async function saveMcpQuizzesToSubcollection(
           itemsBySet.set(targetSetId, targetMap);
         }
         targetMap.set(cleanItem.id, cleanItem);
+        // Include owners introduced earlier in this same batch. If a later
+        // item with the same ID targets another set, it must remove the
+        // earlier in-batch copy just like a pre-existing stored copy.
+        let knownSetIds = idToOldSets.get(cleanItem.id);
+        if (!knownSetIds) {
+          knownSetIds = new Set<string>();
+          idToOldSets.set(cleanItem.id, knownSetIds);
+        }
+        knownSetIds.add(targetSetId);
         affectedSets.add(targetSetId);
       }
 
