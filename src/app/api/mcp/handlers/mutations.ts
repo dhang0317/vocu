@@ -905,15 +905,19 @@ export async function handleMutationTool(
         }
 
         const deletedIdSet = new Set(wordsToDelete.map((w) => w.id));
-        const deletedTerms = new Set(
-          wordsToDelete.map((w) => w.term.trim().toLowerCase()).filter(Boolean)
+        const deletedTermKeys = new Set(
+          wordsToDelete
+            .map((w) => `${w.setId}\\u0000${w.term.trim().toLowerCase()}`)
+            .filter((key) => !key.endsWith('\\u0000'))
         );
+        const isDeletedTermInSet = (setId: string, term: string) =>
+          deletedTermKeys.has(`${setId}\\u0000${term.trim().toLowerCase()}`);
 
         const subQuizzes = await loadMcpQuizzesFromSubcollection(true);
         const subQuizIdsToDelete = subQuizzes
           .filter((q) => {
             if ('wordId' in q && deletedIdSet.has(q.wordId)) return true;
-            if ('targetTerm' in q && q.targetTerm && deletedTerms.has(String(q.targetTerm).trim().toLowerCase())) {
+            if ('targetTerm' in q && q.targetTerm && isDeletedTermInSet(q.setId, q.targetTerm)) {
               return true;
             }
             if (q.type === 'word_bank_cloze') {
@@ -924,7 +928,7 @@ export async function handleMutationTool(
                     : String(
                         (answer as unknown as Record<string, unknown>)?.term || ''
                       );
-                return deletedTerms.has(answerTerm.trim().toLowerCase());
+                return isDeletedTermInSet(q.setId, answerTerm);
               });
             }
             return false;
@@ -951,9 +955,14 @@ export async function handleMutationTool(
           ...workspace,
           words: workspace.words.filter((w) => !deletedIdSet.has(w.id)),
           practiceLogs: workspace.practiceLogs.filter((l) => !deletedIdSet.has(l.wordId)),
-          quizBank: workspace.quizBank.filter(
-            (q) => !('wordId' in q) || !deletedIdSet.has(q.wordId)
-          ),
+          quizBank: workspace.quizBank.filter((q) => {
+            if ('wordId' in q && deletedIdSet.has(q.wordId)) return false;
+            if ('targetTerm' in q && isDeletedTermInSet(q.setId, q.targetTerm)) return false;
+            if (q.type === 'word_bank_cloze') {
+              return !q.answers.some((answer) => isDeletedTermInSet(q.setId, answer.term));
+            }
+            return true;
+          }),
           updatedAt: new Date().toISOString(),
         };
 
