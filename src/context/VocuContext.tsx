@@ -1116,11 +1116,9 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       );
     };
     try {
-      // Restrict the lookup to this word's set instead of downloading every
-      // quiz in the workspace. Fall back to a full lookup only for an orphaned ID.
-      const allQuizzes = targetSetId
-        ? await loadMcpQuizzesBySetId(targetSetId)
-        : await loadMcpQuizzesFromSubcollection(true);
+      // Read the full quiz collection so a shared questionHash is retained
+      // whenever an equivalent quiz still exists in another word set.
+      const allQuizzes = await loadMcpQuizzesFromSubcollection(true);
       const removedQuizzes = allQuizzes.filter(referencesTargetWord);
       const quizIds = removedQuizzes.map((quiz) => quiz.id);
       const retainedQuestionHashes = new Set(
