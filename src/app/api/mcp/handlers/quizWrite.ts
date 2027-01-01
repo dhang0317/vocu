@@ -78,6 +78,16 @@ function findWordIdForClozeOption(
   );
   if (matchingWords.length === 0) return undefined;
 
+  const normalizedTerm = term.trim().toLowerCase();
+  const exactMatches = matchingWords.filter(
+    (word) => word.term.trim().toLowerCase() === normalizedTerm
+  );
+  if (exactMatches.length > 0) {
+    const preferredExact = exactMatches.find((word) => word.id === preferredWordId);
+    if (preferredExact) return preferredExact.id;
+    return exactMatches.length === 1 ? exactMatches[0].id : undefined;
+  }
+
   const wantedPos = normalizePosGroups(pos);
   const candidates = wantedPos.length > 0
     ? matchingWords.filter((word) =>
@@ -100,7 +110,7 @@ function rebindWordBankCloze(
   const normalizedOptions: WordBankOption[] = options.map((rawOption, index) => {
     if (typeof rawOption === 'string') {
       const raw = rawOption.trim();
-      const prefixed = raw.match(/^(?:\(([A-J])\)\s*|([A-J])[.):]\s*|([A-J])\s+)(.+)$/i);
+      const prefixed = raw.match(/^(?:\(([A-J])\)\s*|([A-J])[.):：]\s*|([A-J])\s+)(.+)$/);
       return {
         letter: String(prefixed?.[1] || prefixed?.[2] || prefixed?.[3] || letters[index] || '').toUpperCase(),
         wordId: '',
