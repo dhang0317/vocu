@@ -432,10 +432,21 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     if (!workspaceReady) return;
     let active = true;
 
-    const activeSetId = recentSetId;
-    const targetSets = activeSetId
-      ? wordSets.filter((s) => s.id === activeSetId)
-      : [];
+    const activeSetIds = new Set<string>();
+    if (activeQuiz?.setId === 'all') {
+      wordSets.forEach((s) => activeSetIds.add(s.id));
+    } else if (activeQuiz) {
+      if (activeQuiz.setId) activeSetIds.add(activeQuiz.setId);
+      (activeQuiz.setIds || []).forEach((id) => activeSetIds.add(id));
+    } else if (recentSetId) {
+      activeSetIds.add(recentSetId);
+    }
+
+    // QuizModal also includes a selected set's direct child sets when building
+    // a session, so load those sets' persisted quizzes before marking ready.
+    const targetSets = wordSets.filter(
+      (s) => activeSetIds.has(s.id) || (s.parentId ? activeSetIds.has(s.parentId) : false)
+    );
 
     const setsToFetch = targetSets.filter((s) => !loadedQuizSetIdsRef.current.has(s.id));
     if (setsToFetch.length === 0) {
@@ -675,7 +686,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       active = false;
       clearTimeout(fallbackTimer);
     };
-  }, [workspaceReady, wordSets, recentSetId, quizLoadRetryToken]);
+  }, [workspaceReady, wordSets, recentSetId, activeQuiz, quizLoadRetryToken]);
 
   useEffect(() => {
     if (!hasMountedRef.current) {
