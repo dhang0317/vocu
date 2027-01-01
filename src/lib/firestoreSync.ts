@@ -654,6 +654,7 @@ export async function migrateLegacyQuizzesToBuckets(
     const legacySnap = await getDocs(query(legacyColRef, firestoreLimit(safeLimit)));
     const legacyItems: QuizItem[] = [];
     const legacyDocIds: string[] = [];
+    const sourceDocByQuizId = new Map<string, string>();
 
     legacySnap.forEach((d) => {
       const raw = d.data() as Partial<QuizItem> | null;
@@ -661,6 +662,13 @@ export async function migrateLegacyQuizzesToBuckets(
       // storing an embedded "id". Preserve those quizzes during migration.
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
       const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id : d.id;
+      const previousDocId = sourceDocByQuizId.get(id);
+      if (previousDocId && previousDocId !== d.id) {
+        throw new Error(
+          `Cannot migrate duplicate quiz ID "${id}" found in legacy documents "${previousDocId}" and "${d.id}". No legacy documents were deleted.`
+        );
+      }
+      sourceDocByQuizId.set(id, d.id);
       legacyItems.push({ ...raw, id } as QuizItem);
       legacyDocIds.push(d.id);
     });
@@ -706,6 +714,9 @@ export async function migrateLegacyQuizzesToBuckets(
       hasMore: legacySnap.size === safeLimit,
     };
   } catch (err) {
+    // A bucket write may have succeeded before legacy cleanup failed.
+    // Clear cached reads so the next request reflects the actual Firestore state.
+    invalidateMcpQuizzesCache();
     console.error('Firestore quiz migration error:', err);
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
