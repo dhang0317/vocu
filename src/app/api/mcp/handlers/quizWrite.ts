@@ -861,7 +861,11 @@ export async function handleQuizWriteTool(
         for (const item of normalizedIncoming) {
           if (item.type !== 'word_bank_cloze') continue;
           const targetWords = workspace.words.filter((word) => word.setId === item.setId);
-          const rebound = rebindWordBankCloze(item.options, item.answers, targetWords);
+          const rebound = rebindWordBankCloze(
+            item.options as Parameters<typeof rebindWordBankCloze>[0],
+            item.answers,
+            targetWords
+          );
           if (rebound.error) {
             return NextResponse.json(
               {
