@@ -543,229 +543,131 @@ export async function handleMutationTool(
         const rawKey = String(args.setId || '').trim();
         if (!rawKey) {
           return NextResponse.json(
-            {
-              jsonrpc: '2.0',
-              id,
-              error: { code: -32602, message: '請提供要修改的 setId 或目前單字集名稱' },
-            },
+            { jsonrpc: '2.0', id, error: { code: -32602, message: '請提供要修改的 setId 或目前單字集名稱' } },
             { headers: CORS_HEADERS }
           );
         }
 
-        const targetIndex = workspace.wordSets.findIndex(
-          (s) => s.id === rawKey || s.title.trim().toLowerCase() === rawKey.toLowerCase()
-        );
-        if (targetIndex === -1) {
-          return NextResponse.json(
-            {
-              jsonrpc: '2.0',
-              id,
-              error: { code: -32602, message: `找不到單字集：${rawKey}` },
-            },
-            { headers: CORS_HEADERS }
+        const validIcons = new Set(['book', 'graduation-cap', 'briefcase', 'bookmark', 'plane', 'credit-card']);
+        const txRes = await updateWorkspaceTransaction((current) => {
+          if (!current) return { error: '找不到工作區資料。' };
+          const targetIndex = current.wordSets.findIndex(
+            (s) => s.id === rawKey || s.title.trim().toLowerCase() === rawKey.toLowerCase()
           );
-        }
+          if (targetIndex === -1) return { error: `找不到單字集：${rawKey}` };
 
-        const existing = workspace.wordSets[targetIndex];
-        const validIcons = new Set([
-          'book',
-          'graduation-cap',
-          'briefcase',
-          'bookmark',
-          'plane',
-          'credit-card',
-        ]);
-        const nextTitle =
-          typeof args.title === 'string' && args.title.trim() ? args.title.trim() : existing.title;
-        const nextColor =
-          typeof args.color === 'string' && args.color.trim() ? args.color.trim() : existing.color;
-        const nextIcon =
-          typeof args.icon === 'string' && validIcons.has(args.icon.trim())
-            ? (args.icon.trim() as typeof existing.icon)
-            : existing.icon;
-        const nextBelowDivider =
-          typeof args.belowDivider === 'boolean' ? args.belowDivider : existing.belowDivider;
-
-        const updatedSet = {
-          ...existing,
-          title: nextTitle,
-          color: nextColor,
-          icon: nextIcon,
-          ...(nextBelowDivider !== undefined ? { belowDivider: nextBelowDivider } : {}),
-        };
-
-        const updatedWordSets = workspace.wordSets.map((s, idx) =>
-          idx === targetIndex ? updatedSet : s
-        );
-
-        const saveRes = await saveWorkspaceToFirestore({
-          ...workspace,
-          wordSets: updatedWordSets,
-          updatedAt: new Date().toISOString(),
+          const existing = current.wordSets[targetIndex];
+          const updatedSet = {
+            ...existing,
+            title: typeof args.title === 'string' && args.title.trim() ? args.title.trim() : existing.title,
+            color: typeof args.color === 'string' && args.color.trim() ? args.color.trim() : existing.color,
+            icon: typeof args.icon === 'string' && validIcons.has(args.icon.trim())
+              ? (args.icon.trim() as typeof existing.icon)
+              : existing.icon,
+            ...(typeof args.belowDivider === 'boolean' ? { belowDivider: args.belowDivider } : {}),
+          };
+          const wordSets = current.wordSets.map((set, index) => index === targetIndex ? updatedSet : set);
+          return {
+            next: { ...current, wordSets, updatedAt: new Date().toISOString() },
+            result: updatedSet,
+          };
         });
 
-        if (!saveRes.ok) {
+        if (!txRes.ok || !txRes.result) {
           return NextResponse.json(
-            {
-              jsonrpc: '2.0',
-              id,
-              error: { code: -32603, message: `更新單字集失敗: ${saveRes.error}` },
-            },
+            { jsonrpc: '2.0', id, error: { code: -32603, message: `更新單字集失敗: ${txRes.error || 'Firestore transaction failed'}` } },
             { status: 500, headers: CORS_HEADERS }
           );
         }
-
         return NextResponse.json(
-          {
-            jsonrpc: '2.0',
-            id,
-            result: {
-              content: [
-                {
-                  type: 'text',
-                  text: JSON.stringify({
-                    message: `成功更新單字集「${updatedSet.title}」`,
-                    wordSet: updatedSet,
-                  }),
-                },
-              ],
-            },
-          },
+          { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({
+            message: `成功更新單字集「${txRes.result.title}」`, wordSet: txRes.result,
+          }) }] } },
           { headers: CORS_HEADERS }
         );
       }
 
       if (toolName === 'update_words') {
-        const rawUpdates = Array.isArray(args.updates) ? args.updates : [];
+        const rawUpdates = Array.isArray(args.updates) ? args.updates as Array<Record<string, unknown>> : [];
         if (rawUpdates.length === 0) {
           return NextResponse.json(
-            {
-              jsonrpc: '2.0',
-              id,
-              error: { code: -32602, message: 'updates 陣列不可為空。' },
-            },
+            { jsonrpc: '2.0', id, error: { code: -32602, message: 'updates 陣列不可為空。' } },
             { headers: CORS_HEADERS }
           );
         }
 
-        const resolveSetId = (raw?: string): string | null => {
-          if (!raw || !raw.trim()) return null;
-          const key = raw.trim();
-          const matched = workspace.wordSets.find(
-            (s) => s.id === key || s.title.trim().toLowerCase() === key.toLowerCase()
-          );
-          return matched ? matched.id : null;
-        };
+        const txRes = await updateWorkspaceTransaction((current) => {
+          if (!current) return { error: '找不到工作區資料。' };
+          const nextWords = [...current.words];
+          const updatedRecords: Array<{ id: string; setId: string; term: string; pos: string; definition: string }> = [];
+          const notFound: unknown[] = [];
+          const resolveSetId = (raw?: string): string | null => {
+            if (!raw || !raw.trim()) return null;
+            const key = raw.trim();
+            const matched = current.wordSets.find(
+              (set) => set.id === key || set.title.trim().toLowerCase() === key.toLowerCase()
+            );
+            return matched ? matched.id : null;
+          };
 
-        const nextWords = [...workspace.words];
-        const updatedRecords: Array<{
-          id: string;
-          setId: string;
-          term: string;
-          pos: string;
-          definition: string;
-        }> = [];
-        const notFound: unknown[] = [];
+          for (const entry of rawUpdates) {
+            const wordId = typeof entry.wordId === 'string' ? entry.wordId.trim() : '';
+            const term = typeof entry.term === 'string' ? entry.term.trim() : '';
+            const scopedSetId = typeof entry.setId === 'string' ? resolveSetId(entry.setId) : null;
+            const matchedIndices: number[] = [];
+            if (entry.syncAllSets === true && term && !wordId) {
+              nextWords.forEach((word, index) => {
+                if (word.term.trim().toLowerCase() === term.toLowerCase()) matchedIndices.push(index);
+              });
+            } else {
+              const index = nextWords.findIndex((word) => {
+                if (wordId) return word.id === wordId;
+                if (!term || word.term.trim().toLowerCase() !== term.toLowerCase()) return false;
+                return !scopedSetId || word.setId === scopedSetId;
+              });
+              if (index !== -1) matchedIndices.push(index);
+            }
 
-        for (const entry of rawUpdates as Array<Record<string, unknown>>) {
-          const wordId = typeof entry.wordId === 'string' ? entry.wordId.trim() : '';
-          const term = typeof entry.term === 'string' ? entry.term.trim() : '';
-          const scopedSetId =
-            typeof entry.setId === 'string' ? resolveSetId(entry.setId) : null;
-
-          const matchedIndices: number[] = [];
-          if (entry.syncAllSets === true && term && !wordId) {
-            nextWords.forEach((w, i) => {
-              if (w.term.trim().toLowerCase() === term.toLowerCase()) matchedIndices.push(i);
-            });
-          } else {
-            const idx = nextWords.findIndex((w) => {
-              if (wordId) return w.id === wordId;
-              if (!term) return false;
-              if (w.term.trim().toLowerCase() !== term.toLowerCase()) return false;
-              return !scopedSetId || w.setId === scopedSetId;
-            });
-            if (idx !== -1) matchedIndices.push(idx);
-          }
-
-          if (matchedIndices.length === 0) {
-            notFound.push({ wordId: wordId || undefined, term: term || undefined, setId: entry.setId });
-            continue;
-          }
-
-          const resolvedNewSetId =
-            typeof entry.newSetId === 'string' && entry.newSetId.trim()
+            if (matchedIndices.length === 0) {
+              notFound.push({ wordId: wordId || undefined, term: term || undefined, setId: entry.setId });
+              continue;
+            }
+            const newSetId = typeof entry.newSetId === 'string' && entry.newSetId.trim()
               ? resolveSetId(entry.newSetId)
               : null;
-
-          for (const idx of matchedIndices) {
-            const current = nextWords[idx];
-            const updatedWord = {
-              ...current,
-              term:
-                typeof entry.newTerm === 'string' && entry.newTerm.trim()
-                  ? entry.newTerm.trim()
-                  : current.term,
-              pos:
-                typeof entry.pos === 'string' && entry.pos.trim()
-                  ? entry.pos.trim()
-                  : current.pos,
-              definition:
-                typeof entry.definition === 'string' && entry.definition.trim()
-                  ? entry.definition.trim()
-                  : current.definition,
-              setId: resolvedNewSetId || current.setId,
-              ...(entry.resetStats === true
-                ? { wrongCount: 0, consecutiveCorrect: 0, lastSeenAt: null }
-                : {}),
-            };
-
-            nextWords[idx] = updatedWord;
-            updatedRecords.push({
-              id: updatedWord.id,
-              setId: updatedWord.setId,
-              term: updatedWord.term,
-              pos: updatedWord.pos,
-              definition: updatedWord.definition,
-            });
+            for (const index of matchedIndices) {
+              const existing = nextWords[index];
+              const updated = {
+                ...existing,
+                term: typeof entry.newTerm === 'string' && entry.newTerm.trim() ? entry.newTerm.trim() : existing.term,
+                pos: typeof entry.pos === 'string' && entry.pos.trim() ? entry.pos.trim() : existing.pos,
+                definition: typeof entry.definition === 'string' && entry.definition.trim() ? entry.definition.trim() : existing.definition,
+                setId: newSetId || existing.setId,
+                ...(entry.resetStats === true ? { wrongCount: 0, consecutiveCorrect: 0, lastSeenAt: null } : {}),
+              };
+              nextWords[index] = updated;
+              updatedRecords.push({ id: updated.id, setId: updated.setId, term: updated.term, pos: updated.pos, definition: updated.definition });
+            }
           }
-        }
 
-        if (updatedRecords.length > 0) {
-          const saveRes = await saveWorkspaceToFirestore({
-            ...workspace,
-            words: nextWords,
-            updatedAt: new Date().toISOString(),
-          });
-          if (!saveRes.ok) {
-            return NextResponse.json(
-              {
-                jsonrpc: '2.0',
-                id,
-                error: { code: -32603, message: `更新單字失敗: ${saveRes.error}` },
-              },
-              { status: 500, headers: CORS_HEADERS }
-            );
-          }
-        }
+          return {
+            next: { ...current, words: nextWords, updatedAt: new Date().toISOString() },
+            result: { updatedRecords, notFound },
+          };
+        });
 
+        if (!txRes.ok || !txRes.result) {
+          return NextResponse.json(
+            { jsonrpc: '2.0', id, error: { code: -32603, message: `更新單字失敗: ${txRes.error || 'Firestore transaction failed'}` } },
+            { status: 500, headers: CORS_HEADERS }
+          );
+        }
         return NextResponse.json(
-          {
-            jsonrpc: '2.0',
-            id,
-            result: {
-              content: [
-                {
-                  type: 'text',
-                  text: JSON.stringify({
-                    updatedCount: updatedRecords.length,
-                    updatedWords: updatedRecords,
-                    notFound,
-                  }),
-                },
-              ],
-            },
-          },
+          { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({
+            updatedCount: txRes.result.updatedRecords.length,
+            updatedWords: txRes.result.updatedRecords,
+            notFound: txRes.result.notFound,
+          }) }] } },
           { headers: CORS_HEADERS }
         );
       }
@@ -834,186 +736,119 @@ export async function handleMutationTool(
 
       if (toolName === 'delete_words') {
         const rawWordIds = Array.isArray(args.wordIds)
-          ? (args.wordIds as unknown[]).map((v) => String(v || '').trim()).filter(Boolean)
+          ? (args.wordIds as unknown[]).map((value) => String(value || '').trim()).filter(Boolean)
           : [];
         const rawTerms = Array.isArray(args.terms)
-          ? (args.terms as unknown[])
-              .map((v) => String(v || '').trim().toLowerCase())
-              .filter(Boolean)
+          ? (args.terms as unknown[]).map((value) => String(value || '').trim().toLowerCase()).filter(Boolean)
           : [];
-
         if (rawWordIds.length === 0 && rawTerms.length === 0) {
           return NextResponse.json(
-            {
-              jsonrpc: '2.0',
-              id,
-              error: { code: -32602, message: '請至少提供 wordIds 或 terms 其中一項' },
-            },
+            { jsonrpc: '2.0', id, error: { code: -32602, message: '請至少提供 wordIds 或 terms 其中一項' } },
             { headers: CORS_HEADERS }
           );
         }
-
-        let scopedSetId: string | null = null;
-        if (typeof args.setId === 'string' && args.setId.trim()) {
-          const rawSetKey = args.setId.trim();
-          const matchedSet = workspace.wordSets.find(
-            (s) => s.id === rawSetKey || s.title.trim().toLowerCase() === rawSetKey.toLowerCase()
-          );
-          if (!matchedSet) {
-            return NextResponse.json(
-              {
-                jsonrpc: '2.0',
-                id,
-                error: { code: -32602, message: `找不到單字集：${rawSetKey}` },
-              },
-              { headers: CORS_HEADERS }
-            );
-          }
-          scopedSetId = matchedSet.id;
-        }
-
         const idSet = new Set(rawWordIds);
         const termSet = new Set(rawTerms);
+        const rawSetKey = typeof args.setId === 'string' ? args.setId.trim() : '';
 
-        const wordsToDelete = workspace.words.filter((w) => {
-          if (idSet.has(w.id)) {
-            return !scopedSetId || w.setId === scopedSetId;
+        // Determine the exact deletion set inside the transaction. This prevents
+        // a stale route-level workspace snapshot from deleting/overwriting newer data.
+        const txRes = await updateWorkspaceTransaction((current) => {
+          if (!current) return { error: '找不到工作區資料。' };
+          let scopedSetId: string | null = null;
+          if (rawSetKey) {
+            const matchedSet = current.wordSets.find(
+              (set) => set.id === rawSetKey || set.title.trim().toLowerCase() === rawSetKey.toLowerCase()
+            );
+            if (!matchedSet) return { error: `找不到單字集：${rawSetKey}` };
+            scopedSetId = matchedSet.id;
           }
-          if (termSet.has(w.term.trim().toLowerCase())) {
-            return !scopedSetId || w.setId === scopedSetId;
+          const deletedWords = current.words.filter((word) => {
+            const matchesId = idSet.has(word.id);
+            const matchesTerm = termSet.has(word.term.trim().toLowerCase());
+            return (matchesId || matchesTerm) && (!scopedSetId || word.setId === scopedSetId);
+          });
+          if (deletedWords.length === 0) {
+            return { next: current, result: { deletedWords: [], deletedQuizzesCount: 0 } };
           }
-          return false;
+          const deletedIds = new Set(deletedWords.map((word) => word.id));
+          const deletedTerms = new Set(deletedWords.map((word) => JSON.stringify([word.setId, word.term.trim().toLowerCase()])));
+          const isDeletedTerm = (setId: string, term: string) => deletedTerms.has(JSON.stringify([setId, term.trim().toLowerCase()]));
+          const quizBank = current.quizBank.filter((quiz) => {
+            if ('wordId' in quiz && deletedIds.has(quiz.wordId)) return false;
+            if ('targetTerm' in quiz && quiz.targetTerm && isDeletedTerm(quiz.setId, quiz.targetTerm)) return false;
+            if (quiz.type === 'word_bank_cloze') {
+              return !(quiz.answers || []).some((answer) => {
+                const answerTerm = typeof answer === 'string'
+                  ? answer
+                  : String((answer as unknown as Record<string, unknown>)?.term || '');
+                return isDeletedTerm(quiz.setId, answerTerm);
+              });
+            }
+            return true;
+          });
+          return {
+            next: {
+              ...current,
+              words: current.words.filter((word) => !deletedIds.has(word.id)),
+              practiceLogs: current.practiceLogs.filter((log) => !deletedIds.has(log.wordId)),
+              quizBank,
+              updatedAt: new Date().toISOString(),
+            },
+            result: { deletedWords, deletedQuizzesCount: 0 },
+          };
         });
 
+        if (!txRes.ok || !txRes.result) {
+          return NextResponse.json(
+            { jsonrpc: '2.0', id, error: { code: -32603, message: `刪除單字失敗: ${txRes.error || 'Firestore transaction failed'}` } },
+            { status: 500, headers: CORS_HEADERS }
+          );
+        }
+        const wordsToDelete = txRes.result.deletedWords;
         if (wordsToDelete.length === 0) {
           return NextResponse.json(
-            {
-              jsonrpc: '2.0',
-              id,
-              result: {
-                content: [
-                  {
-                    type: 'text',
-                    text: JSON.stringify(
-                      { deletedCount: 0, deletedWords: [], message: '找不到符合條件的單字' },
-                      null,
-                      2
-                    ),
-                  },
-                ],
-              },
-            },
+            { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({
+              deletedCount: 0, deletedWords: [], message: '找不到符合條件的單字',
+            }, null, 2) }] } },
             { headers: CORS_HEADERS }
           );
         }
 
-        const deletedIdSet = new Set(wordsToDelete.map((w) => w.id));
-        const deletedTermKeys = new Set(
-          wordsToDelete
-            .filter((w) => w.term.trim())
-            .map((w) => JSON.stringify([w.setId, w.term.trim().toLowerCase()]))
-        );
-        const isDeletedTermInSet = (setId: string, term: string) =>
-          deletedTermKeys.has(JSON.stringify([setId, term.trim().toLowerCase()]));
-
+        const deletedIds = new Set(wordsToDelete.map((word) => word.id));
+        const deletedTerms = new Set(wordsToDelete.map((word) => JSON.stringify([word.setId, word.term.trim().toLowerCase()])));
+        const isDeletedTerm = (setId: string, term: string) => deletedTerms.has(JSON.stringify([setId, term.trim().toLowerCase()]));
         const subQuizzes = await loadMcpQuizzesFromSubcollection(true);
-        const subQuizIdsToDelete = subQuizzes
-          .filter((q) => {
-            if ('wordId' in q && deletedIdSet.has(q.wordId)) return true;
-            if ('targetTerm' in q && q.targetTerm && isDeletedTermInSet(q.setId, q.targetTerm)) {
-              return true;
-            }
-            if (q.type === 'word_bank_cloze') {
-              return (q.answers || []).some((answer) => {
-                const answerTerm =
-                  typeof answer === 'string'
-                    ? answer
-                    : String(
-                        (answer as unknown as Record<string, unknown>)?.term || ''
-                      );
-                return isDeletedTermInSet(q.setId, answerTerm);
-              });
-            }
-            return false;
-          })
-          .map((q) => q.id);
-        if (subQuizIdsToDelete.length > 0) {
-          const deleteRes = await deleteMcpQuizzesFromSubcollection(subQuizIdsToDelete);
+        const subQuizIds = subQuizzes.filter((quiz) => {
+          if ('wordId' in quiz && deletedIds.has(quiz.wordId)) return true;
+          if ('targetTerm' in quiz && quiz.targetTerm && isDeletedTerm(quiz.setId, quiz.targetTerm)) return true;
+          if (quiz.type === 'word_bank_cloze') {
+            return (quiz.answers || []).some((answer) => {
+              const answerTerm = typeof answer === 'string'
+                ? answer
+                : String((answer as unknown as Record<string, unknown>)?.term || '');
+              return isDeletedTerm(quiz.setId, answerTerm);
+            });
+          }
+          return false;
+        }).map((quiz) => quiz.id);
+
+        if (subQuizIds.length > 0) {
+          const deleteRes = await deleteMcpQuizzesFromSubcollection(subQuizIds);
           if (!deleteRes.ok) {
             return NextResponse.json(
-              {
-                jsonrpc: '2.0',
-                id,
-                error: {
-                  code: -32603,
-                  message: `刪除單字題庫失敗，已中止單字刪除：${deleteRes.error || 'Firestore delete failed'}`,
-                },
-              },
+              { jsonrpc: '2.0', id, error: { code: -32603, message: `單字已刪除，但子集合題庫清理失敗，請重試：${deleteRes.error || 'Firestore delete failed'}` } },
               { status: 500, headers: CORS_HEADERS }
             );
           }
         }
 
-        const updatedWorkspace = {
-          ...workspace,
-          words: workspace.words.filter((w) => !deletedIdSet.has(w.id)),
-          practiceLogs: workspace.practiceLogs.filter((l) => !deletedIdSet.has(l.wordId)),
-          quizBank: workspace.quizBank.filter((q) => {
-            if ('wordId' in q && deletedIdSet.has(q.wordId)) return false;
-            if ('targetTerm' in q && isDeletedTermInSet(q.setId, q.targetTerm)) return false;
-            if (q.type === 'word_bank_cloze') {
-              return !(q.answers || []).some((answer) => {
-                const answerTerm =
-                  typeof answer === 'string'
-                    ? answer
-                    : String(
-                        (answer as unknown as Record<string, unknown>)?.term || ''
-                      );
-                return isDeletedTermInSet(q.setId, answerTerm);
-              });
-            }
-            return true;
-          }),
-          updatedAt: new Date().toISOString(),
-        };
-
-        const saveRes = await saveWorkspaceToFirestore(updatedWorkspace);
-        if (!saveRes.ok) {
-          return NextResponse.json(
-            {
-              jsonrpc: '2.0',
-              id,
-              error: { code: -32603, message: `刪除單字失敗: ${saveRes.error}` },
-            },
-            { headers: CORS_HEADERS }
-          );
-        }
-
         return NextResponse.json(
-          {
-            jsonrpc: '2.0',
-            id,
-            result: {
-              content: [
-                {
-                  type: 'text',
-                  text: JSON.stringify(
-                    {
-                      deletedCount: wordsToDelete.length,
-                      deletedQuizzesCount: subQuizIdsToDelete.length,
-                      deletedWords: wordsToDelete.map((w) => ({
-                        id: w.id,
-                        setId: w.setId,
-                        term: w.term,
-                      })),
-                    },
-                    null,
-                    2
-                  ),
-                },
-              ],
-            },
-          },
+          { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({
+            deletedCount: wordsToDelete.length,
+            deletedQuizzesCount: subQuizIds.length,
+            deletedWords: wordsToDelete.map((word) => ({ id: word.id, setId: word.setId, term: word.term })),
+          }, null, 2) }] } },
           { headers: CORS_HEADERS }
         );
       }
