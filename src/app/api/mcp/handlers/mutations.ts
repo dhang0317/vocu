@@ -941,6 +941,7 @@ export async function handleMutationTool(
             const memberships = getWordSetIds(word).filter((setId) => setId !== targetSet.id);
             return memberships.length > 0 ? [{ ...word, setIds: memberships }] : [];
           });
+          const remainingSetIds = new Set(remainingSets.map((set) => set.id));
           const belowDividerSetIds = new Set(remainingSets.filter((set) => set.belowDivider === true).map((set) => set.id));
           const orderedRemainingSets = [
             ...remainingSets.filter((set) => !set.belowDivider),
@@ -995,10 +996,12 @@ export async function handleMutationTool(
             }
             return uniqueCandidates.map((candidate) => wordByTerm.get(candidate)).find(Boolean);
           };
-          const reassignQuiz = (quiz: QuizItem, match: WordItem): QuizItem =>
-            quiz.type === 'word_bank_cloze'
-              ? { ...quiz, setId: match.setId }
-              : { ...quiz, setId: match.setId, wordId: match.id };
+          const reassignQuiz = (quiz: QuizItem, match: WordItem): QuizItem => {
+            const matchSetId = getWordSetIds(match).find((membershipId) => remainingSetIds.has(membershipId)) || match.setId;
+            return quiz.type === 'word_bank_cloze'
+              ? { ...quiz, setId: matchSetId }
+              : { ...quiz, setId: matchSetId, wordId: match.id };
+          };
 
           const nextMainQuizBank: QuizItem[] = [];
           const removedHashes = new Set<string>();

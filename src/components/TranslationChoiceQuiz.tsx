@@ -117,8 +117,8 @@ function buildQuestions(mode: Mode, setId: string, words: WordItem[], childIds: 
       const seen = new Set([correct]);
       const distractors: string[] = [];
 
-      pickFrom(bySetPos.get(`${word.setId}::${word.pos || ''}`), word.id, seen, distractors);
       const wordSetId = getWordSetIds(word).find((membershipId) => membershipId === setId || childIds.has(membershipId)) || word.setId;
+      pickFrom(bySetPos.get(`${wordSetId}::${word.pos || ''}`), word.id, seen, distractors);
       pickFrom(bySet.get(wordSetId), word.id, seen, distractors);
       pickFrom(valid, word.id, seen, distractors);
 
