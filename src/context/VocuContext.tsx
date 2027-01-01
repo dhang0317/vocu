@@ -431,6 +431,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!workspaceReady) return;
     let active = true;
+    let requestSettled = false;
 
     const activeSetIds = new Set<string>();
     if (activeQuiz?.setId === 'all') {
@@ -679,12 +680,18 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       setsToFetch.forEach((s) => loadedQuizSetIdsRef.current.delete(s.id));
       console.error('載入單字集題庫失敗，之後可重試：', err);
     }).finally(() => {
+      requestSettled = true;
       clearTimeout(fallbackTimer);
       if (active) setQuizzesReady(true);
     });
     return () => {
       active = false;
       clearTimeout(fallbackTimer);
+      // If this effect is cancelled while Firestore is still loading, do not
+      // leave its set IDs marked as loaded; the next effect must retry them.
+      if (!requestSettled) {
+        setsToFetch.forEach((s) => loadedQuizSetIdsRef.current.delete(s.id));
+      }
     };
   }, [workspaceReady, wordSets, recentSetId, activeQuiz, quizLoadRetryToken]);
 
