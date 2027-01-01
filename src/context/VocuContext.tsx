@@ -435,18 +435,45 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
           return Array.from(map.values());
         });
 
-        // 自動將主文件內的舊題庫遷移至 quizzes 子集合，釋放主文件 1MB 空間
+        // 自動將主文件內的舊題庫遷移至 quizzes 子集合，釋放主文件 1MB 空間。
+        // 固定使用載入這批舊題庫時的 workspace revision，避免把過期快照覆蓋到較新的 bucket。
         if (typedQuizzes.length > 0) {
-          saveMcpQuizzesToSubcollection(typedQuizzes).then((res) => {
-            if (res.ok) {
-              updateWorkspaceTransaction((current) => {
-                if (!current) return { error: '找不到工作區資料，無法完成舊題庫遷移。' };
-                return {
-                  next: { ...current, quizBank: [], updatedAt: new Date().toISOString() },
-                  result: undefined,
-                };
-              });
+          const sourceQuizSnapshots = new Map(
+            remote.quizBank.map((quiz) => [quiz.id, JSON.stringify(quiz)])
+          );
+          saveMcpQuizzesToSubcollection(
+            typedQuizzes,
+            true,
+            remote.updatedAt || null
+          ).then(async (res) => {
+            if (!res.ok) {
+              console.error('Vocu 舊題庫遷移未完成，保留主文件資料供下次重試：', res.error);
+              return;
             }
+
+            // 只移除仍與本次遷移來源完全相同的題目。
+            // 遷移期間新增或更新的同 ID 題目也必須保留，不能整批清空 quizBank。
+            const cleanup = await updateWorkspaceTransaction((current) => {
+              if (!current) return { error: '找不到工作區資料，無法完成舊題庫遷移。' };
+              const currentQuizBank = Array.isArray(current.quizBank) ? current.quizBank : [];
+              const remainingQuizBank = currentQuizBank.filter((quiz) => {
+                const sourceSnapshot = sourceQuizSnapshots.get(quiz.id);
+                return sourceSnapshot === undefined || JSON.stringify(quiz) !== sourceSnapshot;
+              });
+              return {
+                next: {
+                  ...current,
+                  quizBank: remainingQuizBank,
+                  updatedAt: new Date().toISOString(),
+                },
+                result: undefined,
+              };
+            });
+            if (!cleanup.ok) {
+              console.error('Vocu 舊題庫已寫入子集合，但主文件清理未完成，保留資料供安全重試：', cleanup.error);
+            }
+          }).catch((err) => {
+            console.error('Vocu 舊題庫遷移發生未預期錯誤，主文件資料已保留：', err);
           });
         }
       }
