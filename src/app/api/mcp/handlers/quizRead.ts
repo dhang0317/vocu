@@ -27,7 +27,9 @@ export async function handleQuizReadTool(
       if (toolName === 'check_question_hash') {
         const normalizeStemForHash = normalizeQuestionStem;
         const subQuizzes = await loadMcpQuizzesFromSubcollection();
-        const allQuizzes = [...workspace.quizBank, ...subQuizzes];
+        const allQuizzes = Array.from(
+          new Map([...workspace.quizBank, ...subQuizzes].map((quiz) => [quiz.id, quiz])).values()
+        );
         const archivedHashes = new Set(
           Object.entries(workspace.settings?.questionRatings || {})
             .filter(([, score]) => score >= 4)
