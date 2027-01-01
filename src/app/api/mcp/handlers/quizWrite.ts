@@ -248,7 +248,7 @@ export async function handleQuizWriteTool(
           if (verr) {
             rejectedByMissingWord++;
             if (rejectedItems.length < 20) {
-              const reasonCode = verr.includes('選項') ? 'OPTION_NOT_IN_SET' : 'TARGET_NOT_IN_SET';
+              const reasonCode = verr.includes('選項') ? 'OPTION_NOT_IN_SET' : verr.includes('答案') ? 'ANSWER_NOT_IN_SET' : 'TARGET_NOT_IN_SET';
               rejectedItems.push({
                 index: i,
                 targetTerm: targetTermLabel,
