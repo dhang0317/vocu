@@ -289,6 +289,7 @@ export async function handleMutationTool(
               targetTitle: targetSet.title,
               totalAdded: created.length,
               totalWordsInTargetSet,
+              targetWords: updatedWords.filter((word) => word.setId === targetSet.id),
               breakdown,
               notFoundSources,
             },
@@ -322,14 +323,20 @@ export async function handleMutationTool(
           const targetId = txRes.result.targetSetId;
           const mergedSourceIds = new Set(txRes.result.breakdown.map((b) => b.sourceSetId));
           if (mergedSourceIds.size > 0) {
-            const subQuizzes = await loadMcpQuizzesFromSubcollection();
+            const subQuizzes = await loadMcpQuizzesFromSubcollection(true);
             const existingTargetHashes = new Set<string>();
             const sourceQuizzes: QuizItem[] = [];
-            for (const q of subQuizzes) {
+            for (const q of [...workspace.quizBank, ...subQuizzes]) {
               if (q.setId === targetId && q.questionHash) {
                 existingTargetHashes.add(q.questionHash);
               } else if (mergedSourceIds.has(q.setId)) {
                 sourceQuizzes.push(q);
+              }
+            }
+            const targetTermsMap = new Map<string, string>();
+            for (const word of txRes.result.targetWords) {
+              for (const key of getCanonicalPhraseKeys(word.term)) {
+                if (!targetTermsMap.has(key)) targetTermsMap.set(key, word.id);
               }
             }
             const toCopy: QuizItem[] = [];
@@ -340,10 +347,15 @@ export async function handleMutationTool(
                 continue;
               }
               if (q.questionHash) existingTargetHashes.add(q.questionHash);
+              const reboundWordId =
+                q.type === 'word_bank_cloze'
+                  ? undefined
+                  : getCanonicalPhraseKeys(String(q.targetTerm || '')).map((key) => targetTermsMap.get(key)).find(Boolean);
               toCopy.push({
                 ...q,
                 id: `quiz-merge-${nowTs}-${randSuffix}-${qIdx++}`,
                 setId: targetId,
+                ...(reboundWordId ? { wordId: reboundWordId } : {}),
               });
             }
             if (toCopy.length > 0) {
@@ -380,7 +392,7 @@ export async function handleMutationTool(
                 {
                   type: 'text',
                   text: JSON.stringify({
-                    ...txRes.result,
+                    ...(({ targetWords: _targetWords, ...publicResult }) => publicResult)(txRes.result),
                     ...(includeQuizzes ? { copiedQuizzesCount, skippedDuplicateQuizzesCount } : {}),
                   }),
                 },
