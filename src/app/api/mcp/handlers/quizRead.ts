@@ -7,7 +7,7 @@ import {
   deleteMcpQuizzesFromSubcollection,
   saveWorkspaceToFirestore,
 } from '@/lib/firestoreSync';
-import { computeQuestionHash } from '@/lib/masking';
+import { computeQuestionHash, normalizeQuestionStem } from '@/lib/masking';
 import { QuizItem } from '@/types/vocu';
 import {
   getLemmaCandidates,
@@ -25,11 +25,7 @@ export async function handleQuizReadTool(
   workspace: VocuWorkspaceDoc
 ): Promise<NextResponse | null> {
       if (toolName === 'check_question_hash') {
-        const normalizeStemForHash = (s: string) =>
-          s
-            .replace(/[\u2018\u2019]/g, "'")
-            .replace(/[\u201C\u201D]/g, '"')
-            .trim();
+        const normalizeStemForHash = normalizeQuestionStem;
         const subQuizzes = await loadMcpQuizzesFromSubcollection();
         const allQuizzes = [...workspace.quizBank, ...subQuizzes];
         const archivedHashes = new Set(
@@ -479,7 +475,15 @@ export async function handleQuizReadTool(
               textAvailable: false,
             };
           });
-        const filterSetId = typeof args.setId === 'string' && args.setId.trim() ? args.setId.trim() : undefined;
+        const rawFilterSetId = typeof args.setId === 'string' && args.setId.trim() ? args.setId.trim() : undefined;
+        const resolvedFilterSet = rawFilterSetId ? resolveWordSet(workspace.wordSets, rawFilterSetId) : undefined;
+        if (rawFilterSetId && !resolvedFilterSet) {
+          return NextResponse.json(
+            { jsonrpc: '2.0', id, error: { code: -32602, message: `找不到單字集：${rawFilterSetId}` } },
+            { headers: CORS_HEADERS }
+          );
+        }
+        const filterSetId = resolvedFilterSet?.id;
         const poolBase =
           scope === 'withText' ? textItems : scope === 'hashOnly' ? hashOnlyItems : [...textItems, ...hashOnlyItems];
         const pool = filterSetId ? poolBase.filter((item) => item.setId === filterSetId) : poolBase;
@@ -586,7 +590,8 @@ export async function handleQuizReadTool(
           if (normPhrase && !tMap.has(normPhrase)) tMap.set(normPhrase, w.id);
         }
 
-        const subQuizzes = await loadMcpQuizzesFromSubcollection();
+        const shouldWriteAudit = autoFix || deleteOrphans || deleteDeletedSetQuizzes;
+        const subQuizzes = await loadMcpQuizzesFromSubcollection(shouldWriteAudit);
         const subMap = new Map(subQuizzes.map((q) => [q.id, q]));
         const mainIndexMap = new Map(workspace.quizBank.map((q, idx) => [q.id, idx]));
         const mergedMap = new Map<string, QuizItem>();
@@ -623,6 +628,7 @@ export async function handleQuizReadTool(
         }> = [];
 
         let validCount = 0;
+        let autoFixedCount = 0;
         const subItemsToSave: QuizItem[] = [];
         const nextMainBank = [...workspace.quizBank];
         let mainBankModified = false;
@@ -649,7 +655,7 @@ export async function handleQuizReadTool(
               .map((a) => {
                 const raw = a as unknown;
                 if (typeof raw === 'string') {
-                  return raw.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/i, '').trim().toLowerCase();
+                  return raw.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/, '').trim().toLowerCase();
                 }
                 const obj = (raw || {}) as Record<string, unknown>;
                 return String(obj.term || obj.word || obj.text || '').trim().toLowerCase();
@@ -662,7 +668,7 @@ export async function handleQuizReadTool(
                     .map((o) => {
                       const raw = o as unknown;
                       if (typeof raw === 'string') {
-                        return raw.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/i, '').trim().toLowerCase();
+                        return raw.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/, '').trim().toLowerCase();
                       }
                       const obj = (raw || {}) as Record<string, unknown>;
                       return String(obj.term || obj.word || obj.text || obj.value || '').trim().toLowerCase();
@@ -706,13 +712,15 @@ export async function handleQuizReadTool(
               (scored[0].hits >= 8 && (scored.length === 1 || scored[0].hits > scored[1].hits))
             ) {
               const best = preferredHit || scored[0];
-              if (autoFix) {
+              const shouldFixThisQuiz = autoFix && (!filterCandidateSetId || best.setId === filterCandidateSetId);
+              if (shouldFixThisQuiz) {
                 const updated: QuizItem = { ...q, setId: best.setId };
                 if (subMap.has(q.id)) subItemsToSave.push(updated);
                 else if (mainIndexMap.has(q.id)) {
                   nextMainBank[mainIndexMap.get(q.id)!] = updated;
                   mainBankModified = true;
                 }
+                autoFixedCount++;
               }
               exactMatches.push({
                 quizId: q.id,
@@ -722,7 +730,7 @@ export async function handleQuizReadTool(
                 currentSetTitle,
                 suggestedSetId: best.setId,
                 suggestedSetTitle: best.title,
-                fixed: autoFix,
+                fixed: autoFix && (!filterCandidateSetId || best.setId === filterCandidateSetId),
               });
             } else {
               ambiguousList.push({
@@ -779,13 +787,15 @@ export async function handleQuizReadTool(
             });
           } else if (candidates.length === 1 || preferredCandidate) {
             const best = preferredCandidate || candidates[0];
-            if (autoFix) {
+            const shouldFixThisQuiz = autoFix && (!filterCandidateSetId || best.setId === filterCandidateSetId);
+            if (shouldFixThisQuiz) {
               const updated: QuizItem = { ...q, setId: best.setId, wordId: best.wordId };
               if (subMap.has(q.id)) subItemsToSave.push(updated);
               else if (mainIndexMap.has(q.id)) {
                 nextMainBank[mainIndexMap.get(q.id)!] = updated;
                 mainBankModified = true;
               }
+              autoFixedCount++;
             }
             exactMatches.push({
               quizId: q.id,
@@ -795,7 +805,7 @@ export async function handleQuizReadTool(
               currentSetTitle,
               suggestedSetId: best.setId,
               suggestedSetTitle: best.title,
-              fixed: autoFix,
+              fixed: autoFix && (!filterCandidateSetId || best.setId === filterCandidateSetId),
             });
           } else {
             ambiguousList.push({
@@ -811,9 +821,12 @@ export async function handleQuizReadTool(
 
         let deletedOrphansCount = 0;
         const shouldDeleteOrphans = deleteOrphans || deleteDeletedSetQuizzes;
-        if (shouldDeleteOrphans && orphanList.length > 0) {
-          const orphanIdSet = new Set(orphanList.map((o) => o.quizId));
-          const subOrphanIds = orphanList.map((o) => o.quizId).filter((qid) => subMap.has(qid));
+        const orphanItemsToDelete = orphanList.filter(
+          (orphan) => deleteOrphans || !validSetIds.has(orphan.currentSetId)
+        );
+        if (shouldDeleteOrphans && orphanItemsToDelete.length > 0) {
+          const orphanIdSet = new Set(orphanItemsToDelete.map((o) => o.quizId));
+          const subOrphanIds = orphanItemsToDelete.map((o) => o.quizId).filter((qid) => subMap.has(qid));
           if (subOrphanIds.length > 0) {
             const delRes = await deleteMcpQuizzesFromSubcollection(subOrphanIds);
             if (!delRes.ok) {
@@ -836,7 +849,7 @@ export async function handleQuizReadTool(
             nextMainBank.push(...filteredMain);
             mainBankModified = true;
           }
-          deletedOrphansCount = orphanList.length;
+          deletedOrphansCount = orphanItemsToDelete.length;
         }
 
         if (autoFix && subItemsToSave.length > 0) {
@@ -861,7 +874,7 @@ export async function handleQuizReadTool(
             ...workspace,
             quizBank: nextMainBank,
             updatedAt: new Date().toISOString(),
-          });
+          }, workspace);
           if (!mainRes.ok) {
             return NextResponse.json(
               {
@@ -912,7 +925,7 @@ export async function handleQuizReadTool(
                     mismatchedCount:
                       filteredExact.length + filteredAmbiguous.length + filteredOrphans.length,
                     exactMatchCount: filteredExact.length,
-                    autoFixedCount: autoFix ? exactMatches.length : 0,
+                    autoFixedCount,
                     ambiguousCount: filteredAmbiguous.length,
                     orphanCount: filteredOrphans.length,
                     deletedOrphansCount,
