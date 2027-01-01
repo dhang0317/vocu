@@ -918,6 +918,7 @@ export async function handleMutationTool(
             .map((set) => {
               if (set.parentId !== targetSet.id) return set;
               const { parentId: _removedParentId, ...orphanedChild } = set;
+              void _removedParentId;
               return orphanedChild;
             });
           const remainingWords = current.words.filter((word) => word.setId !== targetSet.id);
