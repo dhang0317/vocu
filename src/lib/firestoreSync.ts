@@ -1024,7 +1024,7 @@ export async function migrateLegacyQuizzesToBuckets(
     const legacyItems: QuizItem[] = [];
     const legacyDocsToClean: Array<{
       id: string;
-      data: Record<string, unknown>;
+      data: Partial<QuizItem>;
     }> = [];
     const sourceDocByQuizId = new Map<string, string>();
 
@@ -1044,7 +1044,7 @@ export async function migrateLegacyQuizzesToBuckets(
       legacyItems.push({ ...raw, id } as QuizItem);
       legacyDocsToClean.push({
         id: d.id,
-        data: raw as Record<string, unknown>,
+        data: raw,
       });
     });
 
@@ -1058,7 +1058,7 @@ export async function migrateLegacyQuizzesToBuckets(
         ok: true,
         migratedCount: 0,
         deletedLegacyCount: 0,
-        hasMore: legacySnap.size === safeLimit,
+        hasMore: legacySnap.size === safeLimit || skippedChangedLegacyCount > 0,
       };
     }
 
@@ -1072,6 +1072,7 @@ export async function migrateLegacyQuizzesToBuckets(
     }
 
     let deletedLegacyCount = 0;
+    let skippedChangedLegacyCount = 0;
     if (deleteLegacy) {
       // Delete only the exact legacy versions that were copied. A legacy
       // document may have been edited, removed, or recreated after the query;
@@ -1101,6 +1102,10 @@ export async function migrateLegacyQuizzesToBuckets(
           return true;
         });
         if (deleted) deletedLegacyCount += 1;
+        else {
+          const currentLegacySnap = await getDoc(legacyRef);
+          if (currentLegacySnap.exists()) skippedChangedLegacyCount += 1;
+        }
       }
     }
 
