@@ -151,6 +151,31 @@ export function parseVocabText(rawText: string): ParsedVocabEntry[] {
       }
     }
 
+    // Multi-entry line: e.g. "observe [v.] 觀察 lecture [n., v.] 演講；斥責"
+    // or "rescue [v., n.] 搜救 pave the way for [phr.] 為 ... 創造條件"
+    const multiEntryMatches = Array.from(
+      line.matchAll(/([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s\-'/.]*?)\s*[\[(]\s*([a-zA-Z./,\s]+)\s*[\])]\s*/g)
+    );
+    if (multiEntryMatches.length >= 2) {
+      let pushedAny = false;
+      for (let mIdx = 0; mIdx < multiEntryMatches.length; mIdx++) {
+        const m = multiEntryMatches[mIdx];
+        const mTerm = m[1].trim();
+        const mPos = m[2].trim();
+        const defStart = (m.index ?? 0) + m[0].length;
+        const defEnd =
+          mIdx + 1 < multiEntryMatches.length
+            ? (multiEntryMatches[mIdx + 1].index ?? line.length)
+            : line.length;
+        const mDef = line.slice(defStart, defEnd).trim();
+        if (mTerm && mDef && /[\u4e00-\u9fff]/.test(mDef)) {
+          pushNormalized(mTerm, mPos, mDef);
+          pushedAny = true;
+        }
+      }
+      if (pushedAny) continue;
+    }
+
     let term = '';
     let pos = '';
     let definition = '';
