@@ -733,6 +733,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     // Do not persist local/default words until the authoritative cloud buckets have loaded.
     if (
       !workspaceReadyRef.current ||
+      !workspaceWordsReady ||
       !workspaceWordsReadyRef.current ||
       isRemoteUpdateRef.current
     ) return;
@@ -790,7 +791,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [wordSets, words, practiceLogs, settings, workspaceRetryToken]);
+  }, [wordSets, words, practiceLogs, settings, workspaceWordsReady, workspaceRetryToken]);
 
   // Retry the latest in-memory workspace when connectivity returns or the app becomes visible.
   useEffect(() => {
