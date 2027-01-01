@@ -213,14 +213,19 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
             if (bucketWords === null) {
               throw new Error('Firestore 未能讀取單字分桶');
             }
-            isRemoteUpdateRef.current = true;
             workspaceWordsReadyRef.current = true;
             setWorkspaceWordsReady(true);
-            if (bucketWords.length > 0) {
-              setWords(bucketWords);
-            } else if (Array.isArray(remoteMeta?.words)) {
-              // No bucket documents can mean a legacy main-document workspace.
-              setWords(remoteMeta.words);
+            if (bucketWords.length > 0 || Array.isArray(remoteMeta?.words)) {
+              isRemoteUpdateRef.current = true;
+              if (bucketWords.length > 0) {
+                setWords(bucketWords);
+              } else if (Array.isArray(remoteMeta?.words)) {
+                // No bucket documents can mean a legacy main-document workspace.
+                setWords(remoteMeta.words);
+              }
+              setTimeout(() => {
+                isRemoteUpdateRef.current = false;
+              }, 100);
             }
             // If no workspace document and no buckets exist, retain local data.
           })
