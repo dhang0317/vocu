@@ -78,7 +78,7 @@ export function ReportIssueModal({
                 className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
                   active
                     ? 'border-[#34D399]/60 bg-[#000000] text-[#34D399]'
-                    : 'border-white/15 bg-white/[0.04] text-zinc-300 hover:bg-white/10'
+                    : 'border-white/15 bg-[#000000] text-zinc-300 hover:bg-white/10'
                 }`}
               >
                 {tag}
@@ -93,7 +93,7 @@ export function ReportIssueModal({
           rows={3}
           placeholder={placeholder}
           autoFocus
-          className="mb-4 w-full resize-none rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-white/35"
+          className="mb-4 w-full resize-none rounded-xl border border-white/15 bg-[#000000] px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-white/35"
         />
 
         <div className="flex items-center justify-end gap-2">

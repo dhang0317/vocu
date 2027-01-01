@@ -98,17 +98,17 @@ export function VocuApp() {
       <div className="h-[100dvh] w-full bg-[#000000] flex flex-col overflow-hidden">
         <div className="h-14 border-b border-white/10 px-4 sm:px-8 flex items-center justify-center">
           <div className="w-full max-w-[850px] flex items-center justify-between">
-            <div className="h-5 w-20 rounded-md bg-zinc-900 animate-pulse" />
+            <div className="h-5 w-20 rounded-md bg-[#000000] animate-pulse" />
             <div className="flex items-center gap-2">
-              <div className="h-7 w-16 rounded-lg bg-zinc-900 animate-pulse" />
-              <div className="h-7 w-16 rounded-lg bg-zinc-900 animate-pulse" />
+              <div className="h-7 w-16 rounded-lg bg-[#000000] animate-pulse" />
+              <div className="h-7 w-16 rounded-lg bg-[#000000] animate-pulse" />
             </div>
           </div>
         </div>
         <div className="flex-1 px-3.5 sm:px-8 py-4 flex justify-center">
           <div className="w-full max-w-[850px] space-y-3">
-            <div className="h-24 rounded-2xl bg-zinc-900/70 border border-white/5 animate-pulse" />
-            <div className="h-16 rounded-2xl bg-zinc-900/50 border border-white/5 animate-pulse" />
+            <div className="h-24 rounded-2xl bg-[#000000] border border-white/5 animate-pulse" />
+            <div className="h-16 rounded-2xl bg-[#000000] border border-white/5 animate-pulse" />
           </div>
         </div>
       </div>

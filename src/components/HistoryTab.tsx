@@ -446,7 +446,7 @@ export function HistoryTab() {
           onClick={() => setSetPickerOpen(false)}
         >
           <div
-            className="w-full max-w-md max-h-[80vh] flex flex-col rounded-2xl border border-white/15 bg-[#121212] overflow-hidden shadow-2xl"
+            className="w-full max-w-md max-h-[80vh] flex flex-col rounded-2xl border border-white/15 bg-[#000000] overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10">

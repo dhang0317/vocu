@@ -25,7 +25,7 @@ export function WrongItemsModal({ items, onClose }: WrongItemsModalProps) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg max-h-[80vh] bg-[#222225] border border-white/10 rounded-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-lg max-h-[80vh] bg-[#000000] border border-white/10 rounded-2xl flex flex-col overflow-hidden"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
           <h3 className="text-base font-semibold text-zinc-100">

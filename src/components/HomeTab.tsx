@@ -493,7 +493,7 @@ export function HomeTab() {
                 }}
                 className={`text-left p-2.5 sm:p-3 rounded-xl border transition-all duration-150 cursor-pointer relative select-none ${
                   isDragging
-                    ? 'opacity-50 scale-[0.98] border-dashed border-white/60 bg-white/[0.06] z-20'
+                    ? 'opacity-50 scale-[0.98] border-dashed border-white/60 bg-[#000000] z-20'
                     : isDragOver
                       ? 'bg-white/[0.1] border-white ring-2 ring-white/40 scale-[1.01]'
                       : isSelected
@@ -588,7 +588,7 @@ export function HomeTab() {
                               className={`px-2 py-1 rounded-lg border text-[11px] transition cursor-pointer whitespace-nowrap ${
                                 childSelected
                                   ? 'bg-white text-[#000000] border-white font-semibold'
-                                  : 'bg-[#222225] text-zinc-200 border-white/10 hover:border-white/30'
+                                  : 'bg-[#000000] text-zinc-200 border-white/10 hover:border-white/30'
                               }`}
                             >
                               {child.title}
@@ -662,7 +662,7 @@ export function HomeTab() {
                   data-set-zone="above"
                   className={`text-center py-4 rounded-2xl border border-dashed text-xs transition ${
                     dragOverTarget && dragOverTarget.id === null && !dragOverTarget.belowDivider
-                      ? 'border-white text-white bg-white/[0.06]'
+                      ? 'border-white text-white bg-[#000000]'
                       : 'border-white/10 text-zinc-500'
                   }`}
                 >
@@ -781,7 +781,7 @@ export function HomeTab() {
                         ? 'bg-[#000000] text-zinc-600 border-white/5 cursor-not-allowed opacity-60 font-medium'
                         : active
                           ? 'bg-white text-[#000000] border-white font-bold cursor-pointer'
-                          : 'bg-white/[0.04] text-zinc-200 border-white/10 hover:border-white/25 font-semibold cursor-pointer'
+                          : 'bg-[#000000] text-zinc-200 border-white/10 hover:border-white/25 font-semibold cursor-pointer'
                     }`}
                   >
                     <span className="text-xs sm:text-sm whitespace-nowrap">{label}</span>
