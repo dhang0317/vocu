@@ -615,7 +615,18 @@ export async function handleMutationTool(
           for (const entry of rawUpdates) {
             const wordId = typeof entry.wordId === 'string' ? entry.wordId.trim() : '';
             const term = typeof entry.term === 'string' ? entry.term.trim() : '';
-            const scopedSetId = typeof entry.setId === 'string' ? resolveSetId(entry.setId) : null;
+            const requestedSetId = typeof entry.setId === 'string' ? entry.setId.trim() : '';
+            const scopedSetId = requestedSetId ? resolveSetId(requestedSetId) : null;
+            const requestedNewSetId = typeof entry.newSetId === 'string' ? entry.newSetId.trim() : '';
+            const newSetId = requestedNewSetId ? resolveSetId(requestedNewSetId) : null;
+            if (requestedSetId && !scopedSetId) {
+              notFound.push({ wordId: wordId || undefined, term: term || undefined, setId: requestedSetId, error: 'INVALID_SET_ID' });
+              continue;
+            }
+            if (requestedNewSetId && !newSetId) {
+              notFound.push({ wordId: wordId || undefined, term: term || undefined, newSetId: requestedNewSetId, error: 'INVALID_NEW_SET_ID' });
+              continue;
+            }
             const matchedIndices: number[] = [];
             if (entry.syncAllSets === true && term && !wordId) {
               nextWords.forEach((word, index) => {
@@ -634,9 +645,6 @@ export async function handleMutationTool(
               notFound.push({ wordId: wordId || undefined, term: term || undefined, setId: entry.setId });
               continue;
             }
-            const newSetId = typeof entry.newSetId === 'string' && entry.newSetId.trim()
-              ? resolveSetId(entry.newSetId)
-              : null;
             for (const index of matchedIndices) {
               const existing = nextWords[index];
               const updated = {
