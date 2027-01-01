@@ -65,7 +65,7 @@ function rebindWordBankCloze(
   const normalizedOptions: WordBankOption[] = options.map((rawOption, index) => {
     if (typeof rawOption === 'string') {
       const raw = rawOption.trim();
-      const prefixed = raw.match(/^(?:\\(([A-J])\\)\\s*|([A-J])[.):]\\s*|([A-J])\\s+)(.+)$/i);
+      const prefixed = raw.match(/^(?:\(([A-J])\)\s*|([A-J])[.):]\s*|([A-J])\s+)(.+)$/i);
       return {
         letter: String(prefixed?.[1] || prefixed?.[2] || prefixed?.[3] || letters[index] || '').toUpperCase(),
         wordId: '',
