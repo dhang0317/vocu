@@ -113,61 +113,69 @@ export function MultipleChoiceClozeQuiz({
         }`}
       >
         <div
-          className={`w-full mx-auto space-y-4 [@media(max-height:800px)]:space-y-2 ${
+          data-no-advance="true"
+          className="sticky top-0 z-20 w-full max-w-[1200px] mx-auto flex items-center justify-end gap-2 py-2 bg-[#000000]/90 backdrop-blur-md"
+        >
+          <div className="segmented-control inline-flex items-center rounded-full border border-white/15 bg-[#000000] p-0.5 text-xs font-semibold">
+            <div className="segmented-indicator bg-zinc-100!" aria-hidden="true" />
+            <button
+              type="button"
+              data-active={mcViewMode === 'single' ? 'true' : undefined}
+              onClick={() => setMcViewMode('single')}
+              className={`px-2.5 py-1 rounded-full transition-colors duration-200 cursor-pointer ${
+                mcViewMode === 'single' ? 'text-[#000000]' : 'text-zinc-300 hover:text-white'
+              }`}
+            >
+              單題
+            </button>
+            <button
+              type="button"
+              data-active={mcViewMode === 'double' ? 'true' : undefined}
+              onClick={() => setMcViewMode('double')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full transition-colors duration-200 cursor-pointer ${
+                mcViewMode === 'double' ? 'text-[#000000]' : 'text-zinc-300 hover:text-white'
+              }`}
+            >
+              <span>雙題</span>
+            </button>
+            <button
+              type="button"
+              data-active={mcViewMode === 'feed' ? 'true' : undefined}
+              onClick={() => setMcViewMode('feed')}
+              className={`px-2.5 py-1 rounded-full transition-colors duration-200 cursor-pointer ${
+                mcViewMode === 'feed' ? 'text-[#000000]' : 'text-zinc-300 hover:text-white'
+              }`}
+            >
+              瀑布流
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowWrongModal(true);
+            }}
+            title="查看本次錯題"
+            className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#000000] text-[#F87171] hover:bg-white/10 transition cursor-pointer"
+          >
+            ✗ {wrongMcCount}
+          </button>
+          <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#000000] text-[#34D399]">
+            ✓ {correctMcCount}
+          </span>
+          <button
+            onClick={closeQuiz}
+            className="p-2 rounded-xl bg-[#000000] hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div
+          className={`w-full mx-auto space-y-4 [@media(max-height:800px)]:space-y-2 mt-2 ${
             mcViewMode === 'double' ? 'max-w-[1200px]' : 'max-w-[760px]'
           }`}
         >
-          <div data-no-advance="true" className="flex items-center justify-end gap-2">
-            <div className="inline-flex items-center rounded-full border border-white/15 bg-[#000000] p-0.5 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setMcViewMode('single')}
-                className={`px-2.5 py-1 rounded-full transition cursor-pointer ${
-                  mcViewMode === 'single' ? 'bg-zinc-100 text-[#000000]' : 'text-zinc-300 hover:text-white'
-                }`}
-              >
-                單題
-              </button>
-              <button
-                type="button"
-                onClick={() => setMcViewMode('double')}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full transition cursor-pointer ${
-                  mcViewMode === 'double' ? 'bg-zinc-100 text-[#000000]' : 'text-zinc-300 hover:text-white'
-                }`}
-              >
-                <span>雙題</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMcViewMode('feed')}
-                className={`px-2.5 py-1 rounded-full transition cursor-pointer ${
-                  mcViewMode === 'feed' ? 'bg-zinc-100 text-[#000000]' : 'text-zinc-300 hover:text-white'
-                }`}
-              >
-                瀑布流
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowWrongModal(true);
-              }}
-              title="查看本次錯題"
-              className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#000000] text-[#F87171] hover:bg-white/10 transition cursor-pointer"
-            >
-              ✗ {wrongMcCount}
-            </button>
-            <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#000000] text-[#34D399]">
-              ✓ {correctMcCount}
-            </span>
-            <button
-              onClick={closeQuiz}
-              className="p-2 rounded-xl bg-[#000000] hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
 
           {/* 進度條 */}
           <div className="w-full h-2 rounded-full bg-[#000000] overflow-hidden border border-white/10">
