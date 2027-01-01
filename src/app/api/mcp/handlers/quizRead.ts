@@ -690,11 +690,16 @@ export async function handleQuizReadTool(
               .sort((a, b) => b.hits - a.hits);
 
             const topHits = scored[0]?.hits || 0;
-            const preferredHit =
-              preferredSetOrder.length > 0
+            const preferredHit = filterCandidateSetId
+              ? scored.find(
+                  (candidate) =>
+                    candidate.setId === filterCandidateSetId &&
+                    candidate.hits >= Math.max(8, topHits)
+                )
+              : preferredSetOrder.length > 0
                 ? preferredSetOrder
                     .map((pid) =>
-                      scored.find((s) => s.setId === pid && s.hits >= Math.max(8, topHits))
+                      scored.find((candidate) => candidate.setId === pid && candidate.hits >= Math.max(8, topHits))
                     )
                     .find(Boolean)
                 : undefined;
@@ -770,10 +775,11 @@ export async function handleQuizReadTool(
             }
           }
 
-          const preferredCandidate =
-            preferredSetOrder.length > 0
+          const preferredCandidate = filterCandidateSetId
+            ? candidates.find((candidate) => candidate.setId === filterCandidateSetId)
+            : preferredSetOrder.length > 0
               ? preferredSetOrder
-                  .map((pid) => candidates.find((c) => c.setId === pid))
+                  .map((pid) => candidates.find((candidate) => candidate.setId === pid))
                   .find(Boolean)
               : undefined;
 
