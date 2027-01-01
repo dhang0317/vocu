@@ -446,9 +446,10 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   }, [workspaceLoadRetryToken]);
 
   // 切回 App 畫面時自動同步雲端（節流 5 秒），讓 MCP 新增的單字集與單字不用手動重整就能馬上看到
-  const lastVisibilitySyncRef = React.useRef<number>(Date.now());
+  const lastVisibilitySyncRef = React.useRef<number>(0);
   useEffect(() => {
     if (typeof document === 'undefined') return;
+    lastVisibilitySyncRef.current = Date.now();
     let active = true;
     const onVisibilityChange = () => {
       if (document.visibilityState !== 'visible') return;
