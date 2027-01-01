@@ -488,12 +488,21 @@ export async function deleteMcpQuizzesFromSubcollection(
       DEFAULT_DOC_ID,
       QUIZ_BUCKETS_SUBCOLLECTION
     );
+    const legacyColRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      LEGACY_QUIZZES_SUBCOLLECTION
+    );
 
-    // Re-read and rewrite affected buckets in one transaction. This prevents
-    // a concurrent quiz save from being overwritten by a stale deletion
-    // snapshot. If the operation is too large, fail before changing anything.
+    // Read bucket and legacy records together so deletion is all-or-nothing.
+    // This also matches legacy records by embedded quiz ID when their Firestore
+    // document ID differs from the quiz's own ID.
     await runTransaction(db, async (tx) => {
-      const bucketSnap = await tx.get(query(bucketColRef));
+      const [bucketSnap, legacySnap] = await Promise.all([
+        tx.get(query(bucketColRef)),
+        tx.get(query(legacyColRef)),
+      ]);
       const affectedSets = new Set<string>();
       const existingBucketsBySet = new Map<string, string[]>();
       const itemsBySet = new Map<string, QuizItem[]>();
@@ -547,9 +556,16 @@ export async function deleteMcpQuizzesFromSubcollection(
         }
       }
 
-      if (ops.length > 450) {
+      const legacyRefs = legacySnap.docs
+        .filter((legacyDoc) => {
+          const data = legacyDoc.data() as Partial<QuizItem> | null;
+          return idSet.has(legacyDoc.id) || Boolean(data?.id && idSet.has(data.id));
+        })
+        .map((legacyDoc) => legacyDoc.ref);
+
+      if (ops.length + legacyRefs.length > 450) {
         throw new Error(
-          `Quiz deletion requires ${ops.length} Firestore writes; maximum safe transaction size is 450. No bucket changes were committed.`
+          `Quiz deletion requires ${ops.length + legacyRefs.length} Firestore writes; maximum safe transaction size is 450. No quiz changes were committed.`
         );
       }
       for (const op of ops) {
@@ -557,32 +573,8 @@ export async function deleteMcpQuizzesFromSubcollection(
         if (op.type === 'set') tx.set(bucketRef, op.data);
         else tx.delete(bucketRef);
       }
+      legacyRefs.forEach((legacyRef) => tx.delete(legacyRef));
     });
-
-    // Remove legacy copies as well, otherwise deleted quizzes could reappear
-    // when old and bucketed storage coexist during migration. Older records may
-    // use a Firestore document ID that differs from the embedded quiz ID.
-    const legacyColRef = collection(
-      db,
-      WORKSPACE_COLLECTION,
-      DEFAULT_DOC_ID,
-      LEGACY_QUIZZES_SUBCOLLECTION
-    );
-    const legacySnap = await getDocs(legacyColRef);
-    const legacyDocIds = legacySnap.docs
-      .filter((legacyDoc) => {
-        const data = legacyDoc.data() as Partial<QuizItem> | null;
-        return idSet.has(legacyDoc.id) || Boolean(data?.id && idSet.has(data.id));
-      })
-      .map((legacyDoc) => legacyDoc.id);
-    const BATCH_LIMIT = 450;
-    for (let i = 0; i < legacyDocIds.length; i += BATCH_LIMIT) {
-      const batch = writeBatch(db);
-      for (const docId of legacyDocIds.slice(i, i + BATCH_LIMIT)) {
-        batch.delete(doc(legacyColRef, docId));
-      }
-      await batch.commit();
-    }
 
     invalidateMcpQuizzesCache();
     return { ok: true };
