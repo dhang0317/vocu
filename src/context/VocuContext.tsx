@@ -28,6 +28,8 @@ import {
   saveMcpQuizzesToSubcollection,
   deleteMcpQuizzesFromSubcollection,
   deleteQuizzesBySetId,
+  updateWorkspaceTransaction,
+  VocuWorkspaceDoc,
 } from '@/lib/firestoreSync';
 import { computeQuestionHash } from '@/lib/masking';
 import { getCanonicalPhraseKeys, sanitizeDefinition } from '@/lib/textUtils';
@@ -192,6 +194,8 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   const immediateSaveRef = React.useRef(false);
   // Serialize workspace writes: an older in-flight snapshot must never finish after a newer save.
   const workspaceSaveQueueRef = React.useRef<Promise<void>>(Promise.resolve());
+  // Last confirmed cloud snapshot is the baseline for safe field-level merging.
+  const persistedWorkspaceRef = React.useRef<VocuWorkspaceDoc | null>(null);
   const hasMountedRef = React.useRef(false);
   // 雲端載入完成前使用者對單字集的修改（例如移到分界線下），載入後需套回，避免被雲端舊資料蓋掉而「彈回去」
   const workspaceReadyRef = React.useRef(false);
@@ -213,6 +217,12 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
             if (bucketWords === null) {
               throw new Error('Firestore 未能讀取單字分桶');
             }
+            const baselineWords = bucketWords.length > 0
+              ? bucketWords
+              : Array.isArray(remoteMeta?.words) ? remoteMeta.words : [];
+            persistedWorkspaceRef.current = remoteMeta
+              ? { ...remoteMeta, words: baselineWords }
+              : null;
             workspaceWordsReadyRef.current = true;
             setWorkspaceWordsReady(true);
             if (bucketWords.length > 0 || Array.isArray(remoteMeta?.words)) {
@@ -409,15 +419,12 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         if (typedQuizzes.length > 0) {
           saveMcpQuizzesToSubcollection(typedQuizzes).then((res) => {
             if (res.ok) {
-              saveWorkspaceToFirestore({
-                wordSets: Array.isArray(remote.wordSets) ? remote.wordSets : wordSets,
-                words: Array.isArray(remote.words) ? remote.words : words,
-                practiceLogs: Array.isArray(remote.practiceLogs)
-                  ? remote.practiceLogs
-                  : practiceLogs,
-                quizBank: [],
-                settings: remote.settings || settings,
-                updatedAt: new Date().toISOString(),
+              updateWorkspaceTransaction((current) => {
+                if (!current) return { error: '找不到工作區資料，無法完成舊題庫遷移。' };
+                return {
+                  next: { ...current, quizBank: [], updatedAt: new Date().toISOString() },
+                  result: undefined,
+                };
               });
             }
           });
@@ -773,12 +780,13 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
           .catch(() => undefined)
           .then(async () => {
             if (!active) return null;
-            return saveWorkspaceToFirestore(snapshot);
+            return saveWorkspaceToFirestore(snapshot, persistedWorkspaceRef.current);
           });
         workspaceSaveQueueRef.current = saveTask.then(() => undefined, () => undefined);
         const result = await saveTask;
         if (!active) return;
         if (result?.ok) {
+          persistedWorkspaceRef.current = snapshot;
           setWorkspaceSyncError(null);
           return;
         }
