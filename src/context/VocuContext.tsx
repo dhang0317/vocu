@@ -1237,7 +1237,9 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
             message: '備份中的題庫包含缺少 id 或 setId 的題目，為避免遺失資料，已取消匯入。',
           };
         }
-        importedQuizzes = Array.from(new Map(validQuizzes.map((q) => [q.id, q])).values());
+        const quizzesById = new Map<string, QuizItem>();
+        validQuizzes.forEach((q) => quizzesById.set(q.id, q));
+        importedQuizzes = Array.from(quizzesById.values());
 
         try {
           existingQuizzes = await loadMcpQuizzesFromSubcollection(true);
