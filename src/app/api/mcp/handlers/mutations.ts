@@ -894,6 +894,10 @@ export async function handleMutationTool(
             }
             return true;
           });
+          const removedMainQuestionHashes = current.quizBank
+            .filter((quiz) => !quizBank.some((remaining) => remaining.id === quiz.id))
+            .map((quiz) => quiz.questionHash)
+            .filter(Boolean);
           return {
             next: {
               ...current,
@@ -902,7 +906,12 @@ export async function handleMutationTool(
               quizBank,
               updatedAt: new Date().toISOString(),
             },
-            result: { deletedWords, deletedQuizzesCount: current.quizBank.length - quizBank.length },
+            result: {
+              deletedWords,
+              deletedQuizzesCount: current.quizBank.length - quizBank.length,
+              removedMainQuestionHashes,
+              remainingMainQuestionHashes: quizBank.map((quiz) => quiz.questionHash).filter(Boolean),
+            },
           };
         });
 
@@ -926,7 +935,7 @@ export async function handleMutationTool(
         const deletedTerms = new Set(wordsToDelete.map((word) => JSON.stringify([word.setId, word.term.trim().toLowerCase()])));
         const isDeletedTerm = (setId: string, term: string) => deletedTerms.has(JSON.stringify([setId, term.trim().toLowerCase()]));
         const subQuizzes = await loadMcpQuizzesFromSubcollection(true);
-        const subQuizIds = subQuizzes.filter((quiz) => {
+        const removedSubQuizzes = subQuizzes.filter((quiz) => {
           if ('wordId' in quiz && deletedIds.has(quiz.wordId)) return true;
           if ('targetTerm' in quiz && quiz.targetTerm && isDeletedTerm(quiz.setId, quiz.targetTerm)) return true;
           if (quiz.type === 'word_bank_cloze') {
@@ -935,13 +944,44 @@ export async function handleMutationTool(
             );
           }
           return false;
-        }).map((quiz) => quiz.id);
+        });
+        const subQuizIds = removedSubQuizzes.map((quiz) => quiz.id);
 
         if (subQuizIds.length > 0) {
           const deleteRes = await deleteMcpQuizzesFromSubcollection(subQuizIds);
           if (!deleteRes.ok) {
             return NextResponse.json(
               { jsonrpc: '2.0', id, error: { code: -32603, message: `單字已刪除，但子集合題庫清理失敗，請重試：${deleteRes.error || 'Firestore delete failed'}` } },
+              { status: 500, headers: CORS_HEADERS }
+            );
+          }
+        }
+
+        const retainedQuestionHashes = new Set([
+          ...txRes.result.remainingMainQuestionHashes,
+          ...subQuizzes
+            .filter((quiz) => !removedSubQuizzes.some((removed) => removed.id === quiz.id))
+            .map((quiz) => quiz.questionHash),
+        ].filter(Boolean));
+        const questionHashesToRemove = new Set([
+          ...txRes.result.removedMainQuestionHashes,
+          ...removedSubQuizzes.map((quiz) => quiz.questionHash),
+        ].filter((hash) => Boolean(hash) && !retainedQuestionHashes.has(hash)));
+        if (questionHashesToRemove.size > 0) {
+          const ratingsRes = await updateWorkspaceTransaction((current) => {
+            if (!current) return { error: '找不到工作區資料。' };
+            if (!current.settings?.questionRatings) return { next: current, result: undefined };
+            const questionRatings = Object.fromEntries(
+              Object.entries(current.settings.questionRatings).filter(([hash]) => !questionHashesToRemove.has(hash))
+            );
+            return {
+              next: { ...current, settings: { ...current.settings, questionRatings }, updatedAt: new Date().toISOString() },
+              result: undefined,
+            };
+          });
+          if (!ratingsRes.ok) {
+            return NextResponse.json(
+              { jsonrpc: '2.0', id, error: { code: -32603, message: `單字已刪除、題庫已清理，但評分資料清理失敗，請重試：${ratingsRes.error || 'Firestore transaction failed'}` } },
               { status: 500, headers: CORS_HEADERS }
             );
           }
