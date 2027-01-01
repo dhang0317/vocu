@@ -534,7 +534,7 @@ export async function handleMutationTool(
           };
         });
 
-        if (!saveRes.ok) {
+        if (!saveRes.ok || !saveRes.result) {
           return NextResponse.json(
             {
               jsonrpc: '2.0',
