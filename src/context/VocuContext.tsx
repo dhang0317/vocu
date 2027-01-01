@@ -976,7 +976,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     setPracticeLogs((prev) => prev.filter((l) => l.wordId !== id));
     setQuizBank((prev) => prev.filter((q) => !('wordId' in q) || q.wordId !== id));
     return true;
-  }, []);
+  }, [words]);
 
   const batchImportWords = useCallback(
     (setId: string, items: Array<{ term: string; pos: string; definition: string }>): number => {
