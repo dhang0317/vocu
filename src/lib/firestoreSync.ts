@@ -257,9 +257,12 @@ export async function updateWorkspaceTransaction<T>(
     );
 
     // The Web SDK Transaction.get accepts document references, not queries.
-    // Query the bucket refs first, then read every returned document in the
-    // transaction. All workspace writers also write workspaceRef, which acts
-    // as the revision guard for buckets added after this preliminary query.
+    // Capture the workspace timestamp before the preliminary query, then read
+    // each bucket document in the transaction and reject a stale query snapshot.
+    const workspaceBeforeQuery = await getDoc(workspaceRef);
+    const expectedUpdatedAt = workspaceBeforeQuery.exists()
+      ? (workspaceBeforeQuery.data() as VocuWorkspaceDoc).updatedAt || null
+      : null;
     const bucketQuerySnap = await getDocs(bucketColRef);
     const bucketRefs = bucketQuerySnap.docs.map((bucketDoc) => bucketDoc.ref);
     const txResult = await runTransaction(db, async (tx) => {
@@ -267,6 +270,12 @@ export async function updateWorkspaceTransaction<T>(
         tx.get(workspaceRef),
         ...bucketRefs.map((bucketRef) => tx.get(bucketRef)),
       ]);
+      const actualUpdatedAt = workspaceSnap.exists()
+        ? (workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || null
+        : null;
+      if (actualUpdatedAt !== expectedUpdatedAt) {
+        throw new Error('Workspace changed while preparing the word-bucket transaction. Please retry.');
+      }
 
       const existingBuckets = new Map<string, WordBucketDoc>();
       const currentWords: WordItem[] = [];
@@ -303,10 +312,14 @@ export async function updateWorkspaceTransaction<T>(
         );
       }
 
-      const cleanJson = JSON.stringify({ ...outcome.next, words: [] });
+      const previousUpdatedAt = Date.parse(workspaceData?.updatedAt || '');
+      const nextUpdatedAt = new Date(
+        Math.max(Date.now(), Number.isFinite(previousUpdatedAt) ? previousUpdatedAt + 1 : 0)
+      ).toISOString();
+      const cleanJson = JSON.stringify({ ...outcome.next, updatedAt: nextUpdatedAt, words: [] });
       lastDocSizeBytes = new TextEncoder().encode(cleanJson).length;
       const cleanData = JSON.parse(cleanJson);
-      const nowIso = new Date().toISOString();
+      const nowIso = nextUpdatedAt;
       const nextIds = new Set<string>();
       let writeCount = 1; // workspace document
 
@@ -397,13 +410,24 @@ export async function saveMcpQuizzesToSubcollection(
     );
     // Firestore Web SDK transactions cannot read Query objects. Fetch the
     // document references first, then perform all document reads transactionally.
+    const workspaceRef = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
+    const workspaceBeforeQuery = await getDoc(workspaceRef);
+    const expectedUpdatedAt = workspaceBeforeQuery.exists()
+      ? (workspaceBeforeQuery.data() as VocuWorkspaceDoc).updatedAt || null
+      : null;
     const bucketQuerySnap = await getDocs(bucketColRef);
     const bucketRefs = bucketQuerySnap.docs.map((bucketDoc) => bucketDoc.ref);
     await runTransaction(db, async (tx) => {
       const [workspaceSnap, ...bucketSnaps] = await Promise.all([
-        tx.get(doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID)),
+        tx.get(workspaceRef),
         ...bucketRefs.map((bucketRef) => tx.get(bucketRef)),
       ]);
+      const actualUpdatedAt = workspaceSnap.exists()
+        ? (workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || null
+        : null;
+      if (actualUpdatedAt !== expectedUpdatedAt) {
+        throw new Error('Workspace changed while preparing the quiz-bucket transaction. Please retry.');
+      }
       const existingBucketsBySet = new Map<string, string[]>();
       const existingBucketData = new Map<string, QuizBucketDoc>();
       const itemsBySet = new Map<string, Map<string, QuizItem>>();
@@ -456,7 +480,12 @@ export async function saveMcpQuizzesToSubcollection(
         | { type: 'set'; id: string; data: QuizBucketDoc }
         | { type: 'delete'; id: string }
       > = [];
-      const nowIso = new Date().toISOString();
+      const previousUpdatedAt = workspaceSnap.exists()
+        ? Date.parse((workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || '')
+        : NaN;
+      const nowIso = new Date(
+        Math.max(Date.now(), Number.isFinite(previousUpdatedAt) ? previousUpdatedAt + 1 : 0)
+      ).toISOString();
 
       for (const setId of affectedSets) {
         const allSetItems = Array.from(itemsBySet.get(setId)?.values() || []);
