@@ -514,15 +514,15 @@ export async function handleMutationTool(
           belowDivider: false,
         };
 
+        let duplicateWordSet: VocuWorkspaceDoc['wordSets'][number] | undefined;
+        const duplicateWordSetSentinel = 'CREATE_WORD_SET_ALREADY_EXISTS';
         const saveRes = await updateWorkspaceTransaction((current) => {
           const baseWorkspace = current || workspace;
           const baseSets = Array.isArray(baseWorkspace.wordSets) ? baseWorkspace.wordSets : [];
           const duplicate = baseSets.find((set) => set.title.trim().toLowerCase() === title.toLowerCase());
           if (duplicate && !allowDuplicate) {
-            return {
-              next: baseWorkspace,
-              result: { alreadyExisted: true, wordSet: duplicate },
-            };
+            duplicateWordSet = duplicate;
+            return { error: duplicateWordSetSentinel };
           }
           return {
             next: {
@@ -533,6 +533,29 @@ export async function handleMutationTool(
             result: { alreadyExisted: false, wordSet: newSet },
           };
         });
+
+        if (!saveRes.ok && saveRes.error === duplicateWordSetSentinel && duplicateWordSet) {
+          return NextResponse.json(
+            {
+              jsonrpc: '2.0',
+              id,
+              result: {
+                content: [
+                  {
+                    type: 'text',
+                    text: JSON.stringify({
+                      message: `單字集「${duplicateWordSet.title}」已存在，直接回傳既有 setId（若確定要建立同名單字集請傳入 allowDuplicate: true）。`,
+                      alreadyExisted: true,
+                      setId: duplicateWordSet.id,
+                      wordSet: duplicateWordSet,
+                    }),
+                  },
+                ],
+              },
+            },
+            { headers: CORS_HEADERS }
+          );
+        }
 
         if (!saveRes.ok || !saveRes.result) {
           return NextResponse.json(
@@ -817,12 +840,9 @@ export async function handleMutationTool(
             if ('wordId' in quiz && deletedIds.has(quiz.wordId)) return false;
             if ('targetTerm' in quiz && quiz.targetTerm && isDeletedTerm(quiz.setId, quiz.targetTerm)) return false;
             if (quiz.type === 'word_bank_cloze') {
-              return !(quiz.answers || []).some((answer) => {
-                const answerTerm = typeof answer === 'string'
-                  ? answer
-                  : String((answer as unknown as Record<string, unknown>)?.term || '');
-                return isDeletedTerm(quiz.setId, answerTerm);
-              });
+              return !getWordBankAnswerCandidates(quiz.answers).some((answerTerm) =>
+                isDeletedTerm(quiz.setId, answerTerm)
+              );
             }
             return true;
           });
@@ -862,12 +882,9 @@ export async function handleMutationTool(
           if ('wordId' in quiz && deletedIds.has(quiz.wordId)) return true;
           if ('targetTerm' in quiz && quiz.targetTerm && isDeletedTerm(quiz.setId, quiz.targetTerm)) return true;
           if (quiz.type === 'word_bank_cloze') {
-            return (quiz.answers || []).some((answer) => {
-              const answerTerm = typeof answer === 'string'
-                ? answer
-                : String((answer as unknown as Record<string, unknown>)?.term || '');
-              return isDeletedTerm(quiz.setId, answerTerm);
-            });
+            return getWordBankAnswerCandidates(quiz.answers).some((answerTerm) =>
+              isDeletedTerm(quiz.setId, answerTerm)
+            );
           }
           return false;
         }).map((quiz) => quiz.id);
