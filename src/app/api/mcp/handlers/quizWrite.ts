@@ -82,22 +82,18 @@ function findWordIdForClozeOption(
   const exactMatches = matchingWords.filter(
     (word) => word.term.trim().toLowerCase() === normalizedTerm
   );
-  if (exactMatches.length > 0) {
-    const preferredExact = exactMatches.find((word) => word.id === preferredWordId);
-    if (preferredExact) return preferredExact.id;
-    return exactMatches.length === 1 ? exactMatches[0].id : undefined;
-  }
+  const pool = exactMatches.length > 0 ? exactMatches : matchingWords;
+  const preferred = pool.find((word) => word.id === preferredWordId);
+  if (preferred) return preferred.id;
+  if (pool.length === 1) return pool[0].id;
 
   const wantedPos = normalizePosGroups(pos);
   const candidates = wantedPos.length > 0
-    ? matchingWords.filter((word) =>
+    ? pool.filter((word) =>
         normalizePosGroups(word.pos).some((group) => wantedPos.includes(group))
       )
-    : matchingWords;
+    : pool;
 
-  if (candidates.length === 0) return undefined;
-  const preferred = candidates.find((word) => word.id === preferredWordId);
-  if (preferred) return preferred.id;
   return candidates.length === 1 ? candidates[0].id : undefined;
 }
 
