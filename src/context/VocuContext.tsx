@@ -561,9 +561,12 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       if (active) setQuizzesReady(true);
     }, 2500);
 
-    const p2 = Promise.all(setsToFetch.map((s) => loadMcpQuizzesBySetId(s.id))).then((groups) =>
-      groups.flat()
-    );
+    const p2 =
+      setsToFetch.length > 3
+        ? loadMcpQuizzesFromSubcollection()
+        : Promise.all(setsToFetch.map((s) => loadMcpQuizzesBySetId(s.id))).then((groups) =>
+            groups.flat()
+          );
     p2.then((subItems) => {
       if (!active) return;
       if (subItems.length === 0) return;
