@@ -185,12 +185,15 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
 
   // A persisted recent set can outlive its deletion or merge. Clear stale IDs once
   // the authoritative workspace set list has finished loading.
+  // This effect synchronizes persisted selection with the authoritative remote set list.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!workspaceReady || !recentSetId) return;
     if (!wordSets.some((set) => set.id === recentSetId)) {
       setRecentSetId('');
     }
   }, [workspaceReady, wordSets, recentSetId]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
     if (!isHydrated) return;
