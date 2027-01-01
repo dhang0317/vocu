@@ -161,11 +161,12 @@ export function FlashcardQuiz({
         autoTimerRef.current = null;
       }
       if (!autoPlay || deck.length === 0) return;
-      autoTimerRef.current = window.setTimeout(() => {
+      const advance = () => {
         setFlipped(false);
         setIndex((i) => (i + 1 >= deck.length ? 0 : i + 1));
-        scheduleAutoAdvance(1000);
-      }, delayMs);
+        autoTimerRef.current = window.setTimeout(advance, 1000);
+      };
+      autoTimerRef.current = window.setTimeout(advance, delayMs);
     },
     [autoPlay, deck.length]
   );
