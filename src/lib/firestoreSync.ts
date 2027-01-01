@@ -1022,7 +1022,10 @@ export async function migrateLegacyQuizzesToBuckets(
       : null;
     const legacySnap = await getDocs(query(legacyColRef, firestoreLimit(safeLimit)));
     const legacyItems: QuizItem[] = [];
-    const legacyDocIds: string[] = [];
+    const legacyDocsToClean: Array<{
+      id: string;
+      data: Record<string, unknown>;
+    }> = [];
     const sourceDocByQuizId = new Map<string, string>();
 
     legacySnap.forEach((d) => {
@@ -1039,7 +1042,10 @@ export async function migrateLegacyQuizzesToBuckets(
       }
       sourceDocByQuizId.set(id, d.id);
       legacyItems.push({ ...raw, id } as QuizItem);
-      legacyDocIds.push(d.id);
+      legacyDocsToClean.push({
+        id: d.id,
+        data: raw as Record<string, unknown>,
+      });
     });
 
     if (legacySnap.empty) {
@@ -1067,15 +1073,34 @@ export async function migrateLegacyQuizzesToBuckets(
 
     let deletedLegacyCount = 0;
     if (deleteLegacy) {
-      const BATCH_LIMIT = 450;
-      for (let i = 0; i < legacyDocIds.length; i += BATCH_LIMIT) {
-        const chunk = legacyDocIds.slice(i, i + BATCH_LIMIT);
-        const batch = writeBatch(db);
-        for (const id of chunk) {
-          batch.delete(doc(legacyColRef, id));
-        }
-        await batch.commit();
-        deletedLegacyCount += chunk.length;
+      // Delete only the exact legacy versions that were copied. A legacy
+      // document may have been edited, removed, or recreated after the query;
+      // blindly batch-deleting by ID could discard newer data.
+      for (const legacyDoc of legacyDocsToClean) {
+        const legacyRef = doc(legacyColRef, legacyDoc.id);
+        const deleted = await runTransaction(db, async (tx) => {
+          const [currentLegacySnap, workspaceSnap] = await Promise.all([
+            tx.get(legacyRef),
+            tx.get(workspaceRef),
+          ]);
+          if (!currentLegacySnap.exists()) return false;
+          if (JSON.stringify(currentLegacySnap.data()) !== JSON.stringify(legacyDoc.data)) {
+            return false;
+          }
+
+          tx.delete(legacyRef);
+          if (workspaceSnap.exists()) {
+            const previousUpdatedAt = Date.parse(
+              (workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || ''
+            );
+            const nowIso = new Date(
+              Math.max(Date.now(), Number.isFinite(previousUpdatedAt) ? previousUpdatedAt + 1 : 0)
+            ).toISOString();
+            tx.update(workspaceRef, { updatedAt: nowIso });
+          }
+          return true;
+        });
+        if (deleted) deletedLegacyCount += 1;
       }
     }
 
