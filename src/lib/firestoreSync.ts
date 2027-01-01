@@ -484,38 +484,41 @@ export async function deleteMcpQuizzesFromSubcollection(
       DEFAULT_DOC_ID,
       QUIZ_BUCKETS_SUBCOLLECTION
     );
-    const bucketSnap = await getDocs(bucketColRef);
 
-    const affectedSets = new Set<string>();
-    const existingBucketsBySet = new Map<string, string[]>();
-    const itemsBySet = new Map<string, QuizItem[]>();
+    // Re-read and rewrite affected buckets in one transaction. This prevents
+    // a concurrent quiz save from being overwritten by a stale deletion
+    // snapshot. If the operation is too large, fail before changing anything.
+    await runTransaction(db, async (tx) => {
+      const bucketSnap = await tx.get(query(bucketColRef));
+      const affectedSets = new Set<string>();
+      const existingBucketsBySet = new Map<string, string[]>();
+      const itemsBySet = new Map<string, QuizItem[]>();
 
-    bucketSnap.forEach((d) => {
-      const data = d.data() as QuizBucketDoc;
-      const setId = data.setId || '__unassigned__';
-      const bucketIds = existingBucketsBySet.get(setId) || [];
-      bucketIds.push(d.id);
-      existingBucketsBySet.set(setId, bucketIds);
+      bucketSnap.forEach((d) => {
+        const data = d.data() as QuizBucketDoc;
+        const setId = data.setId || '__unassigned__';
+        const bucketIds = existingBucketsBySet.get(setId) || [];
+        bucketIds.push(d.id);
+        existingBucketsBySet.set(setId, bucketIds);
 
-      const list = itemsBySet.get(setId) || [];
-      if (Array.isArray(data.items)) {
-        for (const q of data.items) {
-          if (q && q.id && idSet.has(q.id)) {
-            affectedSets.add(setId);
-          } else if (q && q.id) {
-            list.push(q);
+        const remaining = itemsBySet.get(setId) || [];
+        if (Array.isArray(data.items)) {
+          for (const q of data.items) {
+            if (q && q.id && idSet.has(q.id)) {
+              affectedSets.add(setId);
+            } else if (q && q.id) {
+              remaining.push(q);
+            }
           }
         }
-      }
-      itemsBySet.set(setId, list);
-    });
+        itemsBySet.set(setId, remaining);
+      });
 
-    if (affectedSets.size > 0) {
-      const nowIso = new Date().toISOString();
       const ops: Array<
         | { type: 'set'; id: string; data: QuizBucketDoc }
         | { type: 'delete'; id: string }
       > = [];
+      const nowIso = new Date().toISOString();
 
       for (const setId of affectedSets) {
         const remaining = itemsBySet.get(setId) || [];
@@ -536,55 +539,44 @@ export async function deleteMcpQuizzesFromSubcollection(
           });
         }
         for (const oldId of existingBucketsBySet.get(setId) || []) {
-          if (!newBucketIds.has(oldId)) {
-            ops.push({ type: 'delete', id: oldId });
-          }
+          if (!newBucketIds.has(oldId)) ops.push({ type: 'delete', id: oldId });
         }
       }
 
-      // Firestore writeBatch supports at most 500 writes. Keep headroom for
-      // future metadata writes and commit large deletions in safe chunks.
-      const BATCH_LIMIT = 450;
-      for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
-        const batch = writeBatch(db);
-        for (const op of ops.slice(i, i + BATCH_LIMIT)) {
-          const bucketRef = doc(bucketColRef, op.id);
-          if (op.type === 'set') {
-            batch.set(bucketRef, op.data);
-          } else {
-            batch.delete(bucketRef);
-          }
-        }
-        await batch.commit();
+      if (ops.length > 450) {
+        throw new Error(
+          `Quiz deletion requires ${ops.length} Firestore writes; maximum safe transaction size is 450. No bucket changes were committed.`
+        );
       }
-    }
+      for (const op of ops) {
+        const bucketRef = doc(bucketColRef, op.id);
+        if (op.type === 'set') tx.set(bucketRef, op.data);
+        else tx.delete(bucketRef);
+      }
+    });
 
-    // Delete from the legacy collection too, even when the same ID was
-    // found in a bucket. During migration a quiz may exist in both places;
-    // leaving the legacy copy would make a deleted quiz reappear on reload.
-    const legacyIds = ids;
-    if (legacyIds.length > 0) {
-      const legacyColRef = collection(
-        db,
-        WORKSPACE_COLLECTION,
-        DEFAULT_DOC_ID,
-        LEGACY_QUIZZES_SUBCOLLECTION
-      );
-      const BATCH_LIMIT = 450;
-      for (let i = 0; i < legacyIds.length; i += BATCH_LIMIT) {
-        const batch = writeBatch(db);
-        for (const id of legacyIds.slice(i, i + BATCH_LIMIT)) {
-          batch.delete(doc(legacyColRef, id));
-        }
-        await batch.commit();
+    // Remove legacy copies as well, otherwise deleted quizzes could reappear
+    // when old and bucketed storage coexist during migration.
+    const legacyColRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      LEGACY_QUIZZES_SUBCOLLECTION
+    );
+    const BATCH_LIMIT = 450;
+    for (let i = 0; i < ids.length; i += BATCH_LIMIT) {
+      const batch = writeBatch(db);
+      for (const id of ids.slice(i, i + BATCH_LIMIT)) {
+        batch.delete(doc(legacyColRef, id));
       }
+      await batch.commit();
     }
 
     invalidateMcpQuizzesCache();
     return { ok: true };
   } catch (err) {
-    // A chunked write may have partially committed. Force the next read to
-    // fetch Firestore instead of serving a stale in-memory quiz list.
+    // The legacy cleanup can be chunked and partially committed. Always
+    // invalidate the cache so a subsequent read observes Firestore state.
     invalidateMcpQuizzesCache();
     console.error('Firestore quiz_buckets delete error:', err);
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
