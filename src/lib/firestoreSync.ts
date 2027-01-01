@@ -492,6 +492,18 @@ export async function saveMcpQuizzesToSubcollection(
         throw new Error(STALE_QUIZ_SNAPSHOT_ERROR);
       }
 
+      // Always honor deletion tombstones, even for internal writes that skip
+      // vocabulary validation (for example, migration or maintenance paths).
+      if (workspaceSnap.exists()) {
+        const deletingSetIds = new Set(
+          ((workspaceSnap.data() as VocuWorkspaceDoc).deletingWordSetIds || [])
+        );
+        const blockedSetId = items.find((item) => item && deletingSetIds.has(String(item.setId || '').trim()));
+        if (blockedSetId) {
+          throw new Error(`Quiz write rejected: target word set "${blockedSetId.setId}" is being deleted.`);
+        }
+      }
+
       // Revalidate against the workspace snapshot read by this transaction.
       // Route-level validation can be stale if a word or set is deleted before
       // this write begins; checking here prevents orphan quizzes from returning.
@@ -500,7 +512,6 @@ export async function saveMcpQuizzesToSubcollection(
           throw new Error('Quiz write rejected: workspace no longer exists.');
         }
         const currentWorkspace = workspaceSnap.data() as VocuWorkspaceDoc;
-        const deletingSetIds = new Set(currentWorkspace.deletingWordSetIds || []);
         const termsBySetId = new Map<string, Set<string>>();
         for (const item of items) {
           if (!item || !item.id) continue;
