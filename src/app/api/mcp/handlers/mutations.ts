@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import {
   VocuWorkspaceDoc,
   loadMcpQuizzesFromSubcollection,
+  loadMcpQuizzesBySetId,
   saveMcpQuizzesToSubcollection,
   deleteMcpQuizzesFromSubcollection,
   saveWorkspaceToFirestore,
@@ -1073,8 +1074,10 @@ export async function handleMutationTool(
 
         const removedWordsCount = workspace.words.filter((w) => w.setId === targetSet.id).length;
 
-        const subQuizzes = await loadMcpQuizzesFromSubcollection(true);
-        const targetSubQuizzes = subQuizzes.filter((q) => q.setId === targetSet.id);
+        // Query only the target set. Loading every quiz in the workspace here
+        // made deleting an empty set unnecessarily expensive and could time out
+        // as the global quiz collection grows.
+        const targetSubQuizzes = await loadMcpQuizzesBySetId(targetSet.id);
         const reassignedSubQuizzes: QuizItem[] = [];
         const removedSubQuizzes: QuizItem[] = [];
         for (const q of targetSubQuizzes) {
