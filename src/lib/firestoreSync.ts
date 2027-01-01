@@ -32,7 +32,7 @@ function extractClozeEntryTerm(entry: unknown): string {
           ''
         )
       : '';
-  return raw.replace(/^(?:\([A-J]\)\s*|[A-J][.):：]\s*|[A-J]\s+)/, '').trim();
+  return raw.trim().replace(/^(?:\([A-J]\)\s*|[A-J][.):：]\s*|[A-J]\s+)/, '').trim();
 }
 
 function extractClozeEntryWordId(entry: unknown): string {
