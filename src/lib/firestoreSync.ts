@@ -176,6 +176,30 @@ function mergeObjectChanges<T extends Record<string, unknown>>(
   return merged;
 }
 
+function mergeUserSettingsChanges(
+  baseValue: UserSettings | undefined,
+  nextValue: UserSettings | undefined,
+  currentValue: UserSettings | undefined
+): UserSettings | undefined {
+  const merged = mergeObjectChanges(
+    baseValue as unknown as Record<string, unknown> | undefined,
+    nextValue as unknown as Record<string, unknown> | undefined,
+    currentValue as unknown as Record<string, unknown> | undefined
+  );
+  if (!merged) return undefined;
+  const questionRatings = mergeObjectChanges(
+    baseValue?.questionRatings as unknown as Record<string, unknown> | undefined,
+    nextValue?.questionRatings as unknown as Record<string, unknown> | undefined,
+    currentValue?.questionRatings as unknown as Record<string, unknown> | undefined
+  );
+  if (questionRatings) {
+    merged.questionRatings = questionRatings as Record<string, number>;
+  } else {
+    delete merged.questionRatings;
+  }
+  return merged as unknown as UserSettings;
+}
+
 /**
  * When a baseline is supplied, persist only the caller's changes against the
  * latest transaction snapshot. This prevents an old UI snapshot from erasing
@@ -197,11 +221,7 @@ export async function saveWorkspaceToFirestore(
       words: mergeArrayChangesById(baseData.words || [], data.words || [], current.words || []),
       practiceLogs: mergeArrayChangesById(baseData.practiceLogs || [], data.practiceLogs || [], current.practiceLogs || []),
       quizBank: mergeArrayChangesById(baseData.quizBank || [], data.quizBank || [], current.quizBank || []),
-      settings: mergeObjectChanges(
-        baseData.settings as unknown as Record<string, unknown> | undefined,
-        data.settings as unknown as Record<string, unknown> | undefined,
-        current.settings as unknown as Record<string, unknown> | undefined
-      ) as UserSettings | undefined,
+      settings: mergeUserSettingsChanges(baseData.settings, data.settings, current.settings),
       updatedAt: data.updatedAt,
     };
     return { next, result: undefined };
