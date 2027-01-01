@@ -1,7 +1,7 @@
 'use client';
 
 import { toTraditionalTW } from '@/lib/zhConvert';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Play,
   Sparkles,
@@ -374,11 +374,13 @@ export function HomeTab() {
     }
   }, [validSelectedSetIds, selectedSetIds.length, selectedQuestionType]);
 
-  // Restore the last-used set only after workspace hydration, and only when it still exists.
-  // If the user has already selected/deselected sets, do not override that interaction.
+  // Restore the last-used set once after workspace hydration. Never re-select a
+  // fallback set later when the user deliberately clears a selection or deletes a set.
+  const hasRestoredSelectionRef = useRef(false);
   useEffect(() => {
-    if (!isCloudReady || hasValidSelection || !recentSetId) return;
-    if (wordSets.some((set) => set.id === recentSetId)) {
+    if (!isCloudReady || hasRestoredSelectionRef.current) return;
+    hasRestoredSelectionRef.current = true;
+    if (!hasValidSelection && recentSetId && wordSets.some((set) => set.id === recentSetId)) {
       setSelectedSetIds([recentSetId]);
     }
   }, [isCloudReady, hasValidSelection, recentSetId, wordSets]);
