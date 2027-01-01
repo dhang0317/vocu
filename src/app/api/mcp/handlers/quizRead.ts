@@ -584,13 +584,15 @@ export async function handleQuizReadTool(
           termsBySetId.set(s.id, new Map());
         }
         for (const w of workspace.words) {
-          if (!validSetIds.has(w.setId)) continue;
           const key = String(w.term || '').trim().toLowerCase();
           if (!key) continue;
-          const tMap = termsBySetId.get(w.setId)!;
-          if (!tMap.has(key)) tMap.set(key, w.id);
-          const normPhrase = normalizePhraseFormula(key);
-          if (normPhrase && !tMap.has(normPhrase)) tMap.set(normPhrase, w.id);
+          for (const membershipId of getWordSetIds(w)) {
+            if (!validSetIds.has(membershipId)) continue;
+            const tMap = termsBySetId.get(membershipId)!;
+            if (!tMap.has(key)) tMap.set(key, w.id);
+            const normPhrase = normalizePhraseFormula(key);
+            if (normPhrase && !tMap.has(normPhrase)) tMap.set(normPhrase, w.id);
+          }
         }
 
         const shouldWriteAudit = autoFix || deleteOrphans || deleteDeletedSetQuizzes;

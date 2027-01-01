@@ -514,7 +514,7 @@ export function FlashcardQuiz({
         >
           {(setTitleMap.get(setId) || setIds?.map((id) => setTitleMap.get(id)).find(Boolean) || setTitleMap.get(getWordSetIds(word)[0] || word.setId)) && (
             <span className="absolute top-5 left-5 max-w-[calc(100%-5.5rem)] truncate px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-zinc-400">
-              {setTitleMap.get(word.setId)}
+              {(setTitleMap.get(setId) || setIds?.map((id) => setTitleMap.get(id)).find(Boolean) || setTitleMap.get(getWordSetIds(word)[0] || word.setId))}
             </span>
           )}
           <div className="absolute bottom-4 right-4" onClick={(e) => e.stopPropagation()}>

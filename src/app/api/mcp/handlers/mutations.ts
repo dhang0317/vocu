@@ -314,7 +314,7 @@ export async function handleMutationTool(
             ];
           }
 
-          const totalWordsInTargetSet = updatedWords.filter((w) => w.setId === targetSet.id).length;
+          const totalWordsInTargetSet = updatedWords.filter((w) => wordBelongsToSet(w, targetSet.id)).length;
 
           return {
             next: {

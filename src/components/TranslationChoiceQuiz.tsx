@@ -118,7 +118,8 @@ function buildQuestions(mode: Mode, setId: string, words: WordItem[], childIds: 
       const distractors: string[] = [];
 
       pickFrom(bySetPos.get(`${word.setId}::${word.pos || ''}`), word.id, seen, distractors);
-      pickFrom(bySet.get(word.setId), word.id, seen, distractors);
+      const wordSetId = getWordSetIds(word).find((membershipId) => membershipId === setId || childIds.has(membershipId)) || word.setId;
+      pickFrom(bySet.get(wordSetId), word.id, seen, distractors);
       pickFrom(valid, word.id, seen, distractors);
 
       if (distractors.length < 3) return null;
@@ -285,7 +286,7 @@ export function TranslationChoiceQuiz({
           <div className="flex items-center gap-2 min-w-0">
             {q && wordSets.find((s) => s.id === setId)?.title && (
               <span className="truncate px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-zinc-300">
-                {wordSets.find((s) => s.id === q.word.setId)?.title}
+                {wordSets.find((s) => s.id === setId)?.title}
               </span>
             )}
           </div>

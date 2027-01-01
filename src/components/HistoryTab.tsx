@@ -310,7 +310,7 @@ export function HistoryTab() {
               const isAll = selectedSetFilter === 'all';
               const targetWords = isAll
                 ? words
-                : words.filter((w) => w.setId === selectedSetFilter);
+                : words.filter((w) => wordBelongsToSet(w, selectedSetFilter));
               const safeTitle = isAll
                 ? 'backup'
                 : (setMap.get(selectedSetFilter)?.title || 'set').replace(/[\\/:*?"<>|]/g, '_');
