@@ -1217,11 +1217,11 @@ export async function handleQuizWriteTool(
                     ? answer
                     : answer && typeof answer === 'object'
                       ? String(
-                          (answer as Record<string, unknown>).term ||
-                          (answer as Record<string, unknown>).word ||
-                          (answer as Record<string, unknown>).answer ||
-                          (answer as Record<string, unknown>).text ||
-                          (answer as Record<string, unknown>).value ||
+                          (answer as unknown as Record<string, unknown>).term ||
+                          (answer as unknown as Record<string, unknown>).word ||
+                          (answer as unknown as Record<string, unknown>).answer ||
+                          (answer as unknown as Record<string, unknown>).text ||
+                          (answer as unknown as Record<string, unknown>).value ||
                           ''
                         )
                       : '';
