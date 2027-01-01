@@ -1094,6 +1094,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     const targetWord = words.find((w) => w.id === id);
     const targetTerm = targetWord?.term.trim().toLowerCase() || '';
     const targetSetId = targetWord?.setId || '';
+    let questionHashesToRemove = new Set<string>();
     const referencesTargetWord = (quiz: QuizItem): boolean => {
       if ('wordId' in quiz && quiz.wordId === id) return true;
       if (quiz.type === 'word_bank_cloze') {
@@ -1128,7 +1129,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
           .map((quiz) => quiz.questionHash)
           .filter(Boolean)
       );
-      const questionHashesToRemove = new Set(
+      questionHashesToRemove = new Set(
         removedQuizzes
           .map((quiz) => quiz.questionHash)
           .filter((hash) => Boolean(hash) && !retainedQuestionHashes.has(hash))
