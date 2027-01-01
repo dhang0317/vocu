@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'vocu-f0d55';
+const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'vocu-9b4a1';
 const BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
 const OUT_FILE = path.join(process.cwd(), 'backups', 'latest.json');
 
