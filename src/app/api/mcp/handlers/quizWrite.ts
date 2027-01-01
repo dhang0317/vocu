@@ -61,7 +61,42 @@ function rebindWordBankCloze(
   answers: WordBankBlankAnswer[],
   targetWords: WordItem[]
 ): WordBankRebindResult {
-  const reboundOptions = options.map((option) => {
+  const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+  const normalizedOptions: WordBankOption[] = options.map((rawOption, index) => {
+    if (typeof rawOption === 'string') {
+      const raw = rawOption.trim();
+      const prefixed = raw.match(/^(?:\\(([A-J])\\)\\s*|([A-J])[.):]\\s*|([A-J])\\s+)(.+)$/i);
+      return {
+        letter: String(prefixed?.[1] || prefixed?.[2] || prefixed?.[3] || letters[index] || '').toUpperCase(),
+        wordId: '',
+        term: String(prefixed?.[4] || raw).trim(),
+        pos: '',
+        definition: '',
+      };
+    }
+    const raw = (rawOption || {}) as unknown as Record<string, unknown>;
+    return {
+      ...(raw as unknown as WordBankOption),
+      letter: String(raw.letter || raw.label || letters[index] || '').replace(/[()]/g, '').trim().toUpperCase(),
+      wordId: String(raw.wordId || ''),
+      term: String(raw.term || raw.word || raw.text || raw.value || '').trim(),
+      pos: String(raw.pos || ''),
+      definition: String(raw.definition || ''),
+    };
+  });
+  const normalizedAnswers: WordBankBlankAnswer[] = answers.map((rawAnswer) => {
+    const raw = (rawAnswer || {}) as unknown as Record<string, unknown>;
+    return {
+      ...(raw as unknown as WordBankBlankAnswer),
+      blankNumber: Number(raw.blankNumber || raw.blank_index || 0),
+      optionLetter: String(raw.optionLetter || raw.letter || raw.answer || '').replace(/[()]/g, '').trim().toUpperCase(),
+      wordId: String(raw.wordId || ''),
+      term: String(raw.term || raw.word || raw.text || '').trim(),
+      explanation: String(raw.explanation || ''),
+    };
+  });
+
+  const reboundOptions = normalizedOptions.map((option) => {
     const wordId = findWordIdForClozeOption(
       targetWords,
       option.term,
@@ -70,7 +105,7 @@ function rebindWordBankCloze(
     );
     return wordId ? { ...option, wordId } : null;
   });
-  const unmatchedOptions = options.filter((_, index) => !reboundOptions[index]);
+  const unmatchedOptions = normalizedOptions.filter((_, index) => !reboundOptions[index]);
   if (unmatchedOptions.length > 0) {
     return {
       options: [],
@@ -93,7 +128,7 @@ function rebindWordBankCloze(
   }
 
   const reboundAnswers: WordBankBlankAnswer[] = [];
-  for (const answer of answers) {
+  for (const answer of normalizedAnswers) {
     const letter = String(answer.optionLetter || '').trim().replace(/[()]/g, '').toUpperCase();
     const linkedOption = letter ? optionByLetter.get(letter) : undefined;
     if (letter && !linkedOption) {
