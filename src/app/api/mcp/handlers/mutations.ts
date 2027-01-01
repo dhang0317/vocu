@@ -371,10 +371,27 @@ export async function handleMutationTool(
             }
             const targetTermsMap = new Map<string, string>();
             for (const word of txRes.result.targetWords) {
-              for (const key of getCanonicalPhraseKeys(word.term)) {
+              const variants = new Set<string>([
+                ...getCanonicalPhraseKeys(word.term),
+                ...getLemmaCandidates(word.term).flatMap((candidate) => getCanonicalPhraseKeys(candidate)),
+              ]);
+              for (const key of variants) {
                 if (!targetTermsMap.has(key)) targetTermsMap.set(key, word.id);
               }
             }
+            const findTargetWordId = (rawTerm: unknown): string | undefined => {
+              const term = cleanWordBankAnswer(rawTerm);
+              if (!term) return undefined;
+              const variants = new Set<string>([
+                ...getCanonicalPhraseKeys(term),
+                ...getLemmaCandidates(term).flatMap((candidate) => getCanonicalPhraseKeys(candidate)),
+              ]);
+              for (const key of variants) {
+                const wordId = targetTermsMap.get(key);
+                if (wordId) return wordId;
+              }
+              return undefined;
+            };
             const toCopy: QuizItem[] = [];
             let qIdx = 0;
             for (const q of sourceQuizzes) {
@@ -388,15 +405,11 @@ export async function handleMutationTool(
                 // Every option and answer stores a wordId. Rebind all of them
                 // to words in the target set; never copy stale source-set IDs.
                 const reboundOptions = q.options.map((option) => {
-                  const wordId = getCanonicalPhraseKeys(String(option.term || ''))
-                    .map((key) => targetTermsMap.get(key))
-                    .find(Boolean);
+                  const wordId = findTargetWordId(option.term);
                   return wordId ? { ...option, wordId } : undefined;
                 });
                 const reboundAnswers = q.answers.map((answer) => {
-                  const wordId = getCanonicalPhraseKeys(String(answer.term || ''))
-                    .map((key) => targetTermsMap.get(key))
-                    .find(Boolean);
+                  const wordId = findTargetWordId(answer.term);
                   return wordId ? { ...answer, wordId } : undefined;
                 });
                 if (
@@ -414,9 +427,10 @@ export async function handleMutationTool(
                   answers: reboundAnswers as typeof q.answers,
                 };
               } else {
-                const reboundWordId = getCanonicalPhraseKeys(String(q.targetTerm || ''))
-                  .map((key) => targetTermsMap.get(key))
-                  .find(Boolean);
+                const reboundWordId = [
+                  ...('baseTerm' in q && q.baseTerm ? [q.baseTerm] : []),
+                  ...('targetTerm' in q && q.targetTerm ? [q.targetTerm] : []),
+                ].map(findTargetWordId).find(Boolean);
                 if (!reboundWordId) {
                   skippedUnmatchedQuizzesCount++;
                   continue;
