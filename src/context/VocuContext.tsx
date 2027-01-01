@@ -1300,6 +1300,58 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
           message: 'JSON 格式不正確：缺少 wordSets 或 words 欄位',
         };
       }
+      // Validate identifiers and relationships before any cloud writes. Duplicate IDs
+      // can otherwise overwrite records in bucket storage without an obvious error.
+      const hasUniqueStringIds = (items: unknown[]): boolean => {
+        const ids = items.map((item) =>
+          item && typeof item === 'object'
+            ? (item as Record<string, unknown>).id
+            : undefined
+        );
+        return ids.every((id) => typeof id === 'string' && id.trim()) &&
+          new Set(ids as string[]).size === ids.length;
+      };
+      if (!hasUniqueStringIds(parsed.wordSets) || !hasUniqueStringIds(parsed.words)) {
+        return {
+          success: false,
+          message: '備份資料含有空白或重複的單字集／單字 ID，為避免覆蓋資料，已取消匯入。',
+        };
+      }
+
+      const importedSetIds = new Set(
+        parsed.wordSets.map((set: Record<string, unknown>) => set.id as string)
+      );
+      const invalidSet = parsed.wordSets.find((set: unknown) => {
+        if (!set || typeof set !== 'object') return true;
+        const item = set as Record<string, unknown>;
+        if (typeof item.title !== 'string' || !item.title.trim()) return true;
+        return item.parentId !== undefined &&
+          (typeof item.parentId !== 'string' ||
+            item.parentId === item.id ||
+            !importedSetIds.has(item.parentId));
+      });
+      if (invalidSet) {
+        return {
+          success: false,
+          message: '備份中的單字集名稱或父子單字集關係不正確，已取消匯入。',
+        };
+      }
+
+      const invalidWord = parsed.words.find((word: unknown) => {
+        if (!word || typeof word !== 'object') return true;
+        const item = word as Record<string, unknown>;
+        return typeof item.setId !== 'string' ||
+          !importedSetIds.has(item.setId) ||
+          typeof item.term !== 'string' ||
+          !item.term.trim();
+      });
+      if (invalidWord) {
+        return {
+          success: false,
+          message: '備份中有單字缺少有效的單字集或字詞內容，已取消匯入。',
+        };
+      }
+
       if (parsed.quizBank !== undefined && !Array.isArray(parsed.quizBank)) {
         return {
           success: false,
