@@ -926,11 +926,14 @@ export async function handleMutationTool(
             } else if (quiz.targetTerm) {
               candidates.push(String(quiz.targetTerm));
             }
-            for (const candidate of candidates) {
-              const match = wordByTerm.get(candidate.trim().toLowerCase());
-              if (match) return match;
+            const uniqueCandidates = Array.from(new Set(candidates.map((term) => term.trim().toLowerCase()).filter(Boolean)));
+            const matches = uniqueCandidates
+              .map((candidate) => wordByTerm.get(candidate))
+              .filter((word): word is WordItem => Boolean(word));
+            if (quiz.type === 'word_bank_cloze') {
+              return matches.length >= Math.min(8, uniqueCandidates.length) ? matches[0] : undefined;
             }
-            return undefined;
+            return matches[0];
           };
           const reassignQuiz = (quiz: QuizItem, match: WordItem): QuizItem =>
             quiz.type === 'word_bank_cloze'
@@ -1020,11 +1023,14 @@ export async function handleMutationTool(
           } else if (quiz.targetTerm) {
             candidates.push(String(quiz.targetTerm));
           }
-          for (const candidate of candidates) {
-            const match = wordByTerm.get(candidate.trim().toLowerCase());
-            if (match) return match;
-          }
-          return undefined;
+          const uniqueCandidates = Array.from(new Set(candidates.map((term) => term.trim().toLowerCase()).filter(Boolean)));
+            const matches = uniqueCandidates
+              .map((candidate) => wordByTerm.get(candidate))
+              .filter((word): word is WordItem => Boolean(word));
+            if (quiz.type === 'word_bank_cloze') {
+              return matches.length >= Math.min(8, uniqueCandidates.length) ? matches[0] : undefined;
+            }
+            return matches[0];
         };
         const subQuizUpdates: QuizItem[] = [];
         const subQuizIdsToDelete: string[] = [];
