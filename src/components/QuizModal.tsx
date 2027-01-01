@@ -41,6 +41,7 @@ export function QuizModal() {
     practiceLogs,
     quizBank,
     settings,
+    isCloudReady,
     updateSettings,
     recordQuizSubmission,
     setActiveTab,
@@ -111,6 +112,7 @@ export function QuizModal() {
   // 組題：根據 activeQuiz 與 sessionSeed 執行「防重複 + 弱點加權」演算法
   const sessionData = useMemo(() => {
     if (
+      !isCloudReady ||
       !activeQuiz ||
       activeQuiz.questionType === 'zh_to_en_choice' ||
       activeQuiz.questionType === 'en_to_zh_choice' ||
@@ -169,7 +171,7 @@ export function QuizModal() {
     }
     // Only rebuild session when activeQuiz changes or user clicks "重新出題" (sessionSeed)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeQuiz, sessionSeed]);
+  }, [activeQuiz, sessionSeed, isCloudReady]);
 
   if (!activeQuiz) return null;
 
