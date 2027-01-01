@@ -26,6 +26,7 @@ import {
   loadMcpQuizzesFromSubcollection,
   loadMcpQuizzesBySetId,
   saveMcpQuizzesToSubcollection,
+  deleteMcpQuizzesFromSubcollection,
   deleteQuizzesBySetId,
 } from '@/lib/firestoreSync';
 import { computeQuestionHash } from '@/lib/masking';
@@ -71,7 +72,7 @@ interface VocuContextType {
   // WordItem CRUD & Batch Import
   addWord: (data: { setId: string; term: string; pos: string; definition: string }) => WordItem;
   updateWord: (id: string, data: { term: string; pos: string; definition: string }) => void;
-  deleteWord: (id: string) => void;
+  deleteWord: (id: string) => Promise<boolean>;
   batchImportWords: (
     setId: string,
     items: Array<{ term: string; pos: string; definition: string }>
@@ -938,10 +939,27 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const deleteWord = useCallback((id: string) => {
+  const deleteWord = useCallback(async (id: string): Promise<boolean> => {
+    try {
+      // Remove persisted quizzes linked to this word before removing the word.
+      const allQuizzes = await loadMcpQuizzesFromSubcollection();
+      const quizIds = allQuizzes
+        .filter((q) => 'wordId' in q && q.wordId === id)
+        .map((q) => q.id);
+      const deleteRes = await deleteMcpQuizzesFromSubcollection(quizIds);
+      if (!deleteRes.ok) {
+        console.error('刪除單字關聯題庫失敗：', deleteRes.error);
+        return false;
+      }
+    } catch (err) {
+      console.error('讀取單字關聯題庫失敗，已取消刪除：', err);
+      return false;
+    }
+
     setWords((prev) => prev.filter((w) => w.id !== id));
     setPracticeLogs((prev) => prev.filter((l) => l.wordId !== id));
     setQuizBank((prev) => prev.filter((q) => !('wordId' in q) || q.wordId !== id));
+    return true;
   }, []);
 
   const batchImportWords = useCallback(
