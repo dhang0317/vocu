@@ -1017,7 +1017,7 @@ export async function handleQuizWriteTool(
                   : existing.targetTerm,
               explanation:
                 typeof patch.explanation === 'string' && patch.explanation.trim()
-                  ? patch.explanation.trim()
+                  ? toTraditionalTW(patch.explanation.trim())
                   : existing.explanation,
               ...(nextComplexity ? { complexity: nextComplexity } : {}),
               questionHash:
@@ -1057,7 +1057,7 @@ export async function handleQuizWriteTool(
                   : existing.chineseHint,
               explanation:
                 typeof patch.explanation === 'string' && patch.explanation.trim()
-                  ? patch.explanation.trim()
+                  ? toTraditionalTW(patch.explanation.trim())
                   : existing.explanation,
               ...(nextComplexity ? { complexity: nextComplexity } : {}),
               questionHash:
