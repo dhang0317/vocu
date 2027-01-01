@@ -1486,6 +1486,17 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
+      // This import intentionally replaces the whole workspace; make it the new
+      // baseline so the next autosave computes diffs from the imported state.
+      persistedWorkspaceRef.current = {
+        wordSets: parsed.wordSets,
+        words: parsed.words,
+        practiceLogs: nextPracticeLogs,
+        quizBank: [],
+        settings: nextSettings,
+        updatedAt: new Date().toISOString(),
+      };
+
       let cleanupWarning = '';
       if (importedQuizzes !== null) {
         const importedIds = new Set(importedQuizzes.map((q) => q.id));
