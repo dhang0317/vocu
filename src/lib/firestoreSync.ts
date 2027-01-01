@@ -481,7 +481,8 @@ export async function deleteMcpQuizzesFromSubcollection(
 ): Promise<{ ok: boolean; error?: string }> {
   if (!ids || ids.length === 0) return { ok: true };
   try {
-    const idSet = new Set(ids);
+    const idSet = new Set(ids.filter(Boolean));
+    if (idSet.size === 0) return { ok: true };
     const bucketColRef = collection(
       db,
       WORKSPACE_COLLECTION,
@@ -495,95 +496,53 @@ export async function deleteMcpQuizzesFromSubcollection(
       LEGACY_QUIZZES_SUBCOLLECTION
     );
 
-    // Read bucket and legacy records together so deletion is all-or-nothing.
-    // This also matches legacy records by embedded quiz ID when their Firestore
-    // document ID differs from the quiz's own ID.
-    await runTransaction(db, async (tx) => {
-      const [bucketSnap, legacySnap] = await Promise.all([
-        tx.get(query(bucketColRef)),
-        tx.get(query(legacyColRef)),
-      ]);
-      const affectedSets = new Set<string>();
-      const existingBucketsBySet = new Map<string, string[]>();
-      const itemsBySet = new Map<string, QuizItem[]>();
-
-      bucketSnap.forEach((d) => {
-        const data = d.data() as QuizBucketDoc;
-        const setId = data.setId || '__unassigned__';
-        const bucketIds = existingBucketsBySet.get(setId) || [];
-        bucketIds.push(d.id);
-        existingBucketsBySet.set(setId, bucketIds);
-
-        const remaining = itemsBySet.get(setId) || [];
-        if (Array.isArray(data.items)) {
-          for (const q of data.items) {
-            if (q && q.id && idSet.has(q.id)) {
-              affectedSets.add(setId);
-            } else if (q && q.id) {
-              remaining.push(q);
-            }
-          }
+    // Each bucket is updated in its own transaction. This keeps each write
+    // atomic and protects against concurrent edits without requiring one
+    // workspace-wide transaction for an arbitrarily large deletion.
+    const bucketSnap = await getDocs(bucketColRef);
+    for (const bucketDoc of bucketSnap.docs) {
+      await runTransaction(db, async (tx) => {
+        const currentSnap = await tx.get(bucketDoc.ref);
+        if (!currentSnap.exists()) return;
+        const data = currentSnap.data() as QuizBucketDoc;
+        if (!Array.isArray(data.items)) return;
+        const remaining = data.items.filter((q) => !q?.id || !idSet.has(q.id));
+        if (remaining.length === data.items.length) return;
+        if (remaining.length === 0) {
+          tx.delete(bucketDoc.ref);
+        } else {
+          tx.set(bucketDoc.ref, { ...data, items: remaining, updatedAt: new Date().toISOString() });
         }
-        itemsBySet.set(setId, remaining);
       });
+    }
 
-      const ops: Array<
-        | { type: 'set'; id: string; data: QuizBucketDoc }
-        | { type: 'delete'; id: string }
-      > = [];
-      const nowIso = new Date().toISOString();
+    // Legacy records can have a Firestore document ID different from the
+    // embedded quiz ID. Delete matching documents in bounded, retryable batches.
+    const legacySnap = await getDocs(legacyColRef);
+    const legacyRefs = legacySnap.docs
+      .filter((legacyDoc) => {
+        const data = legacyDoc.data() as Partial<QuizItem> | null;
+        return idSet.has(legacyDoc.id) || Boolean(data?.id && idSet.has(data.id));
+      })
+      .map((legacyDoc) => legacyDoc.ref);
 
-      for (const setId of affectedSets) {
-        const remaining = itemsBySet.get(setId) || [];
-        const newBucketIds = new Set<string>();
-        for (let i = 0; i < remaining.length; i += QUIZ_BUCKET_SIZE) {
-          const bucketIndex = Math.floor(i / QUIZ_BUCKET_SIZE);
-          const bucketId = makeQuizBucketId(setId, bucketIndex);
-          newBucketIds.add(bucketId);
-          ops.push({
-            type: 'set',
-            id: bucketId,
-            data: {
-              setId,
-              bucketIndex,
-              items: remaining.slice(i, i + QUIZ_BUCKET_SIZE),
-              updatedAt: nowIso,
-            },
-          });
-        }
-        for (const oldId of existingBucketsBySet.get(setId) || []) {
-          if (!newBucketIds.has(oldId)) ops.push({ type: 'delete', id: oldId });
-        }
-      }
-
-      const legacyRefs = legacySnap.docs
-        .filter((legacyDoc) => {
-          const data = legacyDoc.data() as Partial<QuizItem> | null;
-          return idSet.has(legacyDoc.id) || Boolean(data?.id && idSet.has(data.id));
-        })
-        .map((legacyDoc) => legacyDoc.ref);
-
-      if (ops.length + legacyRefs.length > 450) {
-        throw new Error(
-          `Quiz deletion requires ${ops.length + legacyRefs.length} Firestore writes; maximum safe transaction size is 450. No quiz changes were committed.`
-        );
-      }
-      for (const op of ops) {
-        const bucketRef = doc(bucketColRef, op.id);
-        if (op.type === 'set') tx.set(bucketRef, op.data);
-        else tx.delete(bucketRef);
-      }
-      legacyRefs.forEach((legacyRef) => tx.delete(legacyRef));
-    });
+    for (let i = 0; i < legacyRefs.length; i += 450) {
+      const batch = writeBatch(db);
+      legacyRefs.slice(i, i + 450).forEach((ref) => batch.delete(ref));
+      await batch.commit();
+    }
 
     invalidateMcpQuizzesCache();
     return { ok: true };
   } catch (err) {
-    // The legacy cleanup can be chunked and partially committed. Always
-    // invalidate the cache so a subsequent read observes Firestore state.
+    // Earlier chunks may already be committed. The operation is idempotent:
+    // retrying re-reads current buckets and only removes the requested IDs.
     invalidateMcpQuizzesCache();
     console.error('Firestore quiz_buckets delete error:', err);
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return {
+      ok: false,
+      error: `題庫分批刪除未完成；已完成的批次不會回復，請安全重試。 ${err instanceof Error ? err.message : String(err)}`,
+    };
   }
 }
 
@@ -604,36 +563,45 @@ export async function deleteQuizzesBySetId(
       DEFAULT_DOC_ID,
       LEGACY_QUIZZES_SUBCOLLECTION
     );
+    let deletedCount = 0;
 
-    // Delete both storage formats in one transaction. Chunked batches could
-    // partially remove a set's quizzes and then return failure, leaving the
-    // caller's word set in place while some of its questions had disappeared.
-    // Transactional reads also make concurrent quiz writes conflict/retry.
-    const deletedCount = await runTransaction(db, async (tx) => {
+    // Re-query after each round so a retry continues from the remaining
+    // documents. Bucket documents are per-set, so deleting them cannot affect
+    // another set's questions.
+    for (let round = 0; round < 20; round++) {
       const [bucketSnap, legacySnap] = await Promise.all([
-        tx.get(query(bucketColRef, where('setId', '==', setId))),
-        tx.get(query(legacyColRef, where('setId', '==', setId))),
+        getDocs(query(bucketColRef, where('setId', '==', setId))),
+        getDocs(query(legacyColRef, where('setId', '==', setId))),
       ]);
-
-      const refsToDelete = [
+      const refs = [
         ...bucketSnap.docs.map((d) => d.ref),
         ...legacySnap.docs.map((d) => d.ref),
       ];
-      if (refsToDelete.length > 450) {
-        throw new Error(
-          `Deleting this word set requires ${refsToDelete.length} Firestore writes; maximum safe atomic transaction size is 450. No quiz documents were deleted.`
-        );
+      if (refs.length === 0) {
+        invalidateMcpQuizzesCache();
+        return { ok: true, deletedCount };
       }
-      refsToDelete.forEach((ref) => tx.delete(ref));
-      return refsToDelete.length;
-    });
 
-    invalidateMcpQuizzesCache();
-    return { ok: true, deletedCount };
+      for (let i = 0; i < refs.length; i += 450) {
+        const chunk = refs.slice(i, i + 450);
+        const batch = writeBatch(db);
+        chunk.forEach((ref) => batch.delete(ref));
+        await batch.commit();
+        deletedCount += chunk.length;
+      }
+    }
+
+    throw new Error(
+      'Repeatedly found new quiz documents during deletion; stopped after 20 rounds to avoid an endless loop. Retry the deletion.'
+    );
   } catch (err) {
     invalidateMcpQuizzesCache();
     console.error('Firestore deleteQuizzesBySetId error:', err);
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return {
+      ok: false,
+      deletedCount,
+      error: `單字集題庫分批刪除未完成；已完成的批次不會回復，請安全重試。 ${err instanceof Error ? err.message : String(err)}`,
+    };
   }
 }
 
