@@ -315,7 +315,10 @@ export async function handleQuizWriteTool(
               const setWords = workspace.words.filter((w) => w.setId === targetSetId);
               const findSetWord = (t: string) => {
                 const cands = new Set(getLemmaCandidates(t));
-                return setWords.find((w) => getLemmaCandidates(w.term).some((c) => cands.has(c)));
+                const matches = setWords.filter((w) =>
+                  getLemmaCandidates(w.term).some((candidate) => cands.has(candidate))
+                );
+                return matches.length === 1 ? matches[0] : undefined;
               };
               const shuffledIndices = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
               for (let k = shuffledIndices.length - 1; k > 0; k--) {
@@ -331,9 +334,9 @@ export async function handleQuizWriteTool(
                 letterByAnsIdx.set(ansIdx, letter);
                 return {
                   letter,
-                  wordId: matchedW?.id || `w-auto-${ansIdx}`,
+                  wordId: matchedW?.id || '',
                   term: ansTerm || matchedW?.term || '',
-                  pos: matchedW?.pos || 'n.',
+                  pos: matchedW?.pos || '',
                   definition: matchedW?.definition || '',
                 };
               });
@@ -345,7 +348,7 @@ export async function handleQuizWriteTool(
                 return {
                   blankNumber: ansIdx + 1,
                   optionLetter: letterByAnsIdx.get(ansIdx) || letters[ansIdx],
-                  wordId: matchedW?.id || `w-auto-${ansIdx}`,
+                  wordId: matchedW?.id || '',
                   term: ansTerm,
                   explanation: toTraditionalTW(String(obj.explanation || '').trim()),
                 };
@@ -440,14 +443,14 @@ export async function handleQuizWriteTool(
                 );
               }
               const optTermForLetter = optMapByLetter.get(aLetter);
-              if (aTerm && optTermForLetter && aTerm !== optTermForLetter) {
+              if (!optTermForLetter || !aTerm || !termsReferToSameWord(aTerm, optTermForLetter)) {
                 return NextResponse.json(
                   {
                     jsonrpc: '2.0',
                     id,
                     error: {
                       code: -32602,
-                      message: `Pre-save validation failed (第 ${i + 1} 題 第 ${bNum} 格): answers 中的 optionLetter (${aLetter}) 對應到 options 的 "${optTermForLetter}"，但 answers.term 卻是 "${aTerm}"（選項洗牌後未同步更新答案代號）。請確保 optionLetter 與 options 完全一致。`,
+                      message: `Pre-save validation failed (第 ${i + 1} 題 第 ${bNum} 格): optionLetter「${aLetter || '空白'}」必須對應到存在的選項，且答案單字「${aTerm || '空白'}」必須與該選項「${optTermForLetter || '不存在'}」一致。`,
                     },
                   },
                   { headers: CORS_HEADERS }
@@ -743,6 +746,28 @@ export async function handleQuizWriteTool(
             source: item.source || ('mcp_agent' as const),
           };
         });
+
+        // Rebind every word-bank option to a unique target-set word, then derive each answer ID from its option letter.
+        for (const item of normalizedIncoming) {
+          if (item.type !== 'word_bank_cloze') continue;
+          const targetWords = workspace.words.filter((word) => word.setId === item.setId);
+          const rebound = rebindWordBankCloze(item.options, item.answers, targetWords);
+          if (rebound.error) {
+            return NextResponse.json(
+              {
+                jsonrpc: '2.0',
+                id,
+                error: {
+                  code: -32602,
+                  message: `題目「${item.title}」無法寫入：${rebound.error}，未儲存題目。`,
+                },
+              },
+              { headers: CORS_HEADERS }
+            );
+          }
+          item.options = rebound.options;
+          item.answers = rebound.answers;
+        }
 
         // Built-in questionHash dedup (same normalization as check_question_hash)
         const existingSubQuizzes = await loadMcpQuizzesFromSubcollection(true);
