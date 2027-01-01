@@ -879,7 +879,15 @@ export async function handleMutationTool(
             return (matchesId || matchesTerm) && (!scopedSetId || word.setId === scopedSetId);
           });
           if (deletedWords.length === 0) {
-            return { next: current, result: { deletedWords: [], deletedQuizzesCount: 0 } };
+            return {
+              next: current,
+              result: {
+                deletedWords: [],
+                deletedQuizzesCount: 0,
+                removedMainQuestionHashes: [],
+                remainingMainQuestionHashes: current.quizBank.map((quiz) => quiz.questionHash).filter(Boolean),
+              },
+            };
           }
           const deletedIds = new Set(deletedWords.map((word) => word.id));
           const deletedTerms = new Set(deletedWords.map((word) => JSON.stringify([word.setId, word.term.trim().toLowerCase()])));
