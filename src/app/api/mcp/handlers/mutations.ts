@@ -18,6 +18,7 @@ import {
 import { getCanonicalPhraseKeys } from '@/lib/textUtils';
 import { QuizItem, WordItem } from '@/types/vocu';
 import {
+  getLemmaCandidates,
   resolveWordSet,
   CORS_HEADERS,
 } from '../helpers';
@@ -933,7 +934,9 @@ export async function handleMutationTool(
               setTerms = new Map<string, WordItem>();
               wordByTermBySet.set(word.setId, setTerms);
             }
-            if (!setTerms.has(key)) setTerms.set(key, word);
+            for (const candidate of getLemmaCandidates(key)) {
+              if (!setTerms.has(candidate)) setTerms.set(candidate, word);
+            }
           }
 
           const findMatch = (quiz: QuizItem): WordItem | undefined => {
@@ -956,7 +959,11 @@ export async function handleMutationTool(
                 const setTerms = wordByTermBySet.get(set.id);
                 if (!setTerms) continue;
                 const matches = uniqueCandidates
-                  .map((candidate) => setTerms.get(candidate))
+                  .map((candidate) =>
+                    getLemmaCandidates(candidate)
+                      .map((lemma) => setTerms.get(lemma))
+                      .find(Boolean)
+                  )
                   .filter((word): word is WordItem => Boolean(word));
                 if (matches.length >= requiredMatches) return matches[0];
               }
@@ -1049,7 +1056,9 @@ export async function handleMutationTool(
             setTerms = new Map<string, WordItem>();
             wordByTermBySet.set(word.setId, setTerms);
           }
-          if (!setTerms.has(key)) setTerms.set(key, word);
+          for (const candidate of getLemmaCandidates(key)) {
+            if (!setTerms.has(candidate)) setTerms.set(candidate, word);
+          }
         }
         const findSubQuizMatch = (quiz: QuizItem): WordItem | undefined => {
           const candidates: string[] = [];
