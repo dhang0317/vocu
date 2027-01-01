@@ -1325,9 +1325,16 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
 
   const importBackupJson = useCallback(
     async (jsonStr: string): Promise<{ success: boolean; message: string }> => {
-      let parsed: any;
+      let parsed: Record<string, unknown>;
       try {
-        parsed = JSON.parse(jsonStr);
+        const parsedValue: unknown = JSON.parse(jsonStr);
+        if (!parsedValue || typeof parsedValue !== 'object' || Array.isArray(parsedValue)) {
+          return {
+            success: false,
+            message: 'JSON 格式不正確：備份內容必須是物件。',
+          };
+        }
+        parsed = parsedValue as Record<string, unknown>;
       } catch {
         return {
           success: false,
@@ -1341,6 +1348,8 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
           message: 'JSON 格式不正確：缺少 wordSets 或 words 欄位',
         };
       }
+      const importedWordSets = parsed.wordSets as WordSet[];
+      const importedWords = parsed.words as WordItem[];
       // Validate identifiers and relationships before any cloud writes. Duplicate IDs
       // can otherwise overwrite records in bucket storage without an obvious error.
       const hasUniqueStringIds = (items: unknown[]): boolean => {
@@ -1352,7 +1361,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         return ids.every((id) => typeof id === 'string' && id.trim()) &&
           new Set(ids as string[]).size === ids.length;
       };
-      if (!hasUniqueStringIds(parsed.wordSets) || !hasUniqueStringIds(parsed.words)) {
+      if (!hasUniqueStringIds(importedWordSets) || !hasUniqueStringIds(importedWords)) {
         return {
           success: false,
           message: '備份資料含有空白或重複的單字集／單字 ID，為避免覆蓋資料，已取消匯入。',
@@ -1360,9 +1369,9 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       }
 
       const importedSetIds = new Set(
-        parsed.wordSets.map((set: Record<string, unknown>) => set.id as string)
+        importedWordSets.map((set) => set.id)
       );
-      const invalidSet = parsed.wordSets.find((set: unknown) => {
+      const invalidSet = importedWordSets.find((set: unknown) => {
         if (!set || typeof set !== 'object') return true;
         const item = set as Record<string, unknown>;
         if (typeof item.title !== 'string' || !item.title.trim()) return true;
@@ -1378,7 +1387,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      const invalidWord = parsed.words.find((word: unknown) => {
+      const invalidWord = importedWords.find((word: unknown) => {
         if (!word || typeof word !== 'object') return true;
         const item = word as Record<string, unknown>;
         return typeof item.setId !== 'string' ||
@@ -1414,7 +1423,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
               String((q as Record<string, unknown>).setId).trim()
             )
         );
-        if (validQuizzes.length !== parsed.quizBank.length) {
+        if (validQuizzes.length !== (parsed.quizBank as unknown[]).length) {
           return {
             success: false,
             message: '備份中的題庫包含缺少 id 或 setId 的題目，為避免遺失資料，已取消匯入。',
@@ -1457,14 +1466,18 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       }
 
       const nextPracticeLogs = Array.isArray(parsed.practiceLogs)
-        ? parsed.practiceLogs
+        ? (parsed.practiceLogs as PracticeLog[])
         : practiceLogs;
-      const nextSettings = parsed.settings
-        ? { ...INITIAL_USER_SETTINGS, ...parsed.settings }
+      const importedSettings =
+        parsed.settings && typeof parsed.settings === 'object' && !Array.isArray(parsed.settings)
+          ? (parsed.settings as Partial<UserSettings>)
+          : null;
+      const nextSettings = importedSettings
+        ? { ...INITIAL_USER_SETTINGS, ...importedSettings }
         : settings;
       const workspaceSaveRes = await saveWorkspaceToFirestore({
-        wordSets: parsed.wordSets,
-        words: parsed.words,
+        wordSets: importedWordSets,
+        words: importedWords,
         practiceLogs: nextPracticeLogs,
         quizBank: [],
         settings: nextSettings,
@@ -1493,8 +1506,8 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       // This import intentionally replaces the whole workspace; make it the new
       // baseline so the next autosave computes diffs from the imported state.
       persistedWorkspaceRef.current = {
-        wordSets: parsed.wordSets,
-        words: parsed.words,
+        wordSets: importedWordSets,
+        words: importedWords,
         practiceLogs: nextPracticeLogs,
         quizBank: [],
         settings: nextSettings,
@@ -1516,19 +1529,19 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
 
       isRemoteUpdateRef.current = true;
       immediateSaveRef.current = false;
-      setWordSets(parsed.wordSets);
-      setWords(parsed.words);
+      setWordSets(importedWordSets);
+      setWords(importedWords);
       setPracticeLogs(nextPracticeLogs);
       if (importedQuizzes !== null) setQuizBank(importedQuizzes);
-      if (parsed.settings) setSettings(nextSettings);
-      if (parsed.wordSets[0]?.id) setRecentSetId(parsed.wordSets[0].id);
+      if (importedSettings) setSettings(nextSettings);
+      if (importedWordSets[0]?.id) setRecentSetId(importedWordSets[0].id);
       setTimeout(() => {
         isRemoteUpdateRef.current = false;
       }, 100);
 
       return {
         success: true,
-        message: `成功匯入 ${parsed.wordSets.length} 個單字集、${parsed.words.length} 個單字、${nextPracticeLogs.length} 筆作答記錄與 ${importedQuizzes?.length ?? quizBank.length} 題題庫${cleanupWarning}！`,
+        message: `成功匯入 ${importedWordSets.length} 個單字集、${importedWords.length} 個單字、${nextPracticeLogs.length} 筆作答記錄與 ${importedQuizzes?.length ?? quizBank.length} 題題庫${cleanupWarning}！`,
       };
     },
     [practiceLogs, settings, quizBank]
