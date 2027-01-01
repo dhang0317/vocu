@@ -38,7 +38,7 @@ import { handleQuizWriteTool } from './handlers/quizWrite';
 import { handleMutationTool } from './handlers/mutations';
 import { getCachedWorkspace, setCachedWorkspace, invalidateMcpCache } from './cache';
 
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
