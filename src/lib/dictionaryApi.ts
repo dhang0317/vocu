@@ -30,10 +30,11 @@ export async function lookupEnglishDictionary(
     const res = await fetch(
       `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(term)}`
     );
-    if (!res.ok) {
+    if (res.status === 404) {
       cache.set(term, null);
       return null;
     }
+    if (!res.ok) return null;
     const data = (await res.json()) as Array<{
       word?: string;
       phonetic?: string;
