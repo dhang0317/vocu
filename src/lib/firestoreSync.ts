@@ -903,7 +903,16 @@ export async function deleteMcpQuizzesFromSubcollection(
               });
             });
 
-            const legacyDeleteCount = legacyDocs.filter((legacyDoc) => legacyDoc.exists()).length;
+            const legacyIndexesToDelete = legacyDocs
+              .map((legacyDoc, index) => {
+                if (!legacyDoc.exists()) return -1;
+                const data = legacyDoc.data() as Partial<QuizItem>;
+                return idSet.has(legacyChunk[index].id) || Boolean(data.id && idSet.has(data.id))
+                  ? index
+                  : -1;
+              })
+              .filter((index) => index >= 0);
+            const legacyDeleteCount = legacyIndexesToDelete.length;
             const totalWrites = legacyDeleteCount + changedBucketCount + (currentWorkspace.exists() ? 1 : 0);
             if (totalWrites > 450) {
               throw new Error(
@@ -911,8 +920,8 @@ export async function deleteMcpQuizzesFromSubcollection(
               );
             }
 
-            legacyDocs.forEach((legacyDoc, index) => {
-              if (legacyDoc.exists()) tx.delete(legacyChunk[index]);
+            legacyIndexesToDelete.forEach((index) => {
+              tx.delete(legacyChunk[index]);
             });
             bucketUpdates.forEach(({ ref, data }) => {
               if (data.items.length === 0) tx.delete(ref);
