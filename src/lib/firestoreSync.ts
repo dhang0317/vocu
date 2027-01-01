@@ -1,6 +1,7 @@
 import { doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, getDocs, query, where, writeBatch, runTransaction, limit as firestoreLimit } from 'firebase/firestore';
 import { db } from './firebase';
 import { WordSet, WordItem, PracticeLog, QuizItem, UserSettings } from '@/types/vocu';
+import { buildTermSet, validateQuizAgainstTerms } from './quizValidation';
 
 export interface VocuWorkspaceDoc {
   wordSets: WordSet[];
@@ -451,7 +452,8 @@ function makeQuizBucketId(setId: string, bucketIndex: number): string {
 }
 
 export async function saveMcpQuizzesToSubcollection(
-  items: QuizItem[]
+  items: QuizItem[],
+  validateAgainstWorkspace = true
 ): Promise<{ ok: boolean; error?: string }> {
   if (!items || items.length === 0) return { ok: true };
   try {
@@ -482,6 +484,42 @@ export async function saveMcpQuizzesToSubcollection(
       if (actualUpdatedAt !== expectedUpdatedAt) {
         throw new Error(STALE_QUIZ_SNAPSHOT_ERROR);
       }
+
+      // Revalidate against the workspace snapshot read by this transaction.
+      // Route-level validation can be stale if a word or set is deleted before
+      // this write begins; checking here prevents orphan quizzes from returning.
+      if (validateAgainstWorkspace) {
+        if (!workspaceSnap.exists()) {
+          throw new Error('Quiz write rejected: workspace no longer exists.');
+        }
+        const currentWorkspace = workspaceSnap.data() as VocuWorkspaceDoc;
+        const termsBySetId = new Map<string, Set<string>>();
+        for (const item of items) {
+          if (!item || !item.id) continue;
+          const targetSetId = String(item.setId || '').trim();
+          const targetSet = currentWorkspace.wordSets.find((set) => set.id === targetSetId);
+          if (!targetSet) {
+            throw new Error(
+              `Quiz write rejected: target word set "${targetSetId || '(empty)'}" no longer exists.`
+            );
+          }
+          let terms = termsBySetId.get(targetSetId);
+          if (!terms) {
+            terms = buildTermSet(currentWorkspace.words.filter((word) => word.setId === targetSetId));
+            termsBySetId.set(targetSetId, terms);
+          }
+          const validationError = validateQuizAgainstTerms(
+            item as unknown as Record<string, unknown>,
+            terms
+          );
+          if (validationError) {
+            throw new Error(
+              `Quiz write rejected for "${item.id}": ${validationError}`
+            );
+          }
+        }
+      }
+
       const existingBucketsBySet = new Map<string, string[]>();
       const existingBucketData = new Map<string, QuizBucketDoc>();
       const itemsBySet = new Map<string, Map<string, QuizItem>>();
@@ -918,7 +956,7 @@ export async function migrateLegacyQuizzesToBuckets(
       };
     }
 
-    const saveRes = await saveMcpQuizzesToSubcollection(legacyItems);
+    const saveRes = await saveMcpQuizzesToSubcollection(legacyItems, false);
     if (!saveRes.ok) {
       return { ok: false, error: saveRes.error || '寫入 quiz_buckets 失敗' };
     }
