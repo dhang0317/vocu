@@ -1241,7 +1241,8 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     (_setId?: string): number => {
       const seen = new Map<string, WordItem>();
       const removeIds = new Set<string>();
-      const mergedMemberships = new Map<string, string[]>();
+      const idRemap = new Map<string, string>();
+      const mergedById = new Map<string, WordItem>();
       for (const word of words) {
         const keys = getCanonicalPhraseKeys(word.term);
         if (keys.length === 0) continue;
@@ -1250,20 +1251,76 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
           .map((key) => seen.get(`${posKey}::${key}`))
           .find((candidate) => candidate && candidate.id !== word.id);
         if (canonical) {
-          mergedMemberships.set(canonical.id, Array.from(new Set([
-            ...(mergedMemberships.get(canonical.id) || getWordSetIds(canonical)),
-            ...getWordSetIds(word),
-          ])));
+          const current = mergedById.get(canonical.id) || canonical;
+          const memberships = Array.from(new Set([...getWordSetIds(current), ...getWordSetIds(word)]));
+          mergedById.set(canonical.id, {
+            ...current,
+            setIds: memberships,
+            definition: current.definition?.trim() ? current.definition : word.definition,
+            wrongCount: Math.max(current.wrongCount || 0, word.wrongCount || 0),
+            consecutiveCorrect: Math.max(current.consecutiveCorrect || 0, word.consecutiveCorrect || 0),
+            lastSeenAt: [current.lastSeenAt, word.lastSeenAt].filter(Boolean).sort().at(-1) || null,
+          });
           removeIds.add(word.id);
+          idRemap.set(word.id, canonical.id);
           continue;
         }
         for (const key of keys) seen.set(`${posKey}::${key}`, word);
       }
+
+      if (removeIds.size > 0) {
+        const remapId = (id: string) => {
+          let next = id;
+          const visited = new Set<string>();
+          while (idRemap.has(next) && !visited.has(next)) {
+            visited.add(next);
+            next = idRemap.get(next)!;
+          }
+          return next;
+        };
+        const remapQuiz = (quiz: QuizItem): QuizItem => {
+          if (quiz.type === 'word_bank_cloze') {
+            return {
+              ...quiz,
+              options: (quiz.options || []).map((entry) =>
+                entry.wordId ? { ...entry, wordId: remapId(entry.wordId) } : entry
+              ),
+              answers: (quiz.answers || []).map((entry) =>
+                entry.wordId ? { ...entry, wordId: remapId(entry.wordId) } : entry
+              ),
+            };
+          }
+          return 'wordId' in quiz && quiz.wordId
+            ? { ...quiz, wordId: remapId(quiz.wordId) }
+            : quiz;
+        };
+        setPracticeLogs((prev) => prev.map((log) => {
+          const nextId = remapId(log.wordId);
+          return nextId === log.wordId ? log : { ...log, wordId: nextId };
+        }));
+        setQuizBank((prev) => prev.map(remapQuiz));
+        void loadMcpQuizzesFromSubcollection(true).then(async (persisted) => {
+          const changed = persisted.filter((quiz) => {
+            if (quiz.type === 'word_bank_cloze') {
+              return [...(quiz.options || []), ...(quiz.answers || [])].some(
+                (entry) => Boolean(entry.wordId && idRemap.has(entry.wordId))
+              );
+            }
+            return Boolean('wordId' in quiz && quiz.wordId && idRemap.has(quiz.wordId));
+          });
+          if (changed.length > 0) {
+            const saveRes = await saveMcpQuizzesToSubcollection(changed.map(remapQuiz));
+            if (!saveRes.ok) console.error('合併重複單字後同步題庫引用失敗：', saveRes.error);
+          }
+        }).catch((error) => console.error('讀取題庫以更新單字引用失敗：', error));
+      }
+
       setWords((prev) => prev.filter((word) => !removeIds.has(word.id)).map((word) => {
-        const memberships = mergedMemberships.get(word.id);
-        const definition = sanitizeDefinition(word.definition || '');
-        return memberships || (definition && definition !== word.definition)
-          ? { ...word, ...(memberships ? { setIds: memberships } : {}), ...(definition ? { definition } : {}) }
+        const merged = mergedById.get(word.id);
+        const source = merged || word;
+        const definition = sanitizeDefinition(source.definition || '');
+        return merged || (definition && definition !== word.definition)
+          ? { ...source, ...(definition ? { definition } : {}) }
           : word;
       }));
       return removeIds.size;
