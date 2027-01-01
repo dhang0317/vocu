@@ -1379,9 +1379,23 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
             message: '備份中的題庫包含缺少 id 或 setId 的題目，為避免遺失資料，已取消匯入。',
           };
         }
-        const quizzesById = new Map<string, QuizItem>();
-        validQuizzes.forEach((q) => quizzesById.set(q.id, q));
-        importedQuizzes = Array.from(quizzesById.values());
+        const quizIds = validQuizzes.map((q) => q.id);
+        if (new Set(quizIds).size !== quizIds.length) {
+          return {
+            success: false,
+            message: '備份題庫含有重複的題目 ID，為避免覆蓋題目，已取消匯入。',
+          };
+        }
+        const quizOutsideImportedSets = validQuizzes.find(
+          (q) => !importedSetIds.has(q.setId)
+        );
+        if (quizOutsideImportedSets) {
+          return {
+            success: false,
+            message: '備份題庫包含不存在於此次備份的單字集，已取消匯入。',
+          };
+        }
+        importedQuizzes = validQuizzes;
 
         try {
           existingQuizzes = await loadMcpQuizzesFromSubcollection(true);
