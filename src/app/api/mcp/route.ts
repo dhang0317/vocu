@@ -143,7 +143,7 @@ export async function POST(req: NextRequest) {
                   properties: {
                     action: {
                       type: 'string',
-                      enum: MCP_TOOL_ACTIONS,,
+                      enum: MCP_TOOL_ACTIONS,
                       description: '要執行的操作名稱',
                     },
                     params: {
