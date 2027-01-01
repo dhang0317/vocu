@@ -452,8 +452,9 @@ export async function loadMcpQuizzesFromSubcollection(): Promise<QuizItem[]> {
     const items = Array.from(merged.values());
     mcpQuizzesCache = { items, expiresAt: Date.now() + MCP_QUIZZES_CACHE_TTL_MS };
     return items;
-  } catch {
-    return [];
+  } catch (err) {
+    console.error('Firestore quiz collection load error:', err);
+    throw err;
   }
 }
 
@@ -471,16 +472,15 @@ export async function loadMcpQuizzesBySetId(setId: string): Promise<QuizItem[]> 
       DEFAULT_DOC_ID,
       QUIZ_BUCKETS_SUBCOLLECTION
     );
+    // Read both storage formats completely. A timeout must not be treated as
+    // an empty legacy collection, otherwise older quizzes silently disappear.
     const [bucketSnap, legacySnap] = await Promise.all([
       getDocs(query(bucketColRef, where('setId', '==', setId))),
-      Promise.race([
-        getDocs(query(legacyColRef, where('setId', '==', setId))),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
-      ]),
+      getDocs(query(legacyColRef, where('setId', '==', setId))),
     ]);
 
     const merged = new Map<string, QuizItem>();
-    if (legacySnap) {
+    {
       legacySnap.forEach((d) => {
         const q = d.data() as QuizItem;
         if (q && q.id) merged.set(q.id, q);
@@ -496,8 +496,9 @@ export async function loadMcpQuizzesBySetId(setId: string): Promise<QuizItem[]> 
     });
 
     return Array.from(merged.values());
-  } catch {
-    return [];
+  } catch (err) {
+    console.error(`Firestore quiz load failed for set ${setId}:`, err);
+    throw err;
   }
 }
 
