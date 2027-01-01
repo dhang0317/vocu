@@ -1,14 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { firebaseProjectId } from '@/lib/firebase';
-import {
-  loadWorkspaceFromFirestore,
-  saveWorkspaceToFirestore,
-  updateWorkspaceTransaction,
-  saveMcpQuizzesToSubcollection,
-  deleteMcpQuizzesFromSubcollection,
-  loadMcpQuizzesFromSubcollection,
-  migrateLegacyQuizzesToBuckets,
-} from '@/lib/firestoreSync';
+import { loadWorkspaceFromFirestore } from '@/lib/firestoreSync';
 import {
   INITIAL_WORD_SETS,
   INITIAL_WORDS,
@@ -16,21 +8,7 @@ import {
   INITIAL_QUIZ_BANK,
   INITIAL_USER_SETTINGS,
 } from '@/lib/seedData';
-import { analyzeWordPriority, getSentenceComplexity } from '@/lib/quizEngine';
-import { computeQuestionHash } from '@/lib/masking';
-import { buildTermSet, validateQuizAgainstTerms } from '@/lib/quizValidation';
-import { getCanonicalPhraseKeys } from '@/lib/textUtils';
-import { toTraditionalTW } from '@/lib/zhConvert';
-import { QuizItem } from '@/types/vocu';
-
-import {
-  normalizePhraseFormula,
-  getLemmaCandidates,
-  matchTermInMap,
-  resolveWordSet,
-  normalizePosGroups,
-  CORS_HEADERS,
-} from './helpers';
+import { CORS_HEADERS } from './helpers';
 import { handleIssueTool } from './handlers/issues';
 import { handleWordSetReadAndConvert } from './handlers/wordSets';
 import { handleWordQueryTool } from './handlers/wordQueries';
@@ -39,17 +17,36 @@ import { handleQuizWriteTool } from './handlers/quizWrite';
 import { handleMutationTool } from './handlers/mutations';
 import { getCachedWorkspace, setCachedWorkspace, invalidateMcpCache } from './cache';
 
+const MCP_SERVER_VERSION = '1.4.0';
+
+function isAuthorized(req: NextRequest): boolean {
+  const expectedKey = process.env.MCP_API_KEY;
+  if (!expectedKey) return true;
+  const authorization = req.headers.get('authorization') || '';
+  const bearer = authorization.match(/^Bearer\\s+(.+)$/i)?.[1]?.trim();
+  const supplied = bearer || req.headers.get('x-mcp-api-key') || '';
+  return supplied === expectedKey;
+}
+
+function unauthorizedResponse() {
+  return NextResponse.json(
+    { error: 'Unauthorized' },
+    { status: 401, headers: CORS_HEADERS }
+  );
+}
+
 export const maxDuration = 60;
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  if (!isAuthorized(req)) return unauthorizedResponse();
   return NextResponse.json(
     {
       name: 'vocu-mcp-server',
-      version: '1.4.0',
+      version: MCP_SERVER_VERSION,
       protocol: 'Model Context Protocol (JSON-RPC 2.0 over HTTP)',
       firebaseProjectId,
       status: 'ready',
@@ -82,6 +79,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!isAuthorized(req)) return unauthorizedResponse();
   try {
     const body = await req.json();
     const { id, method, params } = body;
@@ -98,7 +96,7 @@ export async function POST(req: NextRequest) {
             },
             serverInfo: {
               name: 'Vocu MCP Server',
-              version: '1.2.0',
+              version: MCP_SERVER_VERSION,
             },
           },
         },
@@ -249,7 +247,11 @@ export async function POST(req: NextRequest) {
         toolName === 'update_quiz_items' ||
         toolName === 'move_quiz_items' ||
         toolName === 'delete_quiz_items' ||
-        toolName === 'migrate_quizzes_to_buckets';
+        toolName === 'migrate_quizzes_to_buckets' ||
+        (toolName === 'audit_quiz_set_assignments' &&
+          (args.autoFix === true ||
+            args.deleteOrphans === true ||
+            args.deleteDeletedSetQuizzes === true));
       if (isWriteAction) {
         invalidateMcpCache();
       }
@@ -276,13 +278,19 @@ export async function POST(req: NextRequest) {
       };
 
       const wsRes = await handleWordSetReadAndConvert(toolName, args, id, workspace);
-      if (wsRes) return wsRes;
+      if (wsRes) {
+        if (isWriteAction) invalidateMcpCache();
+        return wsRes;
+      }
 
       const wqRes = await handleWordQueryTool(toolName, args, id, workspace);
       if (wqRes) return wqRes;
 
       const qrRes = await handleQuizReadTool(toolName, args, id, workspace);
-      if (qrRes) return qrRes;
+      if (qrRes) {
+        if (isWriteAction) invalidateMcpCache();
+        return qrRes;
+      }
 
       const qwRes = await handleQuizWriteTool(toolName, args, id, workspace);
       if (qwRes) {
