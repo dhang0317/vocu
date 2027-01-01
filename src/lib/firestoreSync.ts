@@ -75,7 +75,7 @@ export async function loadWorkspaceFromFirestore(): Promise<VocuWorkspaceDoc | n
     return data;
   } catch (err) {
     console.error('Firestore load error:', err);
-    return null;
+    throw err;
   }
 }
 
@@ -83,25 +83,33 @@ export function subscribeWorkspaceFromFirestore(
   onUpdate: (data: VocuWorkspaceDoc) => void
 ): () => void {
   const ref = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
-  return onSnapshot(
+  let snapshotSequence = 0;
+  let unsubscribed = false;
+  const unsubscribeSnapshot = onSnapshot(
     ref,
     async (snap) => {
-      if (snap.exists()) {
-        const data = snap.data() as VocuWorkspaceDoc;
-        if (!Array.isArray(data.words) || data.words.length === 0) {
-          const bucketWords = await loadWordsFromBuckets();
-          if (bucketWords !== null) {
-            onUpdate({ ...data, words: bucketWords });
-            return;
-          }
+      const sequence = ++snapshotSequence;
+      if (!snap.exists()) return;
+      const data = snap.data() as VocuWorkspaceDoc;
+      if (!Array.isArray(data.words) || data.words.length === 0) {
+        const bucketWords = await loadWordsFromBuckets();
+        if (unsubscribed || sequence !== snapshotSequence) return;
+        if (bucketWords !== null) {
+          onUpdate({ ...data, words: bucketWords });
+          return;
         }
-        onUpdate(data);
       }
+      if (!unsubscribed && sequence === snapshotSequence) onUpdate(data);
     },
     (err) => {
       console.error('Firestore snapshot error:', err);
     }
   );
+  return () => {
+    unsubscribed = true;
+    snapshotSequence += 1;
+    unsubscribeSnapshot();
+  };
 }
 
 function mergeArrayChangesById<T extends { id: string }>(
@@ -163,7 +171,7 @@ function mergeObjectChanges<T extends Record<string, unknown>>(
   currentValue: T | undefined
 ): T | undefined {
   if (!baseValue && !nextValue) return currentValue;
-  if (!baseValue) return { ...(nextValue || {} as T), ...(currentValue || {} as T) } as T;
+  if (!baseValue) return { ...(currentValue || {} as T), ...(nextValue || {} as T) } as T;
   const merged = { ...(currentValue || {}) } as T;
   const base = baseValue || ({} as T);
   const next = nextValue || ({} as T);
@@ -246,21 +254,25 @@ export async function updateWorkspaceTransaction<T>(
       WORD_BUCKETS_SUBCOLLECTION
     );
 
-    // Read the workspace and every word bucket inside the same transaction.
-    // Firestore retries the callback if any of these documents change, preventing
-    // stale bucket snapshots from overwriting a concurrent word update.
+    // The Web SDK Transaction.get accepts document references, not queries.
+    // Query the bucket refs first, then read every returned document in the
+    // transaction. All workspace writers also write workspaceRef, which acts
+    // as the revision guard for buckets added after this preliminary query.
+    const bucketQuerySnap = await getDocs(bucketColRef);
+    const bucketRefs = bucketQuerySnap.docs.map((bucketDoc) => bucketDoc.ref);
     const txResult = await runTransaction(db, async (tx) => {
-      const [workspaceSnap, bucketSnap] = await Promise.all([
+      const [workspaceSnap, ...bucketSnaps] = await Promise.all([
         tx.get(workspaceRef),
-        tx.get(query(bucketColRef)),
+        ...bucketRefs.map((bucketRef) => tx.get(bucketRef)),
       ]);
 
       const existingBuckets = new Map<string, WordBucketDoc>();
       const currentWords: WordItem[] = [];
-      bucketSnap.forEach((bucketDoc) => {
+      for (const bucketDoc of bucketSnaps) {
+        if (!bucketDoc.exists()) continue;
         const bucket = bucketDoc.data() as WordBucketDoc;
         existingBuckets.set(bucketDoc.id, bucket);
-      });
+      }
       const sortedBuckets = Array.from(existingBuckets.values()).sort(
         (a, b) => (a.bucketIndex ?? 0) - (b.bucketIndex ?? 0)
       );
@@ -273,7 +285,7 @@ export async function updateWorkspaceTransaction<T>(
         : null;
       // Older workspaces may still keep words in the main document before
       // bucket migration. Preserve those words when no bucket documents exist.
-      const wordsFromStorage = bucketSnap.empty
+      const wordsFromStorage = existingBuckets.size === 0
         ? (Array.isArray(workspaceData?.words) ? workspaceData.words : [])
         : currentWords;
       const current = workspaceData
@@ -335,7 +347,7 @@ export async function updateWorkspaceTransaction<T>(
       for (const oldId of existingBuckets.keys()) {
         if (!nextIds.has(oldId)) tx.delete(doc(bucketColRef, oldId));
       }
-      tx.set(workspaceRef, cleanData, { merge: true });
+      tx.set(workspaceRef, cleanData);
       return outcome.result;
     });
 
@@ -381,16 +393,24 @@ export async function saveMcpQuizzesToSubcollection(
       DEFAULT_DOC_ID,
       QUIZ_BUCKETS_SUBCOLLECTION
     );
+    // Firestore Web SDK transactions cannot read Query objects. Fetch the
+    // document references first, then perform all document reads transactionally.
+    const bucketQuerySnap = await getDocs(bucketColRef);
+    const bucketRefs = bucketQuerySnap.docs.map((bucketDoc) => bucketDoc.ref);
     await runTransaction(db, async (tx) => {
-      // Read all buckets inside the transaction so concurrent writers cause
-      // Firestore to retry instead of overwriting each other's quiz changes.
-      const snap = await tx.get(query(bucketColRef));
+      const [workspaceSnap, ...bucketSnaps] = await Promise.all([
+        tx.get(doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID)),
+        ...bucketRefs.map((bucketRef) => tx.get(bucketRef)),
+      ]);
       const existingBucketsBySet = new Map<string, string[]>();
+      const existingBucketData = new Map<string, QuizBucketDoc>();
       const itemsBySet = new Map<string, Map<string, QuizItem>>();
       const idToOldSet = new Map<string, string>();
 
-      snap.forEach((d) => {
+      for (const d of bucketSnaps) {
+        if (!d.exists()) continue;
         const data = d.data() as QuizBucketDoc;
+        existingBucketData.set(d.id, data);
         const setId = data.setId || '__unassigned__';
         const ids = existingBucketsBySet.get(setId) || [];
         ids.push(d.id);
@@ -460,15 +480,29 @@ export async function saveMcpQuizzesToSubcollection(
         }
       }
 
-      if (ops.length > 450) {
+      // Avoid rewriting unchanged buckets; this reduces transaction write count.
+      const changedOps = ops.filter((op) => {
+        if (op.type === 'delete') return true;
+        const previous = existingBucketData.get(op.id);
+        return !previous || JSON.stringify(previous.items ?? []) !== JSON.stringify(op.data.items);
+      });
+
+      if (changedOps.length > 450) {
         throw new Error(
-          `Quiz update requires ${ops.length} Firestore writes; maximum safe transaction size is 450.`
+          `Quiz update requires ${changedOps.length} Firestore writes; maximum safe transaction size is 450.`
         );
       }
-      for (const op of ops) {
+      for (const op of changedOps) {
         const bucketRef = doc(bucketColRef, op.id);
         if (op.type === 'set') tx.set(bucketRef, op.data);
         else tx.delete(bucketRef);
+      }
+      // Serialize concurrent quiz writers, including writers that create a
+      // bucket absent from the preliminary query snapshot.
+      if (workspaceSnap.exists()) {
+        tx.update(doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID), {
+          updatedAt: nowIso,
+        });
       }
     });
 
@@ -852,14 +886,16 @@ export async function reportQuizIssue(
   issue: Omit<ReportedQuizIssue, 'id' | 'reportedAt'>
 ): Promise<{ ok: boolean; id?: string; error?: string }> {
   try {
-    const id = issue.questionHash?.trim() || `issue-${Date.now()}`;
-    const ref = doc(
+    const issuesRef = collection(
       db,
       WORKSPACE_COLLECTION,
       DEFAULT_DOC_ID,
-      REPORTED_ISSUES_SUBCOLLECTION,
-      id
+      REPORTED_ISSUES_SUBCOLLECTION
     );
+    // Auto-generated Firestore IDs are safe path segments and ensure repeated
+    // reports for the same question do not overwrite one another.
+    const ref = doc(issuesRef);
+    const id = ref.id;
     const cleanIssue: Record<string, unknown> = {
       id,
       reportedAt: new Date().toISOString(),
@@ -875,21 +911,17 @@ export async function reportQuizIssue(
 }
 
 export async function loadReportedIssues(): Promise<ReportedQuizIssue[]> {
-  try {
-    const colRef = collection(
-      db,
-      WORKSPACE_COLLECTION,
-      DEFAULT_DOC_ID,
-      REPORTED_ISSUES_SUBCOLLECTION
-    );
-    const snap = await getDocs(colRef);
-    const items: ReportedQuizIssue[] = [];
-    snap.forEach((d) => items.push(d.data() as ReportedQuizIssue));
-    items.sort((a, b) => (b.reportedAt || '').localeCompare(a.reportedAt || ''));
-    return items;
-  } catch {
-    return [];
-  }
+  const colRef = collection(
+    db,
+    WORKSPACE_COLLECTION,
+    DEFAULT_DOC_ID,
+    REPORTED_ISSUES_SUBCOLLECTION
+  );
+  const snap = await getDocs(colRef);
+  const items: ReportedQuizIssue[] = [];
+  snap.forEach((d) => items.push(d.data() as ReportedQuizIssue));
+  items.sort((a, b) => (b.reportedAt || '').localeCompare(a.reportedAt || ''));
+  return items;
 }
 
 export async function resolveReportedIssue(
