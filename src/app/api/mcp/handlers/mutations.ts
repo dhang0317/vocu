@@ -805,7 +805,7 @@ export async function handleMutationTool(
               quizBank,
               updatedAt: new Date().toISOString(),
             },
-            result: { deletedWords, deletedQuizzesCount: 0 },
+            result: { deletedWords, deletedQuizzesCount: current.quizBank.length - quizBank.length },
           };
         });
 
@@ -856,7 +856,7 @@ export async function handleMutationTool(
         return NextResponse.json(
           { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({
             deletedCount: wordsToDelete.length,
-            deletedQuizzesCount: subQuizIds.length,
+            deletedQuizzesCount: txRes.result.deletedQuizzesCount + subQuizIds.length,
             deletedWords: wordsToDelete.map((word) => ({ id: word.id, setId: word.setId, term: word.term })),
           }, null, 2) }] } },
           { headers: CORS_HEADERS }
