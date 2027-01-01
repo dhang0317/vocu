@@ -915,7 +915,12 @@ export async function handleMutationTool(
             });
           const remainingWords = current.words.filter((word) => word.setId !== targetSet.id);
           const belowDividerSetIds = new Set(remainingSets.filter((set) => set.belowDivider === true).map((set) => set.id));
+          const orderedRemainingSets = [
+            ...remainingSets.filter((set) => !set.belowDivider),
+            ...remainingSets.filter((set) => set.belowDivider === true),
+          ];
           const wordByTerm = new Map<string, WordItem>();
+          const wordByTermBySet = new Map<string, Map<string, WordItem>>();
           for (const word of remainingWords) {
             const key = String(word.term || '').trim().toLowerCase();
             if (!key) continue;
@@ -923,6 +928,12 @@ export async function handleMutationTool(
             if (!existing || (belowDividerSetIds.has(existing.setId) && !belowDividerSetIds.has(word.setId))) {
               wordByTerm.set(key, word);
             }
+            let setTerms = wordByTermBySet.get(word.setId);
+            if (!setTerms) {
+              setTerms = new Map<string, WordItem>();
+              wordByTermBySet.set(word.setId, setTerms);
+            }
+            if (!setTerms.has(key)) setTerms.set(key, word);
           }
 
           const findMatch = (quiz: QuizItem): WordItem | undefined => {
@@ -938,13 +949,20 @@ export async function handleMutationTool(
               candidates.push(String(quiz.targetTerm));
             }
             const uniqueCandidates = Array.from(new Set(candidates.map((term) => term.trim().toLowerCase()).filter(Boolean)));
-            const matches = uniqueCandidates
-              .map((candidate) => wordByTerm.get(candidate))
-              .filter((word): word is WordItem => Boolean(word));
             if (quiz.type === 'word_bank_cloze') {
-              return matches.length >= Math.min(8, uniqueCandidates.length) ? matches[0] : undefined;
+              if (uniqueCandidates.length === 0) return undefined;
+              const requiredMatches = Math.min(8, uniqueCandidates.length);
+              for (const set of orderedRemainingSets) {
+                const setTerms = wordByTermBySet.get(set.id);
+                if (!setTerms) continue;
+                const matches = uniqueCandidates
+                  .map((candidate) => setTerms.get(candidate))
+                  .filter((word): word is WordItem => Boolean(word));
+                if (matches.length >= requiredMatches) return matches[0];
+              }
+              return undefined;
             }
-            return matches[0];
+            return uniqueCandidates.map((candidate) => wordByTerm.get(candidate)).find(Boolean);
           };
           const reassignQuiz = (quiz: QuizItem, match: WordItem): QuizItem =>
             quiz.type === 'word_bank_cloze'
@@ -1013,7 +1031,12 @@ export async function handleMutationTool(
         const belowDividerSetIds = new Set(
           txRes.result.remainingSets.filter((set) => set.belowDivider === true).map((set) => set.id)
         );
+        const orderedRemainingSets = [
+          ...txRes.result.remainingSets.filter((set) => !set.belowDivider),
+          ...txRes.result.remainingSets.filter((set) => set.belowDivider === true),
+        ];
         const wordByTerm = new Map<string, WordItem>();
+        const wordByTermBySet = new Map<string, Map<string, WordItem>>();
         for (const word of txRes.result.remainingWords) {
           const key = String(word.term || '').trim().toLowerCase();
           if (!key) continue;
@@ -1021,6 +1044,12 @@ export async function handleMutationTool(
           if (!existing || (belowDividerSetIds.has(existing.setId) && !belowDividerSetIds.has(word.setId))) {
             wordByTerm.set(key, word);
           }
+          let setTerms = wordByTermBySet.get(word.setId);
+          if (!setTerms) {
+            setTerms = new Map<string, WordItem>();
+            wordByTermBySet.set(word.setId, setTerms);
+          }
+          if (!setTerms.has(key)) setTerms.set(key, word);
         }
         const findSubQuizMatch = (quiz: QuizItem): WordItem | undefined => {
           const candidates: string[] = [];
@@ -1035,13 +1064,20 @@ export async function handleMutationTool(
             candidates.push(String(quiz.targetTerm));
           }
           const uniqueCandidates = Array.from(new Set(candidates.map((term) => term.trim().toLowerCase()).filter(Boolean)));
-            const matches = uniqueCandidates
-              .map((candidate) => wordByTerm.get(candidate))
-              .filter((word): word is WordItem => Boolean(word));
             if (quiz.type === 'word_bank_cloze') {
-              return matches.length >= Math.min(8, uniqueCandidates.length) ? matches[0] : undefined;
+              if (uniqueCandidates.length === 0) return undefined;
+              const requiredMatches = Math.min(8, uniqueCandidates.length);
+              for (const set of orderedRemainingSets) {
+                const setTerms = wordByTermBySet.get(set.id);
+                if (!setTerms) continue;
+                const matches = uniqueCandidates
+                  .map((candidate) => setTerms.get(candidate))
+                  .filter((word): word is WordItem => Boolean(word));
+                if (matches.length >= requiredMatches) return matches[0];
+              }
+              return undefined;
             }
-            return matches[0];
+            return uniqueCandidates.map((candidate) => wordByTerm.get(candidate)).find(Boolean);
         };
         const subQuizUpdates: QuizItem[] = [];
         const subQuizIdsToDelete: string[] = [];
