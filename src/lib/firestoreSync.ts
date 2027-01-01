@@ -32,7 +32,7 @@ function extractClozeEntryTerm(entry: unknown): string {
           ''
         )
       : '';
-  return raw.replace(/^(?:\\([A-J]\\)\\s*|[A-J][.):：]\\s*|[A-J]\\s+)/, '').trim();
+  return raw.replace(/^(?:\([A-J]\)\s*|[A-J][.):：]\s*|[A-J]\s+)/, '').trim();
 }
 
 function extractClozeEntryWordId(entry: unknown): string {
@@ -343,17 +343,11 @@ export async function updateWorkspaceTransaction<T>(
       : null;
     const bucketQuerySnap = await getDocs(bucketColRef);
     const bucketRefs = bucketQuerySnap.docs.map((bucketDoc) => bucketDoc.ref);
-    const wordBucketColRef = collection(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID, WORD_BUCKETS_SUBCOLLECTION);
-    const wordBucketQuerySnap = validateAgainstWorkspace ? await getDocs(wordBucketColRef) : null;
-    const wordBucketRefs = wordBucketQuerySnap?.docs.map((bucketDoc) => bucketDoc.ref) || [];
     return await runTransaction(db, async (tx) => {
-      const [workspaceSnap, ...readSnaps] = await Promise.all([
+      const [workspaceSnap, ...bucketSnaps] = await Promise.all([
         tx.get(workspaceRef),
         ...bucketRefs.map((bucketRef) => tx.get(bucketRef)),
-        ...wordBucketRefs.map((bucketRef) => tx.get(bucketRef)),
       ]);
-      const bucketSnaps = readSnaps.slice(0, bucketRefs.length);
-      const wordBucketSnaps = readSnaps.slice(bucketRefs.length);
       const actualUpdatedAt = workspaceSnap.exists()
         ? (workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || null
         : null;
@@ -509,11 +503,17 @@ export async function saveMcpQuizzesToSubcollection(
           : null;
     const bucketQuerySnap = await getDocs(bucketColRef);
     const bucketRefs = bucketQuerySnap.docs.map((bucketDoc) => bucketDoc.ref);
+    const wordBucketColRef = collection(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID, WORD_BUCKETS_SUBCOLLECTION);
+    const wordBucketQuerySnap = validateAgainstWorkspace ? await getDocs(wordBucketColRef) : null;
+    const wordBucketRefs = wordBucketQuerySnap?.docs.map((bucketDoc) => bucketDoc.ref) || [];
     return await runTransaction(db, async (tx) => {
-      const [workspaceSnap, ...bucketSnaps] = await Promise.all([
+      const [workspaceSnap, ...readSnaps] = await Promise.all([
         tx.get(workspaceRef),
         ...bucketRefs.map((bucketRef) => tx.get(bucketRef)),
+        ...wordBucketRefs.map((bucketRef) => tx.get(bucketRef)),
       ]);
+      const bucketSnaps = readSnaps.slice(0, bucketRefs.length);
+      const wordBucketSnaps = readSnaps.slice(bucketRefs.length);
       const actualUpdatedAt = workspaceSnap.exists()
         ? (workspaceSnap.data() as VocuWorkspaceDoc).updatedAt || null
         : null;
@@ -566,9 +566,9 @@ export async function saveMcpQuizzesToSubcollection(
           .filter((snapshot) => snapshot.exists())
           .map((snapshot) => snapshot.data() as WordBucketDoc)
           .sort((a, b) => (a.bucketIndex ?? 0) - (b.bucketIndex ?? 0));
-        const wordsFromStorage: WordItem[] = orderedWordBuckets.length > 0
-          ? orderedWordBuckets.flatMap((bucket) => Array.isArray(bucket.items) ? bucket.items : [])
-          : (Array.isArray(currentWorkspace.words) ? currentWorkspace.words : []);
+        const wordsFromStorage: WordItem[] = wordBucketRefs.length === 0
+          ? (Array.isArray(currentWorkspace.words) ? currentWorkspace.words : [])
+          : orderedWordBuckets.flatMap((bucket) => Array.isArray(bucket.items) ? bucket.items : []);
         const termsBySetId = new Map<string, Set<string>>();
         for (const item of items) {
           if (!item || !item.id) continue;
