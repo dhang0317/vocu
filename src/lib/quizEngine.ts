@@ -18,6 +18,15 @@ export interface WordPriorityAnalysis {
   reasonText: string;
 }
 
+function shuffleArr<T>(arr: T[]): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 function inScope(p: { setId: string; setIds?: Set<string> }, id: string): boolean {
   if (p.setId === 'all') return true;
   return p.setIds ? p.setIds.has(id) : id === p.setId;
@@ -35,7 +44,7 @@ function spreadByTargetTerm<T extends { targetTerm?: string }>(items: T[]): T[] 
   }
   const buckets = Array.from(groups.values());
   // 每組內部先洗牌，再依數量由多到少（同數量隨機）輪流抽題
-  for (const b of buckets) b.sort(() => Math.random() - 0.5);
+  for (const b of buckets) b.splice(0, b.length, ...shuffleArr(b));
   buckets.sort((a, b) => b.length - a.length || Math.random() - 0.5);
 
   const result: T[] = [];
@@ -45,7 +54,8 @@ function spreadByTargetTerm<T extends { targetTerm?: string }>(items: T[]): T[] 
     for (const b of buckets) {
       if (round < b.length) layer.push(b[round]);
     }
-    layer.sort(() => Math.random() - 0.5);
+    result.push(...shuffleArr(layer));
+    continue;
     result.push(...layer);
   }
   return result;
@@ -139,9 +149,6 @@ export function buildLetterHintQuizSession(params: {
   );
 
   const setWords = setId === 'all' ? words : words.filter((w) => inScope(params, w.setId));
-  const setWordIds = new Set(setWords.map((w) => w.id));
-  const setWordTerms = new Set(setWords.map((w) => String(w.term || '').trim().toLowerCase()));
-
   const isSingleWordTerm = (term?: string, pos?: string) => {
     const t = String(term || '').trim();
     if (!t) return false;
@@ -160,7 +167,7 @@ export function buildLetterHintQuizSession(params: {
       isSingleWordTerm(q.targetTerm, q.pos)
   );
 
-  const shuffled = [...candidates].sort(() => Math.random() - 0.5).slice(0, questionCount);
+  const shuffled = shuffleArr(candidates).slice(0, questionCount);
 
   return {
     questions: shuffled,
@@ -210,12 +217,11 @@ export function buildWordBankQuizSession(params: {
 
   if (availablePassages.length > 0) {
     const picked = availablePassages[Math.floor(Math.random() * availablePassages.length)];
-    const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
     const answerByWordId = new Map(picked.answers.map((a) => [a.wordId, a.blankNumber]));
-    const shuffledRawOptions = [...picked.options].sort(() => Math.random() - 0.5);
+    const shuffledRawOptions = shuffleArr(picked.options);
     const shuffledOptions = shuffledRawOptions.map((opt, idx) => ({
       ...opt,
-      letter: letters[idx],
+      letter: String.fromCharCode(65 + idx),
       correctBlankIndex: opt.correctBlankIndex ?? answerByWordId.get(opt.wordId),
     }));
 
@@ -295,15 +301,6 @@ export function buildMultipleChoiceQuizSession(params: {
   const wordById = new Map(words.map((w) => [w.id, w]));
   const wordByTerm = new Map(words.map((w) => [String(w.term || '').trim().toLowerCase(), w]));
   const LABELS: Array<'A' | 'B' | 'C' | 'D'> = ['A', 'B', 'C', 'D'];
-  const shuffleArr = <T,>(arr: T[]) => {
-    const copy = [...arr];
-    for (let i = copy.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [copy[i], copy[j]] = [copy[j], copy[i]];
-    }
-    return copy;
-  };
-
   const hasDictPlaceholder = (s: string) =>
     /\b(?:sb|sth|sb's|one's|someone|something)\b/i.test(s) ||
     /[~/()\[\]…=]/.test(s) ||
