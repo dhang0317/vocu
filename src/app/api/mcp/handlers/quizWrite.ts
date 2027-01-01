@@ -1348,7 +1348,9 @@ export async function handleQuizWriteTool(
           }
 
           if ('targetTerm' in nextItem && existing.type !== 'word_bank_cloze' &&
-              (nextItem.setId !== existing.setId || nextItem.targetTerm !== existing.targetTerm)) {
+              (nextItem.setId !== existing.setId ||
+                nextItem.targetTerm !== existing.targetTerm ||
+                ('pos' in nextItem && 'pos' in existing && nextItem.pos !== existing.pos))) {
             const targetWords = workspace.words.filter((word) => word.setId === nextItem.setId);
             const sourceWord = workspace.words.find((word) => word.id === existing.wordId);
             const targetPos = 'pos' in nextItem
