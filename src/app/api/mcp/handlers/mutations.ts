@@ -482,6 +482,14 @@ export async function handleMutationTool(
           | 'plane'
           | 'credit-card';
 
+        const validIcons = new Set(['book', 'graduation-cap', 'briefcase', 'bookmark', 'plane', 'credit-card']);
+        if (!validIcons.has(icon)) {
+          return NextResponse.json(
+            { jsonrpc: '2.0', id, error: { code: -32602, message: `不支援的單字集 icon：${icon}` } },
+            { headers: CORS_HEADERS }
+          );
+        }
+
         const newSet = {
           id: `set-mcp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           title,
