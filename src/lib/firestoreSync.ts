@@ -506,13 +506,16 @@ export async function saveMcpQuizzesToSubcollection(
         const deletingWords = currentWorkspace.deletingWords || [];
         const normalizeTerm = (value: unknown) => String(value || '').trim().toLowerCase();
         const referencesDeletingWord = (item: QuizItem) => deletingWords.some((word) => {
-          if (item.setId !== word.setId) return false;
           if ('wordId' in item && item.wordId === word.id) return true;
+          if (item.type === 'word_bank_cloze' &&
+              [...(item.options || []), ...(item.answers || [])].some((entry) => entry.wordId === word.id)) {
+            return true;
+          }
+          if (item.setId !== word.setId) return false;
           if ('targetTerm' in item && normalizeTerm(item.targetTerm) === normalizeTerm(word.term)) return true;
           if (item.type === 'word_bank_cloze') {
-            return [...(item.options || []), ...(item.answers || [])].some((entry) =>
-              (entry.wordId && entry.wordId === word.id) ||
-              normalizeTerm(entry.term) === normalizeTerm(word.term)
+            return [...(item.options || []), ...(item.answers || [])].some(
+              (entry) => normalizeTerm(entry.term) === normalizeTerm(word.term)
             );
           }
           return false;
