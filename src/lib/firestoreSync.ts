@@ -203,7 +203,7 @@ function mergeObjectChanges<T extends Record<string, unknown>>(
 ): T | undefined {
   if (!baseValue && !nextValue) return currentValue;
   if (!baseValue) return { ...(currentValue || {} as T), ...(nextValue || {} as T) } as T;
-  const merged = { ...(currentValue || {}) } as T;
+  const merged: Record<string, unknown> = { ...(currentValue || {}) };
   const base = baseValue || ({} as T);
   const next = nextValue || ({} as T);
   const keys = new Set([...Object.keys(base), ...Object.keys(next)]);
@@ -216,7 +216,7 @@ function mergeObjectChanges<T extends Record<string, unknown>>(
       merged[key] = next[key];
     }
   }
-  return merged;
+  return merged as T;
 }
 
 function mergeUserSettingsChanges(
