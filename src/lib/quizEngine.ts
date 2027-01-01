@@ -55,8 +55,6 @@ function spreadByTargetTerm<T extends { targetTerm?: string }>(items: T[]): T[] 
       if (round < b.length) layer.push(b[round]);
     }
     result.push(...shuffleArr(layer));
-    continue;
-    result.push(...layer);
   }
   return result;
 }
