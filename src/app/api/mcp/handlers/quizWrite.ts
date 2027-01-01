@@ -10,7 +10,7 @@ import {
 } from '@/lib/firestoreSync';
 import { computeQuestionHash } from '@/lib/masking';
 import { getSentenceComplexity } from '@/lib/quizEngine';
-import { buildTermSet, validateQuizAgainstTerms } from '@/lib/quizValidation';
+import { buildTermSet, termInSet, validateQuizAgainstTerms } from '@/lib/quizValidation';
 import { QuizItem } from '@/types/vocu';
 import {
   getLemmaCandidates,
@@ -44,9 +44,11 @@ export async function handleQuizWriteTool(
           workspace.wordSets.map((s) => [s.title.trim().toLowerCase(), s])
         );
         const wordsBySetId = new Map<string, Set<string>>();
-        for (const w of workspace.words) {
-          if (!wordsBySetId.has(w.setId)) wordsBySetId.set(w.setId, new Set());
-          wordsBySetId.get(w.setId)!.add(w.term.trim().toLowerCase());
+        for (const set of workspace.wordSets) {
+          wordsBySetId.set(
+            set.id,
+            buildTermSet(workspace.words.filter((word) => word.setId === set.id))
+          );
         }
         const resolveItemSetId = (rawSetId?: string): string | null => {
           const raw = (rawSetId || (typeof args.setId === 'string' ? args.setId : '') || '').trim();
@@ -259,7 +261,7 @@ export async function handleQuizWriteTool(
               item.options
                 .map((o) => {
                   const raw = o as unknown;
-                  if (typeof raw === 'string') return raw.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/i, '').trim().toLowerCase();
+                  if (typeof raw === 'string') return raw.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/, '').trim().toLowerCase();
                   const obj = (raw || {}) as Record<string, unknown>;
                   return String(obj.term || obj.word || obj.text || obj.value || '').trim().toLowerCase();
                 })
@@ -280,10 +282,7 @@ export async function handleQuizWriteTool(
             }
             if (allowedTerms && allowedTerms.size > 0) {
               for (const optTerm of uniqueTerms) {
-                const matched =
-                  allowedTerms.has(optTerm) ||
-                  getLemmaCandidates(optTerm).some((c) => allowedTerms.has(c));
-                if (!matched) {
+                if (!termInSet(allowedTerms, optTerm)) {
                   return NextResponse.json(
                     {
                       jsonrpc: '2.0',
@@ -306,7 +305,7 @@ export async function handleQuizWriteTool(
               let letter = wbLetters[idx];
               let term = '';
               if (typeof raw === 'string') {
-                term = raw.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/i, '').trim().toLowerCase();
+                term = raw.replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/, '').trim().toLowerCase();
               } else if (raw && typeof raw === 'object') {
                 const obj = raw as Record<string, unknown>;
                 letter = String(obj.letter || obj.label || wbLetters[idx]).replace(/[()]/g, '').toUpperCase().slice(0, 1);
@@ -318,7 +317,7 @@ export async function handleQuizWriteTool(
               const aObj = (ans || {}) as unknown as Record<string, unknown>;
               const bNum = Number(aObj.blankNumber || aObj.blank_index || 0);
               const aLetter = String(aObj.optionLetter || aObj.letter || aObj.answer || '').replace(/[()]/g, '').toUpperCase().slice(0, 1);
-              const aTerm = String(aObj.term || aObj.word || aObj.text || '').replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/i, '').trim().toLowerCase();
+              const aTerm = String(aObj.term || aObj.word || aObj.text || '').replace(/^(?:\([A-J]\)\s*|[A-J][\.\)\:]\s*|[A-J]\s+)/, '').trim().toLowerCase();
               const aExplanation = String(aObj.explanation || '').trim();
               if (!aExplanation) {
                 return NextResponse.json(
@@ -513,8 +512,8 @@ export async function handleQuizWriteTool(
               }
               if (allowedTerms && allowedTerms.size > 0) {
                 for (const o of validOpts) {
-                  const t = extractMcTerm(o).toLowerCase();
-                  if (t && !allowedTerms.has(t)) {
+                  const t = extractMcTerm(o);
+                  if (t && !termInSet(allowedTerms, t)) {
                     return NextResponse.json(
                       {
                         jsonrpc: '2.0',
@@ -627,18 +626,19 @@ export async function handleQuizWriteTool(
             ...extraWordPatch,
             ...mcOptionsPatch,
             ...complexityPatch,
+            ...(item.type !== 'word_bank_cloze'
+              ? { explanation: toTraditionalTW(String(item.explanation || '').trim()) }
+              : {}),
             setId: resolvedSetId,
             id: item.id || `quiz-mcp-${Date.now()}-${idx}`,
-            questionHash:
-              item.questionHash ||
-              computeQuestionHash(String(fallbackText || `${Date.now()}-${idx}`)),
+            questionHash: computeQuestionHash(String(fallbackText || `${Date.now()}-${idx}`)),
             createdAt: item.createdAt || new Date().toISOString(),
             source: item.source || ('mcp_agent' as const),
           };
         });
 
         // Built-in questionHash dedup (same normalization as check_question_hash)
-        const existingSubQuizzes = await loadMcpQuizzesFromSubcollection();
+        const existingSubQuizzes = await loadMcpQuizzesFromSubcollection(true);
         const existingHashes = new Set<string>();
         for (const q of [...workspace.quizBank, ...existingSubQuizzes]) {
           if (q.questionHash) existingHashes.add(q.questionHash);
@@ -763,7 +763,7 @@ export async function handleQuizWriteTool(
               }).length;
               if (samePosCount < 3) {
                 warnings.push({
-                  index: idx,
+                  index: dedupedOrigIndices[idx] ?? idx,
                   targetTerm: q.targetTerm,
                   code: 'INSUFFICIENT_SAME_POS_DISTRACTORS',
                   detail: `目標單字集同詞性（${targetPos}）干擾項僅 ${samePosCount} 個（不足 3 個），前端動態抽選項時會降級混用其他詞性。`,
@@ -846,11 +846,17 @@ export async function handleQuizWriteTool(
             ...promotedSets.filter((s) => touchedSetIds.has(s.id)),
             ...promotedSets.filter((s) => !touchedSetIds.has(s.id)),
           ];
-          await saveWorkspaceToFirestore({
+          const promoteRes = await saveWorkspaceToFirestore({
             ...workspace,
             wordSets: reorderedSets,
             updatedAt: new Date().toISOString(),
-          });
+          }, workspace);
+          if (!promoteRes.ok) {
+            return NextResponse.json(
+              { jsonrpc: '2.0', id, error: { code: -32603, message: `題目已儲存，但置頂單字集失敗：${promoteRes.error}` } },
+              { status: 500, headers: CORS_HEADERS }
+            );
+          }
         }
 
         return NextResponse.json(
@@ -905,7 +911,7 @@ export async function handleQuizWriteTool(
             .replace(/[a-zA-Z]*_{3,}[a-zA-Z]*/g, '{{BLANK}}')
             .trim();
 
-        const subQuizzes = await loadMcpQuizzesFromSubcollection();
+        const subQuizzes = await loadMcpQuizzesFromSubcollection(true);
         const subMap = new Map(subQuizzes.map((q) => [q.id, q]));
         const mainIndexMap = new Map(workspace.quizBank.map((q, idx) => [q.id, idx]));
         const nextMainBank = [...workspace.quizBank];
@@ -929,10 +935,15 @@ export async function handleQuizWriteTool(
             continue;
           }
 
-          const nextSetId =
-            typeof patch.setId === 'string' && patch.setId.trim()
-              ? resolveSetId(patch.setId) || existing.setId
-              : existing.setId;
+          const requestedSetId = typeof patch.setId === 'string' ? patch.setId.trim() : '';
+          const resolvedRequestedSetId = requestedSetId ? resolveSetId(requestedSetId) : null;
+          if (requestedSetId && !resolvedRequestedSetId) {
+            return NextResponse.json(
+              { jsonrpc: '2.0', id, error: { code: -32602, message: `找不到單字集：${requestedSetId}` } },
+              { headers: CORS_HEADERS }
+            );
+          }
+          const nextSetId = resolvedRequestedSetId || existing.setId;
 
           let nextItem: QuizItem;
           if (existing.type === 'word_bank_cloze') {
@@ -1057,6 +1068,30 @@ export async function handleQuizWriteTool(
             };
           }
 
+          if (existing.type !== 'word_bank_cloze' &&
+              (nextItem.setId !== existing.setId || nextItem.targetTerm !== existing.targetTerm)) {
+            const targetTerms = new Map<string, string>();
+            for (const word of workspace.words) {
+              if (word.setId !== nextItem.setId) continue;
+              const key = String(word.term || '').trim().toLowerCase();
+              if (key && !targetTerms.has(key)) targetTerms.set(key, word.id);
+              const normalized = normalizePhraseFormula(key);
+              if (normalized && !targetTerms.has(normalized)) targetTerms.set(normalized, word.id);
+            }
+            const reboundWordId = matchTermInMap(
+              targetTerms,
+              String(nextItem.targetTerm || ''),
+              'baseTerm' in nextItem ? String(nextItem.baseTerm || '') : ''
+            );
+            if (!reboundWordId) {
+              return NextResponse.json(
+                { jsonrpc: '2.0', id, error: { code: -32602, message: `目標單字集「${nextItem.setId}」找不到目標單字「${nextItem.targetTerm}」，未更新題目。` } },
+                { headers: CORS_HEADERS }
+              );
+            }
+            nextItem = { ...nextItem, wordId: reboundWordId };
+          }
+
           if (fromSub) {
             subMap.set(targetId, nextItem);
             subItemsToSave.push(nextItem);
@@ -1086,7 +1121,7 @@ export async function handleQuizWriteTool(
             ...workspace,
             quizBank: nextMainBank,
             updatedAt: new Date().toISOString(),
-          });
+          }, workspace);
           if (!mainRes.ok) {
             return NextResponse.json(
               {
@@ -1122,12 +1157,12 @@ export async function handleQuizWriteTool(
 
       if (toolName === 'delete_quiz_items') {
         let quizIds = Array.isArray(args.quizIds)
-          ? args.quizIds.map((x: unknown) => String(x).trim()).filter(Boolean)
+          ? Array.from(new Set(args.quizIds.map((x: unknown) => String(x).trim()).filter(Boolean)))
           : [];
         const filterObj =
           args.filter && typeof args.filter === 'object' ? (args.filter as Record<string, unknown>) : null;
         if (quizIds.length === 0 && filterObj) {
-          const subQ = await loadMcpQuizzesFromSubcollection();
+          const subQ = await loadMcpQuizzesFromSubcollection(true);
           const answeredSet = new Set(
             (workspace.practiceLogs || []).map((l) => l.questionHash).filter((h): h is string => Boolean(h && h.trim()))
           );
@@ -1167,9 +1202,10 @@ export async function handleQuizWriteTool(
           if (typeof filterObj.targetTerm === 'string' && filterObj.targetTerm.trim()) {
             const cands = new Set(getLemmaCandidates(filterObj.targetTerm));
             matched = matched.filter(
-              (q) =>
-                q.type !== 'word_bank_cloze' &&
-                getLemmaCandidates(String(q.targetTerm || '')).some((c) => cands.has(c))
+              (q) => {
+                const term = q.type === 'word_bank_cloze' ? String(q.title || '') : String(q.targetTerm || '');
+                return getLemmaCandidates(term).some((c) => cands.has(c));
+              }
             );
           }
           if (typeof filterObj.isAnswered === 'boolean') {
@@ -1250,7 +1286,7 @@ export async function handleQuizWriteTool(
 
       if (toolName === 'move_quiz_items') {
         const quizIds = Array.isArray(args.quizIds)
-          ? (args.quizIds as unknown[]).map((v) => String(v || '').trim()).filter(Boolean)
+          ? Array.from(new Set((args.quizIds as unknown[]).map((v) => String(v || '').trim()).filter(Boolean)))
           : [];
         const rawTargetSet = String(args.targetSetId || '').trim();
         if (quizIds.length === 0 || !rawTargetSet) {
@@ -1287,7 +1323,7 @@ export async function handleQuizWriteTool(
           if (np && !targetTermsMap.has(np)) targetTermsMap.set(np, w.id);
         }
 
-        const subQuizzes = await loadMcpQuizzesFromSubcollection();
+        const subQuizzes = await loadMcpQuizzesFromSubcollection(true);
         const subMap = new Map(subQuizzes.map((q) => [q.id, q]));
         const mainIndexMap = new Map(workspace.quizBank.map((q, idx) => [q.id, idx]));
         const nextMainBank = [...workspace.quizBank];
@@ -1345,7 +1381,7 @@ export async function handleQuizWriteTool(
             ...workspace,
             quizBank: nextMainBank,
             updatedAt: new Date().toISOString(),
-          });
+          }, workspace);
           if (!mainRes.ok) {
             return NextResponse.json(
               {
