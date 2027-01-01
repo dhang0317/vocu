@@ -1039,7 +1039,8 @@ export async function handleMutationTool(
           }
           if (removedSubQuizHashes.size > 0) {
             const ratingsRes = await updateWorkspaceTransaction((current) => {
-              if (!current?.settings?.questionRatings) return { error: '題庫已清理，但評分資料未能讀取，請重試。' };
+              if (!current) return { error: '找不到工作區資料。' };
+              if (!current.settings?.questionRatings) return { next: current, result: undefined };
               const questionRatings = Object.fromEntries(
                 Object.entries(current.settings.questionRatings).filter(([hash]) => !removedSubQuizHashes.has(hash))
               );
