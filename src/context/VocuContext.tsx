@@ -1094,6 +1094,21 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     const targetWord = words.find((w) => w.id === id);
     const targetTerm = targetWord?.term.trim().toLowerCase() || '';
     const targetSetId = targetWord?.setId || '';
+    const referencesTargetWord = (quiz: QuizItem): boolean => {
+      if ('wordId' in quiz && quiz.wordId === id) return true;
+      // Match legacy term-only records within the same set; never cross-delete
+      // another set's quiz when the same term exists more than once.
+      if (!targetSetId || quiz.setId !== targetSetId) return false;
+      if ('targetTerm' in quiz && targetTerm &&
+          String(quiz.targetTerm || '').trim().toLowerCase() === targetTerm) return true;
+      if (quiz.type !== 'word_bank_cloze') return false;
+      // Word-bank options and answers both carry word references. Checking
+      // only answers leaves a stale option behind when the deleted word is a distractor.
+      return [...(quiz.options || []), ...(quiz.answers || [])].some((reference) =>
+        reference.wordId === id ||
+        Boolean(targetTerm && reference.term.trim().toLowerCase() === targetTerm)
+      );
+    };
     try {
       // Restrict the lookup to this word's set instead of downloading every
       // quiz in the workspace. Fall back to a full lookup only for an orphaned ID.
@@ -1101,23 +1116,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         ? await loadMcpQuizzesBySetId(targetSetId)
         : await loadMcpQuizzesFromSubcollection(true);
       const quizIds = allQuizzes
-        .filter((q) => {
-          if ('wordId' in q && q.wordId === id) return true;
-          // Legacy quizzes without wordId must match both term and set.
-          // Matching by term alone could delete another set's same-word quiz.
-          if (!targetTerm || !targetSetId || q.setId !== targetSetId) return false;
-          if ('targetTerm' in q && String(q.targetTerm || '').trim().toLowerCase() === targetTerm) return true;
-          if (q.type === 'word_bank_cloze') {
-            return (q.answers || []).some((answer) => {
-              const answerTerm =
-                typeof answer === 'string'
-                  ? answer
-                  : String((answer as unknown as Record<string, unknown>)?.term || '');
-              return answerTerm.trim().toLowerCase() === targetTerm;
-            });
-          }
-          return false;
-        })
+        .filter(referencesTargetWord)
         .map((q) => q.id);
       const deleteRes = await deleteMcpQuizzesFromSubcollection(quizIds);
       if (!deleteRes.ok) {
@@ -1131,17 +1130,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
 
     setWords((prev) => prev.filter((w) => w.id !== id));
     setPracticeLogs((prev) => prev.filter((l) => l.wordId !== id));
-    setQuizBank((prev) =>
-      prev.filter((q) => {
-        if ('wordId' in q && q.wordId === id) return false;
-        if (!targetWord || q.setId !== targetWord.setId || !targetTerm) return true;
-        if ('targetTerm' in q && q.targetTerm.trim().toLowerCase() === targetTerm) return false;
-        if (q.type === 'word_bank_cloze') {
-          return !q.answers.some((answer) => answer.term.trim().toLowerCase() === targetTerm);
-        }
-        return true;
-      })
-    );
+    setQuizBank((prev) => prev.filter((quiz) => !referencesTargetWord(quiz)));
     return true;
   }, [words]);
 
