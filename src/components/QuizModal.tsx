@@ -122,7 +122,7 @@ export function QuizModal() {
     }
     // Reference sessionSeed so clicking "根據最新記錄重新組題" re-runs the engine with updated PracticeLog
     void sessionSeed;
-    const scopeIds = new Set<string>([activeQuiz.setId]);
+    const scopeIds = new Set<string>([activeQuiz.setId, ...(activeQuiz.setIds || [])]);
     for (const ws of wordSets) if (ws.parentId === activeQuiz.setId) scopeIds.add(ws.id);
 
     if (activeQuiz.questionType === 'word_bank_cloze') {
