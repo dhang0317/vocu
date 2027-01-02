@@ -842,7 +842,12 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       setWordSets((prev) => {
         const draggedIdx = prev.findIndex((s) => s.id === draggedId);
         if (draggedIdx === -1) return prev;
-        const dragged = { ...prev[draggedIdx], belowDivider: targetBelowDivider };
+        const target = targetId ? prev.find((s) => s.id === targetId) : undefined;
+        const dragged = {
+          ...prev[draggedIdx],
+          belowDivider: targetBelowDivider,
+          ...(target ? { pinned: Boolean(target.pinned) } : {}),
+        };
         const without = prev.filter((s) => s.id !== draggedId);
         if (!targetId) {
           return [...without, dragged];
