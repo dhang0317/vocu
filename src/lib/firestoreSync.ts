@@ -1,4 +1,4 @@
-import { doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, getDocs, query, where, writeBatch, runTransaction, limit as firestoreLimit } from 'firebase/firestore';
+import { doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, getDocs, getDocsFromCache, query, where, writeBatch, runTransaction, limit as firestoreLimit } from 'firebase/firestore';
 import { db } from './firebase';
 import { WordSet, WordItem, PracticeLog, QuizItem, UserSettings } from '@/types/vocu';
 import { buildTermSet, validateQuizAgainstTerms } from './quizValidation';
@@ -780,6 +780,37 @@ export async function loadMcpQuizzesFromSubcollection(
       DEFAULT_DOC_ID,
       QUIZ_BUCKETS_SUBCOLLECTION
     );
+    if (!forceRefresh && typeof window !== 'undefined') {
+      try {
+        const [cachedLegacy, cachedBucket] = await Promise.all([
+          getDocsFromCache(legacyColRef),
+          getDocsFromCache(bucketColRef),
+        ]);
+        const cachedMerged = new Map<string, QuizItem>();
+        cachedLegacy.forEach((d) => {
+          const q = d.data() as QuizItem;
+          if (q && q.id) cachedMerged.set(q.id, q);
+        });
+        cachedBucket.forEach((d) => {
+          const data = d.data() as QuizBucketDoc;
+          if (Array.isArray(data.items)) {
+            for (const q of data.items) {
+              if (q && q.id) cachedMerged.set(q.id, q);
+            }
+          }
+        });
+        if (cachedMerged.size > 0) {
+          const cachedItems = Array.from(cachedMerged.values());
+          mcpQuizzesCache = { items: cachedItems, expiresAt: Date.now() + MCP_QUIZZES_CACHE_TTL_MS };
+          // Silently refresh from server in background
+          void loadMcpQuizzesFromSubcollection(true).catch(() => {});
+          return cachedItems;
+        }
+      } catch {
+        // Cache miss or unavailable; fall through to server fetch
+      }
+    }
+
     const [legacySnap, bucketSnap] = await Promise.all([
       getDocs(legacyColRef),
       getDocs(bucketColRef),
