@@ -456,10 +456,12 @@ export async function updateWorkspaceTransaction<T>(
 }
 
 let mcpQuizzesCache: { items: QuizItem[]; expiresAt: number } | null = null;
+let mcpQuizzesInflightPromise: Promise<QuizItem[]> | null = null;
 const MCP_QUIZZES_CACHE_TTL_MS = 60_000;
 
 export function invalidateMcpQuizzesCache() {
   mcpQuizzesCache = null;
+  mcpQuizzesInflightPromise = null;
 }
 
 const QUIZ_BUCKETS_SUBCOLLECTION = 'quiz_buckets';
@@ -767,6 +769,101 @@ export async function loadMcpQuizzesFromSubcollection(
   if (!forceRefresh && mcpQuizzesCache && Date.now() < mcpQuizzesCache.expiresAt) {
     return mcpQuizzesCache.items;
   }
+  if (!forceRefresh && mcpQuizzesInflightPromise) {
+    return mcpQuizzesInflightPromise;
+  }
+  const run = async (): Promise<QuizItem[]> => {
+    try {
+      const legacyColRef = collection(
+        db,
+        WORKSPACE_COLLECTION,
+        DEFAULT_DOC_ID,
+        LEGACY_QUIZZES_SUBCOLLECTION
+      );
+      const bucketColRef = collection(
+        db,
+        WORKSPACE_COLLECTION,
+        DEFAULT_DOC_ID,
+        QUIZ_BUCKETS_SUBCOLLECTION
+      );
+      if (!forceRefresh && typeof window !== 'undefined') {
+        try {
+          const [cachedLegacy, cachedBucket] = await Promise.all([
+            getDocsFromCache(legacyColRef),
+            getDocsFromCache(bucketColRef),
+          ]);
+          const cachedMerged = new Map<string, QuizItem>();
+          cachedLegacy.forEach((d) => {
+            const q = d.data() as QuizItem;
+            if (q && q.id) cachedMerged.set(q.id, q);
+          });
+          cachedBucket.forEach((d) => {
+            const data = d.data() as QuizBucketDoc;
+            if (Array.isArray(data.items)) {
+              for (const q of data.items) {
+                if (q && q.id) cachedMerged.set(q.id, q);
+              }
+            }
+          });
+          if (cachedMerged.size > 0) {
+            const cachedItems = Array.from(cachedMerged.values());
+            mcpQuizzesCache = { items: cachedItems, expiresAt: Date.now() + MCP_QUIZZES_CACHE_TTL_MS };
+            return cachedItems;
+          }
+        } catch {
+          // Cache miss or unavailable; fall through to server fetch
+        }
+      }
+
+      const [legacySnap, bucketSnap] = await Promise.all([
+        getDocs(legacyColRef),
+        getDocs(bucketColRef),
+      ]);
+
+      const merged = new Map<string, QuizItem>();
+      legacySnap.forEach((d) => {
+        const q = d.data() as QuizItem;
+        if (q && q.id) merged.set(q.id, q);
+      });
+      // Bucketed items take precedence over legacy per-item docs
+      bucketSnap.forEach((d) => {
+        const data = d.data() as QuizBucketDoc;
+        if (Array.isArray(data.items)) {
+          for (const q of data.items) {
+            if (q && q.id) merged.set(q.id, q);
+          }
+        }
+      });
+
+      const items = Array.from(merged.values());
+      mcpQuizzesCache = { items, expiresAt: Date.now() + MCP_QUIZZES_CACHE_TTL_MS };
+      return items;
+    } catch (err) {
+      console.error('Firestore quiz collection load error:', err);
+      throw err;
+    }
+  };
+
+  if (forceRefresh) {
+    return run();
+  }
+  const p = run().finally(() => {
+    if (mcpQuizzesInflightPromise === p) {
+      mcpQuizzesInflightPromise = null;
+    }
+  });
+  mcpQuizzesInflightPromise = p;
+  return p;
+}
+
+export async function loadMcpQuizzesBySetId(setId: string): Promise<QuizItem[]> {
+  if (mcpQuizzesCache && Date.now() < mcpQuizzesCache.expiresAt) {
+    return mcpQuizzesCache.items.filter((q) => q.setId === setId);
+  }
+  if (mcpQuizzesInflightPromise) {
+    const all = await mcpQuizzesInflightPromise;
+    return all.filter((q) => q.setId === setId);
+  }
   try {
     const legacyColRef = collection(
       db,
@@ -780,11 +877,14 @@ export async function loadMcpQuizzesFromSubcollection(
       DEFAULT_DOC_ID,
       QUIZ_BUCKETS_SUBCOLLECTION
     );
-    if (!forceRefresh && typeof window !== 'undefined') {
+    const bucketQuery = query(bucketColRef, where('setId', '==', setId));
+    const legacyQuery = query(legacyColRef, where('setId', '==', setId));
+
+    if (typeof window !== 'undefined') {
       try {
-        const [cachedLegacy, cachedBucket] = await Promise.all([
-          getDocsFromCache(legacyColRef),
-          getDocsFromCache(bucketColRef),
+        const [cachedBucket, cachedLegacy] = await Promise.all([
+          getDocsFromCache(bucketQuery),
+          getDocsFromCache(legacyQuery),
         ]);
         const cachedMerged = new Map<string, QuizItem>();
         cachedLegacy.forEach((d) => {
@@ -800,63 +900,18 @@ export async function loadMcpQuizzesFromSubcollection(
           }
         });
         if (cachedMerged.size > 0) {
-          const cachedItems = Array.from(cachedMerged.values());
-          mcpQuizzesCache = { items: cachedItems, expiresAt: Date.now() + MCP_QUIZZES_CACHE_TTL_MS };
-          return cachedItems;
+          return Array.from(cachedMerged.values());
         }
       } catch {
-        // Cache miss or unavailable; fall through to server fetch
+        // Cache miss; fall through to network query
       }
     }
 
-    const [legacySnap, bucketSnap] = await Promise.all([
-      getDocs(legacyColRef),
-      getDocs(bucketColRef),
-    ]);
-
-    const merged = new Map<string, QuizItem>();
-    legacySnap.forEach((d) => {
-      const q = d.data() as QuizItem;
-      if (q && q.id) merged.set(q.id, q);
-    });
-    // Bucketed items take precedence over legacy per-item docs
-    bucketSnap.forEach((d) => {
-      const data = d.data() as QuizBucketDoc;
-      if (Array.isArray(data.items)) {
-        for (const q of data.items) {
-          if (q && q.id) merged.set(q.id, q);
-        }
-      }
-    });
-
-    const items = Array.from(merged.values());
-    mcpQuizzesCache = { items, expiresAt: Date.now() + MCP_QUIZZES_CACHE_TTL_MS };
-    return items;
-  } catch (err) {
-    console.error('Firestore quiz collection load error:', err);
-    throw err;
-  }
-}
-
-export async function loadMcpQuizzesBySetId(setId: string): Promise<QuizItem[]> {
-  try {
-    const legacyColRef = collection(
-      db,
-      WORKSPACE_COLLECTION,
-      DEFAULT_DOC_ID,
-      LEGACY_QUIZZES_SUBCOLLECTION
-    );
-    const bucketColRef = collection(
-      db,
-      WORKSPACE_COLLECTION,
-      DEFAULT_DOC_ID,
-      QUIZ_BUCKETS_SUBCOLLECTION
-    );
     // Read both storage formats completely. A timeout must not be treated as
     // an empty legacy collection, otherwise older quizzes silently disappear.
     const [bucketSnap, legacySnap] = await Promise.all([
-      getDocs(query(bucketColRef, where('setId', '==', setId))),
-      getDocs(query(legacyColRef, where('setId', '==', setId))),
+      getDocs(bucketQuery),
+      getDocs(legacyQuery),
     ]);
 
     const merged = new Map<string, QuizItem>();
