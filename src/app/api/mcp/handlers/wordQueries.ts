@@ -4,6 +4,7 @@ import {
   VocuWorkspaceDoc,
   loadMcpQuizzesBySetId,
   loadMcpQuizzesFromSubcollection,
+  loadWordsBySetIdFromIndex,
 } from '@/lib/firestoreSync';
 import { QuizItem } from '@/types/vocu';
 import {
@@ -52,7 +53,20 @@ export async function handleWordQueryTool(
           }
           const offset = typeof args.offset === 'number' && args.offset > 0 ? Math.floor(args.offset) : 0;
           const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 100;
-          const setWords = workspace.words.filter((w) => getWordSetIds(w).some((setId) => targetSetIds.has(setId)));
+          const indexedGroups = await Promise.all(
+            Array.from(targetSetIds).map((sid) => loadWordsBySetIdFromIndex(sid))
+          );
+          const setWords = indexedGroups.every((g) => g !== null)
+            ? Array.from(
+                new Map(
+                  indexedGroups
+                    .flatMap((g) => g || [])
+                    .map((w) => [w.id, w])
+                ).values()
+              )
+            : workspace.words.filter((w) =>
+                getWordSetIds(w).some((setId) => targetSetIds.has(setId))
+              );
           const paged = setWords.slice(offset, offset + limit).map((w) => ({
             id: w.id,
             setId: w.setId,

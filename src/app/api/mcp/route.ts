@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { firebaseProjectId } from '@/lib/firebase';
-import { loadWorkspaceFromFirestore } from '@/lib/firestoreSync';
+import { loadWorkspaceFromFirestore, migrateWordsToSetBuckets } from '@/lib/firestoreSync';
 import {
   INITIAL_WORD_SETS,
   INITIAL_WORDS,
@@ -41,6 +41,7 @@ const MCP_TOOL_ACTIONS = [
   'audit_quiz_quality',
   'audit_quiz_set_assignments',
   'migrate_quizzes_to_buckets',
+  'migrate_words_to_set_buckets',
   'get_reported_issues',
   'resolve_reported_issue',
   'report_quiz_issue',
@@ -244,6 +245,21 @@ export async function POST(req: NextRequest) {
         toolName === 'delete_quiz_items';
       if (isWriteAction && !isQuizOnlyWrite) {
         invalidateMcpCache();
+      }
+
+      if (toolName === 'migrate_words_to_set_buckets') {
+        const res = await migrateWordsToSetBuckets();
+        return NextResponse.json(
+          {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              ...(res.ok ? {} : { isError: true }),
+              content: [{ type: 'text', text: JSON.stringify(res) }],
+            },
+          },
+          { headers: CORS_HEADERS }
+        );
       }
 
       const usesOwnTransaction =
