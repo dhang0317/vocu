@@ -224,6 +224,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   const workspaceWordsReadyRef = React.useRef(false);
   const autoDedupRef = React.useRef(false);
   const pendingSetEditsRef = React.useRef<Record<string, Partial<WordSet>>>({});
+  const pendingWordSetOrderRef = React.useRef<string[] | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -283,10 +284,18 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       if (Array.isArray(remote.wordSets)) {
         const pending = pendingSetEditsRef.current;
         pendingSetEditsRef.current = {};
-        setWordSets(
-          remote.wordSets.map((s) => (pending[s.id] ? { ...s, ...pending[s.id] } : s))
-        );
-        if (Object.keys(pending).length > 0) {
+        let mergedSets = remote.wordSets.map((s) => (pending[s.id] ? { ...s, ...pending[s.id] } : s));
+        const pendingOrder = pendingWordSetOrderRef.current;
+        if (pendingOrder && pendingOrder.length > 0) {
+          pendingWordSetOrderRef.current = null;
+          const rank = new Map(pendingOrder.map((id, idx) => [id, idx]));
+          mergedSets = [...mergedSets].sort(
+            (a, b) => (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER)
+          );
+          immediateSaveRef.current = true;
+        }
+        setWordSets(mergedSets);
+        if (Object.keys(pending).length > 0 || (pendingOrder && pendingOrder.length > 0)) {
           // 有本機未同步的修改：不要跳過後續的雲端儲存
           setTimeout(() => setWordSets((prev) => [...prev]), 150);
         }
@@ -1089,6 +1098,9 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         const insertIdx = draggedIdx < prev.findIndex((s) => s.id === targetId) ? targetIdx + 1 : targetIdx;
         const next = [...without];
         next.splice(insertIdx, 0, dragged);
+        if (!workspaceReadyRef.current) {
+          pendingWordSetOrderRef.current = next.map((s) => s.id);
+        }
         return next;
       });
     },
