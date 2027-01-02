@@ -790,7 +790,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       setWords((prev) =>
         prev.map((w) => {
           const target = wordToNewSet.get(w.id);
-          return target ? withWordMemberships(w, [...getWordSetIds(w).filter((id) => id !== setId), target]) : w;
+          return target ? withWordMemberships(w, Array.from(new Set([...getWordSetIds(w), setId, target]))) : w;
         })
       );
       return newSets.length;
@@ -813,7 +813,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       setWords((prev) =>
         prev.map((w) => {
           const ids = getWordSetIds(w);
-          if (!ids.some((id) => childIds.has(id))) return w;
+          if (!ids.some((id) => childIds.has(id)) || ids.includes(parentSetId)) return w;
           const nextIds = Array.from(
             new Set([...ids.filter((id) => !childIds.has(id)), parentSetId])
           );
