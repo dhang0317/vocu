@@ -69,6 +69,16 @@ export function HomeTab() {
     id: string | null;
     belowDivider: boolean;
   } | null>(null);
+  const [childSetModal, setChildSetModal] = useState<{
+    mode: 'create' | 'split' | 'merge';
+    setId: string;
+    title: string;
+    color: string;
+    icon: (typeof wordSets)[number]['icon'];
+    ownWordCount: number;
+    childCount: number;
+  } | null>(null);
+  const [childSetInput, setChildSetInput] = useState('');
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isImportMenuOpen, setIsImportMenuOpen] = useState(false);
   const [importMode, setImportMode] = useState<'words' | 'quizzes'>('words');
@@ -594,13 +604,15 @@ export function HomeTab() {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          const name = window.prompt(`在「${set.title}」底下新增子單字集名稱：`);
-                          if (!name || !name.trim()) return;
-                          addWordSet({
-                            title: name.trim(),
+                          setChildSetInput('');
+                          setChildSetModal({
+                            mode: 'create',
+                            setId: set.id,
+                            title: set.title,
                             color: set.color,
                             icon: set.icon,
-                            parentId: set.id,
+                            ownWordCount,
+                            childCount: childSets.length,
                           });
                         }}
                         className="px-2 py-1 rounded-lg bg-[#000000] border border-white/15 hover:border-white/40 text-[11px] text-zinc-200 cursor-pointer whitespace-nowrap"
@@ -612,14 +624,16 @@ export function HomeTab() {
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            const raw = window.prompt(
-                              `將「${set.title}」(${ownWordCount} 字) 拆成多個子單字集，每個子集幾個字？`,
-                              '200'
-                            );
-                            if (!raw) return;
-                            const size = parseInt(raw, 10);
-                            if (!Number.isFinite(size) || size < 10) return;
-                            splitWordSet(set.id, size);
+                            setChildSetInput('200');
+                            setChildSetModal({
+                              mode: 'split',
+                              setId: set.id,
+                              title: set.title,
+                              color: set.color,
+                              icon: set.icon,
+                              ownWordCount,
+                              childCount: childSets.length,
+                            });
                           }}
                           className="px-2 py-1 rounded-lg bg-[#000000] border border-white/15 hover:border-white/40 text-[11px] text-zinc-200 cursor-pointer whitespace-nowrap"
                         >
@@ -631,11 +645,15 @@ export function HomeTab() {
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            const ok = window.confirm(
-                              `確定要將「${set.title}」底下的 ${childSets.length} 個子單字集合併回主單字集嗎？合併後會移除子單字集，並保留所有單字與題目。`
-                            );
-                            if (!ok) return;
-                            mergeChildSets(set.id);
+                            setChildSetModal({
+                              mode: 'merge',
+                              setId: set.id,
+                              title: set.title,
+                              color: set.color,
+                              icon: set.icon,
+                              ownWordCount,
+                              childCount: childSets.length,
+                            });
                           }}
                           className="px-2 py-1 rounded-lg bg-[#000000] border border-white/15 hover:border-white/40 text-[11px] text-zinc-200 cursor-pointer whitespace-nowrap"
                         >
@@ -884,6 +902,108 @@ export function HomeTab() {
           </>
         )}
       </section>
+
+      {childSetModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => setChildSetModal(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-[#0a0a0a] border border-white/15 p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <h3 className="text-sm font-bold text-white">
+                {childSetModal.mode === 'create'
+                  ? '新增子單字集'
+                  : childSetModal.mode === 'split'
+                    ? '自動拆分單字集'
+                    : '合併子單字集'}
+              </h3>
+              <p className="text-xs text-zinc-400">
+                {childSetModal.mode === 'create'
+                  ? `在「${childSetModal.title}」底下建立新的子單字集。`
+                  : childSetModal.mode === 'split'
+                    ? `將「${childSetModal.title}」（${childSetModal.ownWordCount.toLocaleString()} 字）拆成多個子單字集，請輸入每個子集的字數（最少 10 字）。`
+                    : `確定要將「${childSetModal.title}」底下的 ${childSetModal.childCount} 個子單字集合併回主單字集嗎？合併後會移除子單字集，並保留所有單字與題目。`}
+              </p>
+            </div>
+
+            {childSetModal.mode !== 'merge' && (
+              <input
+                type={childSetModal.mode === 'split' ? 'number' : 'text'}
+                min={childSetModal.mode === 'split' ? 10 : undefined}
+                value={childSetInput}
+                onChange={(e) => setChildSetInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setChildSetModal(null);
+                  } else if (e.key === 'Enter') {
+                    if (childSetModal.mode === 'create') {
+                      const name = childSetInput.trim();
+                      if (!name) return;
+                      addWordSet({
+                        title: name,
+                        color: childSetModal.color,
+                        icon: childSetModal.icon,
+                        parentId: childSetModal.setId,
+                      });
+                      setChildSetModal(null);
+                    } else if (childSetModal.mode === 'split') {
+                      const size = parseInt(childSetInput, 10);
+                      if (!Number.isFinite(size) || size < 10) return;
+                      splitWordSet(childSetModal.setId, size);
+                      setChildSetModal(null);
+                    }
+                  }
+                }}
+                placeholder={childSetModal.mode === 'create' ? '輸入子單字集名稱' : '200'}
+                autoFocus
+                className="w-full px-3 py-2 rounded-xl bg-[#000000] border border-white/15 focus:border-white/40 outline-none text-sm text-white placeholder:text-zinc-500"
+              />
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setChildSetModal(null)}
+                className="px-3.5 py-1.5 rounded-xl bg-[#000000] border border-white/15 hover:border-white/30 text-xs font-medium text-zinc-300 cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (childSetModal.mode === 'create') {
+                    const name = childSetInput.trim();
+                    if (!name) return;
+                    addWordSet({
+                      title: name,
+                      color: childSetModal.color,
+                      icon: childSetModal.icon,
+                      parentId: childSetModal.setId,
+                    });
+                  } else if (childSetModal.mode === 'split') {
+                    const size = parseInt(childSetInput, 10);
+                    if (!Number.isFinite(size) || size < 10) return;
+                    splitWordSet(childSetModal.setId, size);
+                  } else {
+                    mergeChildSets(childSetModal.setId);
+                  }
+                  setChildSetModal(null);
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-zinc-200 text-[#000000] text-xs font-bold cursor-pointer"
+              >
+                {childSetModal.mode === 'create'
+                  ? '新增'
+                  : childSetModal.mode === 'split'
+                    ? '開始拆分'
+                    : '確認合併'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
