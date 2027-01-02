@@ -816,8 +816,15 @@ export async function handleMutationTool(
 
         if (!txRes.ok || !txRes.result) {
           return NextResponse.json(
-            { jsonrpc: '2.0', id, error: { code: -32603, message: `更新單字失敗: ${txRes.error || 'Firestore transaction failed'}` } },
-            { status: 500, headers: CORS_HEADERS }
+            {
+              jsonrpc: '2.0',
+              id,
+              result: {
+                isError: true,
+                content: [{ type: 'text', text: `更新單字失敗: ${txRes.error || 'Firestore transaction failed'}` }],
+              },
+            },
+            { status: 200, headers: CORS_HEADERS }
           );
         }
         return NextResponse.json(
