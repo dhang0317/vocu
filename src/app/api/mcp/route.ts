@@ -237,7 +237,12 @@ export async function POST(req: NextRequest) {
           (args.autoFix === true ||
             args.deleteOrphans === true ||
             args.deleteDeletedSetQuizzes === true));
-      if (isWriteAction) {
+      const isQuizOnlyWrite =
+        toolName === 'push_quiz_items' ||
+        toolName === 'update_quiz_items' ||
+        toolName === 'move_quiz_items' ||
+        toolName === 'delete_quiz_items';
+      if (isWriteAction && !isQuizOnlyWrite) {
         invalidateMcpCache();
       }
 
@@ -249,7 +254,7 @@ export async function POST(req: NextRequest) {
         toolName === 'update_words' ||
         toolName === 'delete_words' ||
         toolName === 'migrate_quizzes_to_buckets';
-      const bypassCache = isWriteAction || toolName === 'get_word_sets';
+      const bypassCache = (isWriteAction && !isQuizOnlyWrite) || toolName === 'get_word_sets';
       let loadedWorkspace = !usesOwnTransaction && !bypassCache ? getCachedWorkspace() : null;
       if (!usesOwnTransaction && !loadedWorkspace) {
         loadedWorkspace = await loadWorkspaceFromFirestore();
