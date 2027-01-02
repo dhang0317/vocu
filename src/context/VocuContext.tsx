@@ -71,6 +71,7 @@ interface VocuContextType {
   ) => void;
   deleteWordSet: (id: string) => Promise<boolean>;
   splitWordSet: (setId: string, chunkSize?: number) => number;
+  mergeChildSets: (parentSetId: string) => number;
   reorderWordSet: (draggedId: string, targetId: string | null, targetBelowDivider: boolean) => void;
 
   // WordItem CRUD & Batch Import
@@ -1079,6 +1080,37 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     [wordSets, words]
   );
 
+  const mergeChildSets = useCallback(
+    (parentSetId: string): number => {
+      const parent = wordSets.find((s) => s.id === parentSetId);
+      if (!parent) return 0;
+      const childIds = new Set(
+        wordSets.filter((s) => s.parentId === parentSetId).map((s) => s.id)
+      );
+      if (childIds.size === 0) return 0;
+
+      isRemoteUpdateRef.current = false;
+      immediateSaveRef.current = true;
+      setWordSets((prev) => prev.filter((s) => !childIds.has(s.id)));
+      setWords((prev) =>
+        prev.map((w) => {
+          const ids = getWordSetIds(w);
+          if (!ids.some((id) => childIds.has(id))) return w;
+          const nextIds = Array.from(
+            new Set([...ids.filter((id) => !childIds.has(id)), parentSetId])
+          );
+          return withWordMemberships(w, nextIds);
+        })
+      );
+      setQuizBank((prev) =>
+        prev.map((q) => (childIds.has(q.setId) ? { ...q, setId: parentSetId } : q))
+      );
+      setRecentSetId((prev) => (childIds.has(prev) ? parentSetId : prev));
+      return childIds.size;
+    },
+    [wordSets]
+  );
+
   const reorderWordSet = useCallback(
     (draggedId: string, targetId: string | null, targetBelowDivider: boolean) => {
       if (draggedId === targetId) return;
@@ -1839,6 +1871,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         updateWordSet,
         deleteWordSet,
         splitWordSet,
+        mergeChildSets,
         reorderWordSet,
         addWord,
         updateWord,

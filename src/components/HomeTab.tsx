@@ -47,6 +47,7 @@ export function HomeTab() {
     addWordSet,
     updateWordSet,
     splitWordSet,
+    mergeChildSets,
     reorderWordSet,
     batchImportWords,
     addCustomQuizItems,
@@ -623,6 +624,22 @@ export function HomeTab() {
                           className="px-2 py-1 rounded-lg bg-[#000000] border border-white/15 hover:border-white/40 text-[11px] text-zinc-200 cursor-pointer whitespace-nowrap"
                         >
                           自動拆分
+                        </button>
+                      )}
+                      {childSets.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const ok = window.confirm(
+                              `確定要將「${set.title}」底下的 ${childSets.length} 個子單字集合併回主單字集嗎？合併後會移除子單字集，並保留所有單字與題目。`
+                            );
+                            if (!ok) return;
+                            mergeChildSets(set.id);
+                          }}
+                          className="px-2 py-1 rounded-lg bg-[#000000] border border-white/15 hover:border-white/40 text-[11px] text-zinc-200 cursor-pointer whitespace-nowrap"
+                        >
+                          合併子集
                         </button>
                       )}
                     </div>
