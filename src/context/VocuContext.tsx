@@ -148,9 +148,16 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   const [practiceLogs, setPracticeLogs] = useState<PracticeLog[]>(() =>
     readStorage(STORAGE_KEYS.LOGS, INITIAL_PRACTICE_LOGS)
   );
-  const [quizBank, setQuizBank] = useState<QuizItem[]>(() =>
-    readStorage(STORAGE_KEYS.QUIZZES, INITIAL_QUIZ_BANK)
-  );
+  const [quizBank, setQuizBank] = useState<QuizItem[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(STORAGE_KEYS.QUIZZES);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return [];
+  });
   const [settings, setSettings] = useState<UserSettings>(() => ({
     ...INITIAL_USER_SETTINGS,
     ...readStorage(STORAGE_KEYS.SETTINGS, INITIAL_USER_SETTINGS),
