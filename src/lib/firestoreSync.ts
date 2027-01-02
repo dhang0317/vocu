@@ -802,8 +802,6 @@ export async function loadMcpQuizzesFromSubcollection(
         if (cachedMerged.size > 0) {
           const cachedItems = Array.from(cachedMerged.values());
           mcpQuizzesCache = { items: cachedItems, expiresAt: Date.now() + MCP_QUIZZES_CACHE_TTL_MS };
-          // Silently refresh from server in background
-          void loadMcpQuizzesFromSubcollection(true).catch(() => {});
           return cachedItems;
         }
       } catch {
