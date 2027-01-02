@@ -1,5 +1,6 @@
 'use client';
 
+import { showDarkToast } from '@/lib/toast';
 import React, { useState } from 'react';
 import { Flag, Check } from 'lucide-react';
 import { reportQuizIssue } from '@/lib/firestoreSync';
@@ -52,7 +53,7 @@ export function ReportIssueButton({
     if (correctAnswer !== undefined) payload.correctAnswer = correctAnswer;
     const res = await reportQuizIssue(payload);
     if (!res.ok) {
-      window.alert(`回報失敗：${res.error || '未知錯誤'}`);
+      showDarkToast(`回報失敗：${res.error || '未知錯誤'}`);
     }
     setState(res.ok ? 'done' : 'idle');
     setOpen(false);

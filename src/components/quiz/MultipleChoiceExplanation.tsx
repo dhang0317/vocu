@@ -1,5 +1,6 @@
 'use client';
 
+import { showDarkToast } from '@/lib/toast';
 import React, { useState } from 'react';
 import { Flag, Check } from 'lucide-react';
 import { MultipleChoiceClozeQuiz, WordItem } from '@/types/vocu';
@@ -66,7 +67,7 @@ export function MultipleChoiceExplanation({
       correctAnswer: `${q.correctLabel}. ${q.targetTerm}`,
     });
     if (!res.ok) {
-      window.alert(`回報失敗：${res.error || '未知錯誤'}`);
+      showDarkToast(`回報失敗：${res.error || '未知錯誤'}`);
     }
     setReportState(res.ok ? 'done' : 'idle');
     setReportOpen(false);

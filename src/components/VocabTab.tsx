@@ -1,3 +1,4 @@
+import { showDarkToast } from '@/lib/toast';
 import { wordBelongsToSet, getWordSetIds } from '@/lib/wordMembership';
 import { parseVocabText, extractTextFromPdfFile } from '@/lib/vocabFileParser';
 'use client';
@@ -240,7 +241,7 @@ export function VocabTab() {
                 if (deleted) {
                   setSelectedSetId(null);
                 } else {
-                  window.alert('刪除失敗：Firestore 題庫未能完成刪除，單字集已保留。請稍後再試。');
+                  showDarkToast('刪除失敗：Firestore 題庫未能完成刪除，單字集已保留。請稍後再試。');
                 }
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#000000] hover:bg-white/10 border border-white/10 hover:border-[#EF4444]/40 text-xs text-zinc-400 hover:text-[#EF4444] transition cursor-pointer"
@@ -533,7 +534,7 @@ export function VocabTab() {
                         onClick={async () => {
                           const deleted = await deleteWord(word.id, selectedSet.id);
                           if (!deleted) {
-                            window.alert('刪除失敗：關聯題庫未能完成同步，單字已保留。請稍後再試。');
+                            showDarkToast('刪除失敗：關聯題庫未能完成同步，單字已保留。請稍後再試。');
                           }
                         }}
                         className="p-2 rounded-xl bg-[#000000] hover:bg-white/10 text-zinc-400 hover:text-[#EF4444] border border-white/5 transition cursor-pointer"
