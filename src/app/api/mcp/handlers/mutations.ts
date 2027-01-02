@@ -771,20 +771,29 @@ export async function handleMutationTool(
               const proposedPos = typeof entry.pos === 'string' && entry.pos.trim()
                 ? entry.pos.trim()
                 : existing.pos;
-              const proposedKeys = new Set(getCanonicalPhraseKeys(proposedTerm));
-              const conflict = nextWords.find((candidate) =>
-                candidate.id !== existing.id &&
-                normalizeWordPos(candidate.pos) === normalizeWordPos(proposedPos) &&
-                getCanonicalPhraseKeys(candidate.term).some((key) => proposedKeys.has(key))
-              );
-              if (conflict) {
-                notFound.push({
-                  wordId: existing.id,
-                  term: proposedTerm,
-                  error: 'DUPLICATE_WORD_IDENTITY',
-                  conflictingWordId: conflict.id,
-                });
-                continue;
+              const identityChanged =
+                proposedTerm.toLowerCase() !== existing.term.trim().toLowerCase() ||
+                normalizeWordPos(proposedPos) !== normalizeWordPos(existing.pos);
+              if (identityChanged) {
+                const targetSetIds = new Set(
+                  newSetId ? [...getWordSetIds(existing), newSetId] : getWordSetIds(existing)
+                );
+                const proposedKeys = new Set(getCanonicalPhraseKeys(proposedTerm));
+                const conflict = nextWords.find((candidate) =>
+                  candidate.id !== existing.id &&
+                  getWordSetIds(candidate).some((id) => targetSetIds.has(id)) &&
+                  normalizeWordPos(candidate.pos) === normalizeWordPos(proposedPos) &&
+                  getCanonicalPhraseKeys(candidate.term).some((key) => proposedKeys.has(key))
+                );
+                if (conflict) {
+                  notFound.push({
+                    wordId: existing.id,
+                    term: proposedTerm,
+                    error: 'DUPLICATE_WORD_IDENTITY',
+                    conflictingWordId: conflict.id,
+                  });
+                  continue;
+                }
               }
               const updated = {
                 ...existing,
