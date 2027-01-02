@@ -820,13 +820,23 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
           return withWordMemberships(w, nextIds);
         })
       );
+      const reassignedQuizzes = quizBank
+        .filter((q) => childIds.has(q.setId))
+        .map((q) => ({ ...q, setId: parentSetId }));
       setQuizBank((prev) =>
         prev.map((q) => (childIds.has(q.setId) ? { ...q, setId: parentSetId } : q))
       );
+      if (reassignedQuizzes.length > 0) {
+        void saveMcpQuizzesToSubcollection(reassignedQuizzes).then((res) => {
+          if (!res.ok) {
+            console.error('合併子集時同步題庫 setId 失敗：', res.error);
+          }
+        });
+      }
       setRecentSetId((prev) => (childIds.has(prev) ? parentSetId : prev));
       return childIds.size;
     },
-    [wordSets]
+    [wordSets, quizBank]
   );
 
   const reorderWordSet = useCallback(
