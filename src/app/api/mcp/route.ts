@@ -135,6 +135,7 @@ export async function POST(req: NextRequest) {
                   '• 看完整題幹、選項與答案 → get_quiz_items（務必帶 fields:"full" 或 "review"；要含分界線下帶 excludeBelowDivider:false；可篩 isAnswered:true 與 sortBy:"answeredAt"）',
                   '• 看已封存題目 → get_archived_quizzes；查 questionHash 是否重複 → check_question_hash',
                   '• 新增／修改／搬移／刪除題目 → push_quiz_items / update_quiz_items / move_quiz_items / delete_quiz_items',
+                  '• 【出題省力指南】multiple_choice_cloze 請先挑 1 目標詞，再從同單字集挑 3 個「同詞性但不同主題」的字當干擾項（確保唯一解且原樣取自單字集）；word_bank_cloze 請先按詞性分組湊 10 字（如 3 名 / 3 動 / 2 形 / 2 副）並確認 10 個答案皆在單字集內，每格 explanation 務必寫繁體中文。',
                   '• 檢查使用者回報的問題（含答對錯與答案）→ get_reported_issues，修好後 → resolve_reported_issue',
                   '• 題庫品質／分類稽核 → audit_quiz_quality / audit_quiz_set_assignments',
                   '• 將單字集釋義批次簡轉繁（台灣正體）→ convert_set_to_traditional（可傳 setId，含子集；不傳則轉全部）',
