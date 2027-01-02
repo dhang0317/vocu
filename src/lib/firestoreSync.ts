@@ -79,18 +79,34 @@ export async function loadWordsFromBuckets(): Promise<WordItem[] | null> {
       DEFAULT_DOC_ID,
       WORD_BUCKETS_SUBCOLLECTION
     );
+    const parseSnap = (snap: Awaited<ReturnType<typeof getDocs>>) => {
+      const buckets: WordBucketDoc[] = [];
+      snap.forEach((d) => buckets.push(d.data() as WordBucketDoc));
+      buckets.sort((a, b) => (a.bucketIndex ?? 0) - (b.bucketIndex ?? 0));
+      const words: WordItem[] = [];
+      for (const bucket of buckets) {
+        if (Array.isArray(bucket.items)) words.push(...bucket.items);
+      }
+      return words;
+    };
+
+    if (typeof window !== 'undefined') {
+      try {
+        const cachedSnap = await getDocsFromCache(colRef);
+        if (!cachedSnap.empty) {
+          const cachedWords = parseSnap(cachedSnap);
+          if (cachedWords.length > 0) return cachedWords;
+        }
+      } catch {
+        // Cache miss or unavailable; fall through to server fetch
+      }
+    }
+
     const snap = await getDocs(colRef);
     // An empty bucket collection is a valid legacy state: older workspaces
     // may still store their words in the main workspace document.
     if (snap.empty) return [];
-    const buckets: WordBucketDoc[] = [];
-    snap.forEach((d) => buckets.push(d.data() as WordBucketDoc));
-    buckets.sort((a, b) => (a.bucketIndex ?? 0) - (b.bucketIndex ?? 0));
-    const words: WordItem[] = [];
-    for (const bucket of buckets) {
-      if (Array.isArray(bucket.items)) words.push(...bucket.items);
-    }
-    return words;
+    return parseSnap(snap);
   } catch (err) {
     console.error('Firestore word_buckets load error:', err);
     return null;
