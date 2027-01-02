@@ -51,12 +51,19 @@ export function HomeTab() {
     reorderWordSet,
     batchImportWords,
     addCustomQuizItems,
+    ensureWordsLoadedForSet,
   } = useVocu();
 
   const [selectedSetIds, setSelectedSetIds] = useState<string[]>([]);
   const toggleSetSelection = (id: string) => {
     setSelectedSetIds((prev) => {
       const exists = prev.includes(id);
+      if (!exists) {
+        void ensureWordsLoadedForSet(id);
+        wordSets
+          .filter((s) => s.parentId === id)
+          .forEach((c) => void ensureWordsLoadedForSet(c.id));
+      }
       const next = exists ? prev.filter((x) => x !== id) : [...prev, id];
       setRecentSetId(next[next.length - 1] || '');
       return next;

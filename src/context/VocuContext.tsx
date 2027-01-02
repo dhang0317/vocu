@@ -22,6 +22,7 @@ import {
   loadWorkspaceFromFirestore,
   loadWorkspaceMetaFromFirestore,
   loadWordsFromBuckets,
+  loadWordsBySetIdFromIndex,
   saveWorkspaceToFirestore,
   loadMcpQuizzesFromSubcollection,
   loadMcpQuizzesBySetId,
@@ -110,6 +111,7 @@ interface VocuContextType {
   importBackupJson: (jsonStr: string) => Promise<{ success: boolean; message: string }>;
   resetToDemoData: () => void;
   refreshFromCloud: () => Promise<void>;
+  ensureWordsLoadedForSet: (setId: string) => Promise<void>;
   isCloudReady: boolean;
   workspaceSyncError: string | null;
 }
@@ -235,6 +237,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
   const autoDedupRef = React.useRef(false);
   const pendingSetEditsRef = React.useRef<Record<string, Partial<WordSet>>>({});
   const pendingWordSetOrderRef = React.useRef<string[] | null>(null);
+  const loadedWordSetIdsRef = React.useRef<Set<string>>(new Set());
 
   useEffect(() => {
     let active = true;
@@ -1627,6 +1630,33 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const ensureWordsLoadedForSet = useCallback(async (setId: string) => {
+    if (!setId || loadedWordSetIdsRef.current.has(setId)) return;
+    loadedWordSetIdsRef.current.add(setId);
+    try {
+      const indexedWords = await loadWordsBySetIdFromIndex(setId);
+      if (indexedWords === null) {
+        loadedWordSetIdsRef.current.delete(setId);
+        return;
+      }
+      if (indexedWords.length > 0) {
+        isRemoteUpdateRef.current = true;
+        setWords((prev) => {
+          const byId = new Map<string, WordItem>();
+          for (const w of prev) byId.set(w.id, w);
+          for (const w of indexedWords) byId.set(w.id, w);
+          return Array.from(byId.values());
+        });
+        setTimeout(() => {
+          isRemoteUpdateRef.current = false;
+        }, 100);
+      }
+    } catch (err) {
+      loadedWordSetIdsRef.current.delete(setId);
+      console.error('Per-set word index load failed:', setId, err);
+    }
+  }, []);
+
   return (
     <VocuContext.Provider
       value={{
@@ -1662,6 +1692,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         importBackupJson,
         resetToDemoData,
         refreshFromCloud,
+        ensureWordsLoadedForSet,
         isCloudReady: workspaceReady && quizzesReady,
         workspaceSyncError,
       }}
