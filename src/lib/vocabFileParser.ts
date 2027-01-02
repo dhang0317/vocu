@@ -10,6 +10,11 @@ export interface ParsedVocabEntry {
 const POS_REGEX =
   /\b(n\.|v\.|vt\.|vi\.|adj\.|adv\.|prep\.|conj\.|pron\.|interj\.|phr\.|aux\.|art\.|num\.|n\.\/v\.|v\.\/n\.|adj\.\/adv\.|n|v|vt|vi|adj|adv|prep|conj|phr)\b/i;
 
+function isValidPosList(raw: string): boolean {
+  const tokens = raw.split(/[,/\s]+/).map((t) => t.trim()).filter(Boolean);
+  return tokens.length > 0 && tokens.every((t) => POS_REGEX.test(t));
+}
+
 function splitCsvLine(line: string): string[] {
   const result: string[] = [];
   let current = '';
@@ -63,10 +68,12 @@ export function parseVocabText(rawText: string): ParsedVocabEntry[] {
           const definition = String(obj.definition || obj.meaning || obj.zh || '').trim();
           const pos = String(obj.pos || 'n.').trim() || 'n.';
           if (!term || !definition) continue;
-          const key = term.toLowerCase();
+          const normalized = normalizeVocabEntry({ term, pos, definition: toTraditionalTW(definition) });
+          if (!normalized) continue;
+          const key = normalized.term.toLowerCase();
           if (jsonSeen.has(key)) continue;
           jsonSeen.add(key);
-          jsonEntries.push({ term, pos, definition: toTraditionalTW(definition) });
+          jsonEntries.push(normalized);
         }
         if (jsonEntries.length > 0) return jsonEntries;
       }
@@ -155,7 +162,7 @@ export function parseVocabText(rawText: string): ParsedVocabEntry[] {
     // or "rescue [v., n.] 搜救 pave the way for [phr.] 為 ... 創造條件"
     const multiEntryMatches = Array.from(
       line.matchAll(/([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s\-'/.]*?)\s*[\[(]\s*([a-zA-Z./,\s]+)\s*[\])]\s*/g)
-    );
+    ).filter((m) => isValidPosList(m[2]));
     if (multiEntryMatches.length >= 2) {
       let pushedAny = false;
       for (let mIdx = 0; mIdx < multiEntryMatches.length; mIdx++) {
