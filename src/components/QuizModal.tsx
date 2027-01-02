@@ -174,9 +174,9 @@ export function QuizModal() {
         ...lhSession,
       };
     }
-    // Only rebuild session when activeQuiz changes or user clicks "重新出題" (sessionSeed)
+    // Rebuild when quizBank/words finish loading, activeQuiz changes, or user restarts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeQuiz, sessionSeed, isCloudReady]);
+  }, [activeQuiz, sessionSeed, isCloudReady, quizBank.length, words.length]);
 
   if (!activeQuiz) return null;
 
