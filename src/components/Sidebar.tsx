@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { NavTab, useVocu } from '@/context/VocuContext';
+import { showDarkToast } from '@/lib/toast';
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -19,8 +20,12 @@ export function Sidebar() {
     if (id === 'home' && activeTab === 'home') {
       if (refreshing) return;
       setRefreshing(true);
+      showDarkToast('正在同步雲端…', 10000, 'info');
       try {
         await refreshFromCloud();
+        showDarkToast('已同步最新資料', 2500, 'info');
+      } catch (err) {
+        showDarkToast(`同步失敗：${err instanceof Error ? err.message : '請稍後再試'}`, 4000, 'error');
       } finally {
         setRefreshing(false);
       }
