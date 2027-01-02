@@ -530,6 +530,12 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
 
   const loadedQuizSetIdsRef = React.useRef<Set<string>>(new Set());
 
+  // Preload quiz bank in parallel with workspace hydration so it doesn't wait
+  // for an extra network round-trip after workspaceReady becomes true.
+  useEffect(() => {
+    void loadMcpQuizzesFromSubcollection().catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (!workspaceReady) return;
     let active = true;
