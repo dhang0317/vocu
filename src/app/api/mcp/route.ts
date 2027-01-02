@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
                   '• 看單字集清單／釘選(pinned)／分界線(belowDivider)／題數統計 → get_word_sets（預設排除分界線以下，要看全部加 excludeBelowDivider:false）',
                   '• 新增／修改／刪除／合併／比較單字集 → create_word_set / update_word_set / delete_word_set / merge_word_sets / diff_word_sets',
                   '• 搜尋／列舉／新增／修改／刪除單字 → find_word（支援 term/terms 搜尋，或只傳 setId + offset/limit 分頁列舉整個單字集）/ add_words / update_words / delete_words',
-                  '• 【批次寫入規範】呼叫 update_words 時，不要拆成單筆呼叫；請把要修改的單字全部放進同一個 updates 陣列一次送出（每批 30～50 筆，依序執行不併發），避免耗盡 Firestore 寫入額度或觸發衝突。',
+                  '• 【批次匯入／寫入規範（極重要）】不要小批或單筆連打，會迅速耗盡使用者的輸入與 Firestore 額度！請盡量一次匯入更多項目：add_words / update_words 建議每批 50～100 筆放進同一個陣列一次送出，push_quiz_items 建議每批 20～40 題一次送出，依序執行不併發。',
                   '• 只查已出過題的單字清單與次數 → get_used_words（不含題幹！）',
                   '• 看完整題幹、選項與答案 → get_quiz_items（務必帶 fields:"full" 或 "review"；要含分界線下帶 excludeBelowDivider:false；可篩 isAnswered:true 與 sortBy:"answeredAt"）',
                   '• 看已封存題目 → get_archived_quizzes；查 questionHash 是否重複 → check_question_hash',

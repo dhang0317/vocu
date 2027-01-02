@@ -12,7 +12,22 @@ const NAV_ITEMS: Array<{
 ];
 
 export function Sidebar() {
-  const { activeTab, setActiveTab } = useVocu();
+  const { activeTab, setActiveTab, refreshFromCloud } = useVocu();
+  const [refreshing, setRefreshing] = React.useState(false);
+
+  const handleTabClick = async (id: NavTab) => {
+    if (id === 'home' && activeTab === 'home') {
+      if (refreshing) return;
+      setRefreshing(true);
+      try {
+        await refreshFromCloud();
+      } finally {
+        setRefreshing(false);
+      }
+      return;
+    }
+    setActiveTab(id);
+  };
 
   return (
     <header className="w-full bg-[#000000]/90 backdrop-blur-md border-b border-white/10 px-4 py-2.5 select-none sticky top-0 z-30">
@@ -26,10 +41,11 @@ export function Sidebar() {
                 key={item.id}
                 id={`nav-tab-${item.id}`}
                 data-active={isSelected ? 'true' : undefined}
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => void handleTabClick(item.id)}
+                title={item.id === 'home' && isSelected ? '再次點擊以重新同步雲端資料' : undefined}
                 className={`px-5 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-colors duration-200 cursor-pointer ${
                   isSelected
-                    ? 'text-[#000000] font-semibold'
+                    ? `text-[#000000] font-semibold${item.id === 'home' && refreshing ? ' opacity-50' : ''}`
                     : 'text-zinc-300 hover:text-white'
                 }`}
               >

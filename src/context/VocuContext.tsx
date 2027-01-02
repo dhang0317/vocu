@@ -109,6 +109,7 @@ interface VocuContextType {
   exportBackupJson: () => Promise<string>;
   importBackupJson: (jsonStr: string) => Promise<{ success: boolean; message: string }>;
   resetToDemoData: () => void;
+  refreshFromCloud: () => Promise<void>;
   isCloudReady: boolean;
   workspaceSyncError: string | null;
 }
@@ -1573,6 +1574,37 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
     setRecentSetId(INITIAL_WORD_SETS[0]?.id || '');
   }, []);
 
+  const refreshFromCloud = useCallback(async () => {
+    try {
+      const [meta, freshWords, freshQuizzes] = await Promise.all([
+        loadWorkspaceMetaFromFirestore().catch(() => null),
+        loadWordsFromBuckets(true).catch(() => null),
+        loadMcpQuizzesFromSubcollection(true).catch(() => null),
+      ]);
+      isRemoteUpdateRef.current = true;
+      if (meta) {
+        persistedWorkspaceRef.current = meta;
+        if (Array.isArray(meta.wordSets)) setWordSets(meta.wordSets);
+        if (Array.isArray(meta.practiceLogs)) setPracticeLogs(meta.practiceLogs);
+        if (meta.settings) setSettings({ ...INITIAL_USER_SETTINGS, ...meta.settings });
+      }
+      if (Array.isArray(freshWords) && freshWords.length > 0) {
+        setWords(freshWords);
+      }
+      if (Array.isArray(freshQuizzes)) {
+        const normalized = normalizeLoadedQuizItems(freshQuizzes);
+        setQuizBank(normalized);
+        loadedQuizSetIdsRef.current = new Set(normalized.map((q) => q.setId));
+      }
+      setWorkspaceSyncError(null);
+      setTimeout(() => {
+        isRemoteUpdateRef.current = false;
+      }, 100);
+    } catch (err) {
+      console.error('Manual cloud refresh failed:', err);
+    }
+  }, []);
+
   return (
     <VocuContext.Provider
       value={{
@@ -1607,6 +1639,7 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         exportBackupJson,
         importBackupJson,
         resetToDemoData,
+        refreshFromCloud,
         isCloudReady: workspaceReady && quizzesReady,
         workspaceSyncError,
       }}

@@ -71,7 +71,7 @@ interface WordBucketDoc {
   updatedAt: string;
 }
 
-export async function loadWordsFromBuckets(): Promise<WordItem[] | null> {
+export async function loadWordsFromBuckets(forceRefresh = false): Promise<WordItem[] | null> {
   try {
     const colRef = collection(
       db,
@@ -90,7 +90,7 @@ export async function loadWordsFromBuckets(): Promise<WordItem[] | null> {
       return words;
     };
 
-    if (typeof window !== 'undefined') {
+    if (!forceRefresh && typeof window !== 'undefined') {
       try {
         const cachedSnap = await getDocsFromCache(colRef);
         if (!cachedSnap.empty) {
