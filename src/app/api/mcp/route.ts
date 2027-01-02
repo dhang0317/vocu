@@ -136,6 +136,7 @@ export async function POST(req: NextRequest) {
                   '• 看已封存題目 → get_archived_quizzes；查 questionHash 是否重複 → check_question_hash',
                   '• 新增／修改／搬移／刪除題目 → push_quiz_items / update_quiz_items / move_quiz_items / delete_quiz_items',
                   '• 【出題省力指南】multiple_choice_cloze 請先挑 1 目標詞，再從同單字集挑 3 個「同詞性但不同主題」的字當干擾項（確保唯一解且原樣取自單字集）；word_bank_cloze 請先按詞性分組湊 10 字（如 3 名 / 3 動 / 2 形 / 2 副）並確認 10 個答案皆在單字集內，每格 explanation 務必寫繁體中文。',
+                  '• 【push_quiz_items 必填格式（勿猜欄位名）】單選題(multiple_choice_cloze)：{ setId, type:"multiple_choice_cloze", targetTerm, sentence:"...{{BLANK}}...", options:[{label:"A",term:"..."},{label:"B",term:"..."},{label:"C",term:"..."},{label:"D",term:"..."}], correctLabel:"A"|"B"|"C"|"D", explanation:"繁體中文解析" }；字彙填空(letter_hint_cloze)：{ setId, type:"letter_hint_cloze", targetTerm, sentence:"...{{BLANK}}...", pos, chineseHint, explanation:"繁體中文解析" }（挖空一律用 {{BLANK}}，不可用 ____ 或 prompt/answer 欄位）。',
                   '• 檢查使用者回報的問題（含答對錯與答案）→ get_reported_issues，修好後 → resolve_reported_issue',
                   '• 題庫品質／分類稽核 → audit_quiz_quality / audit_quiz_set_assignments',
                   '• 將單字集釋義批次簡轉繁（台灣正體）→ convert_set_to_traditional（可傳 setId，含子集；不傳則轉全部）',
