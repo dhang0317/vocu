@@ -127,10 +127,10 @@ export async function loadWorkspaceMetaFromFirestore(): Promise<VocuWorkspaceDoc
   }
 }
 
-export async function loadWorkspaceFromFirestore(): Promise<VocuWorkspaceDoc | null> {
+export async function loadWorkspaceFromFirestore(forceRefresh = false): Promise<VocuWorkspaceDoc | null> {
   try {
     const ref = doc(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID);
-    const [snap, bucketWords] = await Promise.all([getDoc(ref), loadWordsFromBuckets()]);
+    const [snap, bucketWords] = await Promise.all([getDoc(ref), loadWordsFromBuckets(forceRefresh)]);
     if (!snap.exists()) return null;
     const data = snap.data() as VocuWorkspaceDoc;
     if (bucketWords === null) {

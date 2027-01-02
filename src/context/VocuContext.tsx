@@ -435,9 +435,9 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
       if (document.visibilityState !== 'visible') return;
       if (!workspaceReadyRef.current) return;
       const now = Date.now();
-      if (now - lastVisibilitySyncRef.current < 5000) return;
+      if (now - lastVisibilitySyncRef.current < 30_000) return;
       lastVisibilitySyncRef.current = now;
-      loadWorkspaceFromFirestore().then((remote) => {
+      loadWorkspaceFromFirestore(true).then((remote) => {
         if (!active || !remote) return;
         // The refresh becomes the new local diff baseline. This lets subsequent
         // local edits/deletions apply to records first discovered from another client.
@@ -445,7 +445,18 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
         isRemoteUpdateRef.current = true;
         if (Array.isArray(remote.wordSets)) setWordSets(remote.wordSets);
         if (Array.isArray(remote.words)) setWords(remote.words);
-        if (Array.isArray(remote.practiceLogs)) setPracticeLogs(remote.practiceLogs);
+        if (Array.isArray(remote.practiceLogs)) {
+          setPracticeLogs((prev) => {
+            const byId = new Map<string, PracticeLog>();
+            for (const log of remote.practiceLogs) byId.set(log.id, log);
+            for (const log of prev) {
+              if (!byId.has(log.id)) byId.set(log.id, log);
+            }
+            return Array.from(byId.values()).sort((a, b) =>
+              b.answeredAt.localeCompare(a.answeredAt)
+            );
+          });
+        }
         setTimeout(() => {
           isRemoteUpdateRef.current = false;
         }, 100);
