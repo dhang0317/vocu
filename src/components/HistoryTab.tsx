@@ -497,7 +497,12 @@ export function HistoryTab() {
                   </span>
                 </button>
               )}
-              {wordSets
+              {[...wordSets]
+                .sort((a, b) => {
+                  const divDiff = Number(Boolean(a.belowDivider)) - Number(Boolean(b.belowDivider));
+                  if (divDiff !== 0) return divDiff;
+                  return Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+                })
                 .filter((s) => (setCountMap.get(s.id) || 0) > 0 || selectedSetFilter === s.id)
                 .filter((s) => {
                   const q = setPickerQuery.trim().toLowerCase();
