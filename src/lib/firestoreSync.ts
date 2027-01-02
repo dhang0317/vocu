@@ -18,6 +18,8 @@ export interface VocuWorkspaceDoc {
 const WORKSPACE_COLLECTION = 'vocu_workspaces';
 const DEFAULT_DOC_ID = 'default';
 const WORD_BUCKETS_SUBCOLLECTION = 'word_buckets';
+const WORD_SET_BUCKETS_SUBCOLLECTION = 'word_set_buckets';
+const WORD_SET_BUCKET_SIZE = 300;
 const WORD_BUCKET_SIZE = 500;
 
 function extractClozeEntryTerm(entry: unknown): string {
@@ -110,6 +112,112 @@ export async function loadWordsFromBuckets(forceRefresh = false): Promise<WordIt
   } catch (err) {
     console.error('Firestore word_buckets load error:', err);
     return null;
+  }
+}
+
+interface WordSetBucketDoc {
+  setId: string;
+  bucketIndex: number;
+  items: WordItem[];
+  updatedAt: string;
+}
+
+export function makeWordSetBucketId(setId: string, bucketIndex: number): string {
+  return `${encodeURIComponent(setId || '__unassigned__')}__${bucketIndex}`;
+}
+
+/** 依 setId 讀取 word_set_buckets（1～2 次讀取即可取得單一單字集的全部單字；若尚未遷移則回傳 null）。 */
+export async function loadWordsBySetIdFromIndex(setId: string): Promise<WordItem[] | null> {
+  if (!setId) return [];
+  try {
+    const colRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      WORD_SET_BUCKETS_SUBCOLLECTION
+    );
+    const snap = await getDocs(query(colRef, where('setId', '==', setId)));
+    if (snap.empty) return null;
+    const buckets: WordSetBucketDoc[] = [];
+    snap.forEach((d) => buckets.push(d.data() as WordSetBucketDoc));
+    buckets.sort((a, b) => (a.bucketIndex ?? 0) - (b.bucketIndex ?? 0));
+    const items: WordItem[] = [];
+    for (const bucket of buckets) {
+      if (Array.isArray(bucket.items)) items.push(...bucket.items);
+    }
+    return items;
+  } catch (err) {
+    console.error(`Firestore word_set_buckets load error (${setId}):`, err);
+    return null;
+  }
+}
+
+/** 將既有 word_buckets 一次性索引至 word_set_buckets（不動、不刪原本的 word_buckets）。 */
+export async function migrateWordsToSetBuckets(): Promise<{
+  ok: boolean;
+  setsIndexed: number;
+  bucketsWritten: number;
+  error?: string;
+}> {
+  try {
+    const words = await loadWordsFromBuckets(true);
+    if (words === null) {
+      return { ok: false, setsIndexed: 0, bucketsWritten: 0, error: 'Failed to load word_buckets.' };
+    }
+    const bySet = new Map<string, WordItem[]>();
+    for (const w of words) {
+      const setIds = getWordSetIds(w);
+      for (const sid of setIds) {
+        if (!sid) continue;
+        const list = bySet.get(sid);
+        if (list) list.push(w);
+        else bySet.set(sid, [w]);
+      }
+    }
+
+    const colRef = collection(
+      db,
+      WORKSPACE_COLLECTION,
+      DEFAULT_DOC_ID,
+      WORD_SET_BUCKETS_SUBCOLLECTION
+    );
+    const nowIso = new Date().toISOString();
+    let batch = writeBatch(db);
+    let opCount = 0;
+    let bucketsWritten = 0;
+
+    for (const [setId, list] of bySet.entries()) {
+      for (let i = 0; i < list.length; i += WORD_SET_BUCKET_SIZE) {
+        const bucketIndex = Math.floor(i / WORD_SET_BUCKET_SIZE);
+        const bucketId = makeWordSetBucketId(setId, bucketIndex);
+        const docData: WordSetBucketDoc = {
+          setId,
+          bucketIndex,
+          items: list.slice(i, i + WORD_SET_BUCKET_SIZE),
+          updatedAt: nowIso,
+        };
+        batch.set(doc(colRef, bucketId), JSON.parse(JSON.stringify(docData)));
+        opCount += 1;
+        bucketsWritten += 1;
+        if (opCount >= 400) {
+          await batch.commit();
+          batch = writeBatch(db);
+          opCount = 0;
+        }
+      }
+    }
+    if (opCount > 0) {
+      await batch.commit();
+    }
+    return { ok: true, setsIndexed: bySet.size, bucketsWritten };
+  } catch (err) {
+    console.error('migrateWordsToSetBuckets error:', err);
+    return {
+      ok: false,
+      setsIndexed: 0,
+      bucketsWritten: 0,
+      error: err instanceof Error ? err.message : String(err),
+    };
   }
 }
 
