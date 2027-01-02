@@ -1069,7 +1069,7 @@ export async function handleQuizWriteTool(
         }
 
         if (dedupedIncoming.length > 0) {
-          const saveRes = await saveMcpQuizzesToSubcollection(dedupedIncoming);
+          const saveRes = await saveMcpQuizzesToSubcollection(dedupedIncoming, false);
           if (!saveRes.ok) {
             return NextResponse.json(
               {

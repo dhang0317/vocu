@@ -520,8 +520,18 @@ export async function saveMcpQuizzesToSubcollection(
         : workspaceBeforeQuery?.exists()
           ? (workspaceBeforeQuery.data() as VocuWorkspaceDoc).updatedAt || null
           : null;
-    const bucketQuerySnap = await getDocs(bucketColRef);
-    const bucketRefs = bucketQuerySnap.docs.map((bucketDoc) => bucketDoc.ref);
+    const targetSetIds = Array.from(
+      new Set(items.map((item) => String(item?.setId || '__unassigned__').trim() || '__unassigned__'))
+    );
+    const bucketRefMap = new Map<string, ReturnType<typeof doc>>();
+    if (targetSetIds.length > 0 && targetSetIds.length <= 30) {
+      const snap = await getDocs(query(bucketColRef, where('setId', 'in', targetSetIds)));
+      snap.docs.forEach((d) => bucketRefMap.set(d.id, d.ref));
+    } else {
+      const bucketQuerySnap = await getDocs(bucketColRef);
+      bucketQuerySnap.docs.forEach((d) => bucketRefMap.set(d.id, d.ref));
+    }
+    const bucketRefs = Array.from(bucketRefMap.values());
     const wordBucketColRef = collection(db, WORKSPACE_COLLECTION, DEFAULT_DOC_ID, WORD_BUCKETS_SUBCOLLECTION);
     const wordBucketQuerySnap = validateAgainstWorkspace ? await getDocs(wordBucketColRef) : null;
     const wordBucketRefs = wordBucketQuerySnap?.docs.map((bucketDoc) => bucketDoc.ref) || [];
