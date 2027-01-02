@@ -4,6 +4,7 @@ import { getWordSetIds, wordBelongsToSet } from '@/lib/wordMembership';
 import {
   VocuWorkspaceDoc,
   loadMcpQuizzesFromSubcollection,
+  loadMcpQuizzesBySetId,
   saveMcpQuizzesToSubcollection,
   deleteMcpQuizzesFromSubcollection,
   saveWorkspaceToFirestore,
@@ -884,8 +885,27 @@ export async function handleQuizWriteTool(
           item.answers = rebound.answers;
         }
 
-        // Built-in questionHash dedup (same normalization as check_question_hash)
-        const existingSubQuizzes = await loadMcpQuizzesFromSubcollection(true);
+        const maxQuizzesPerTerm =
+          typeof args.maxQuizzesPerTerm === 'number' && args.maxQuizzesPerTerm > 0
+            ? Math.floor(args.maxQuizzesPerTerm)
+            : Infinity;
+        const maxGlobalQuizzesPerTerm =
+          typeof args.maxGlobalQuizzesPerTerm === 'number' && args.maxGlobalQuizzesPerTerm > 0
+            ? Math.floor(args.maxGlobalQuizzesPerTerm)
+            : Infinity;
+
+        // Built-in questionHash dedup (same normalization as check_question_hash).
+        // Avoid scanning every quiz bucket on every push unless global per-term quota is requested.
+        const incomingSetIds = Array.from(
+          new Set(
+            (normalizedIncoming as QuizItem[])
+              .map((q) => String(q.setId || '').trim())
+              .filter(Boolean)
+          )
+        );
+        const existingSubQuizzes = Number.isFinite(maxGlobalQuizzesPerTerm)
+          ? await loadMcpQuizzesFromSubcollection(true)
+          : (await Promise.all(incomingSetIds.map((sid) => loadMcpQuizzesBySetId(sid)))).flat();
         const existingHashes = new Set<string>();
         for (const q of [...workspace.quizBank, ...existingSubQuizzes]) {
           if (q.questionHash) existingHashes.add(q.questionHash);
@@ -897,14 +917,6 @@ export async function handleQuizWriteTool(
           if (score >= 4) existingHashes.add(h);
         }
 
-        const maxQuizzesPerTerm =
-          typeof args.maxQuizzesPerTerm === 'number' && args.maxQuizzesPerTerm > 0
-            ? Math.floor(args.maxQuizzesPerTerm)
-            : Infinity;
-        const maxGlobalQuizzesPerTerm =
-          typeof args.maxGlobalQuizzesPerTerm === 'number' && args.maxGlobalQuizzesPerTerm > 0
-            ? Math.floor(args.maxGlobalQuizzesPerTerm)
-            : Infinity;
         const termTypeCountMap = new Map<string, number>();
         const globalTermTypeCountMap = new Map<string, number>();
         if (Number.isFinite(maxQuizzesPerTerm) || Number.isFinite(maxGlobalQuizzesPerTerm)) {
