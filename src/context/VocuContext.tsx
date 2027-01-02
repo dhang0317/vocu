@@ -35,7 +35,7 @@ import {
 import { computeQuestionHash } from '@/lib/masking';
 import { getCanonicalPhraseKeys, sanitizeDefinition } from '@/lib/textUtils';
 import { getWordSetIds, wordBelongsToSet, normalizeWordPos, withWordMemberships } from '@/lib/wordMembership';
-import { normalizeLoadedQuizItems } from '@/lib/quizNormalizer';
+import { normalizeLoadedQuizItem, normalizeLoadedQuizItems } from '@/lib/quizNormalizer';
 
 export type NavTab = 'home' | 'vocab' | 'history' | 'profile';
 
@@ -350,106 +350,17 @@ export function VocuProvider({ children }: { children: React.ReactNode }) {
             chineseHint = matchedWord.definition;
           }
 
-          const questionHash =
-            String(raw.questionHash || '').trim() ||
-            computeQuestionHash(String(raw.passage || sentence || raw.id || targetTerm));
-
           const resolvedWordId = String(raw.wordId || matchedWord?.id || '');
-
-          if (t === 'word_bank_cloze' || (raw.passage && Array.isArray(raw.answers))) {
-            return { ...raw, type: 'word_bank_cloze' as const, questionHash };
-          }
-          if (t === 'multiple_choice_cloze' || (Array.isArray(raw.options) && raw.options.length === 4)) {
-            const labels: Array<'A' | 'B' | 'C' | 'D'> = ['A', 'B', 'C', 'D'];
-            const rawOpts = Array.isArray(raw.options) ? raw.options : [];
-            const normalizedOptions = rawOpts.slice(0, 4).map((opt, idx) => {
-              if (typeof opt === 'string') {
-                return { label: labels[idx], term: opt.replace(/^[A-D][\.\)]\s*/i, '').trim() };
-              }
-              const obj = (opt || {}) as Record<string, unknown>;
-              return {
-                label: (String(obj.label || obj.letter || labels[idx]).toUpperCase().slice(0, 1) ||
-                  labels[idx]) as 'A' | 'B' | 'C' | 'D',
-                term: String(obj.term || obj.text || obj.value || obj.word || '').trim(),
-              };
-            });
-
-            let correctLabel = String(raw.correctLabel || '').toUpperCase().slice(0, 1) as
-              | 'A'
-              | 'B'
-              | 'C'
-              | 'D';
-            if (!['A', 'B', 'C', 'D'].includes(correctLabel)) {
-              const matched = normalizedOptions.find(
-                (o) => o.term.toLowerCase() === targetTerm.trim().toLowerCase()
-              );
-              correctLabel = matched ? matched.label : 'A';
-            }
-
-            // 依 questionHash 確定性洗牌 4 個選項，避免正確答案永遠集中在 A
-            const terms = normalizedOptions.map((o) => o.term);
-            const seed = questionHash
-              .split('')
-              .reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-            const shuffledTerms = [...terms];
-            for (let i = shuffledTerms.length - 1; i > 0; i--) {
-              const j = (seed + i * 7) % (i + 1);
-              [shuffledTerms[i], shuffledTerms[j]] = [shuffledTerms[j], shuffledTerms[i]];
-            }
-            const shuffledOptions = labels.map((label, idx) => ({
-              label,
-              term: shuffledTerms[idx] || '',
-            }));
-
-            const targetLower = (
-              targetTerm ||
-              normalizedOptions.find((o) => o.label === correctLabel)?.term ||
-              ''
-            )
-              .trim()
-              .toLowerCase();
-            const matchedAfterShuffle = shuffledOptions.find(
-              (o) => o.term.trim().toLowerCase() === targetLower
-            );
-            const finalCorrectLabel = matchedAfterShuffle ? matchedAfterShuffle.label : 'A';
-
-            const preShuffleTermByLabel = new Map(
-              normalizedOptions.map((o) => [o.label, o.term])
-            );
-            const rawExplanation = String(raw.explanation || '');
-            const syncedExplanation = rawExplanation.replace(
-              /\(([A-D])\)\s*/g,
-              (full, lbl: 'A' | 'B' | 'C' | 'D') => {
-                const term = preShuffleTermByLabel.get(lbl);
-                return term ? `${term} ` : full;
-              }
-            );
-
-            return {
-              ...raw,
-              type: 'multiple_choice_cloze' as const,
-              wordId: resolvedWordId,
-              sentence,
-              targetTerm,
-              options: shuffledOptions,
-              correctLabel: finalCorrectLabel,
-              explanation: syncedExplanation,
-              questionHash,
-            };
-          }
-          return {
+          return normalizeLoadedQuizItem({
             ...raw,
-            type: 'letter_hint_cloze' as const,
             wordId: resolvedWordId,
             sentence,
             targetTerm,
-            baseTerm: String(raw.baseTerm || targetTerm),
             pos: rawPos,
             chineseHint,
-            questionHash,
-          };
+          } as unknown as QuizItem);
         });
-        const typedQuizzes = normalizedQuizzes as QuizItem[];
+        const typedQuizzes = normalizedQuizzes;
         setQuizBank((prev) => {
           const map = new Map(prev.map((q) => [q.id, q]));
           typedQuizzes.forEach((item) => map.set(item.id, item));
